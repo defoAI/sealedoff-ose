@@ -84,7 +84,9 @@ pub(super) fn lock_guard(desktop: Arc<Desktop>, settings: Arc<Mutex<Settings>>) 
                         eprintln!("SealedOff: {e:?}: closed {} Spaces", closed.len())
                     }
                     Ok(_) => {}
-                    Err(err) => eprintln!("SealedOff: {e:?}: a Space did not close: {err}"),
+                    Err(err) => {
+                        eprintln!("SealedOff: {e:?}: a Space did not close: {}", err.for_log())
+                    }
                 }
             }
             // macOS held off sleep until the Spaces were closed. It may go on now.

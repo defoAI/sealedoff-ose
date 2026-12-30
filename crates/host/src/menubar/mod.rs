@@ -652,7 +652,7 @@ impl Inner {
             let Err(e) = crate::engine::stop_all(h.state()).await else {
                 return;
             };
-            eprintln!("SealedOff: stop all: {e}");
+            eprintln!("SealedOff: stop all: {}", e.for_log());
             // The reason is shown under each Space that is still open.
             let me = self.clone();
             let _ = crate::shell::spawn_blocking(move || {

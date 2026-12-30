@@ -50,6 +50,7 @@ fn a_space_that_ran_out_starts_with_more_next_time() {
     let dir = tempfile::tempdir().unwrap();
     let mut m = manager(dir.path());
     m.set_host(mac_of_24());
+    m.set_free_memory(|| Some(20 << 30));
     m.create(Kind::Work, None).unwrap();
     m.create(Kind::Incognito, None).unwrap();
     for id in ["work", "incognito"] {
@@ -77,6 +78,7 @@ fn a_space_that_ran_out_starts_with_more_next_time() {
     drop(m);
     let mut m = manager(dir.path());
     m.set_host(mac_of_24());
+    m.set_free_memory(|| Some(20 << 30));
     assert_eq!(m.size_of("work").unwrap(), kept);
     m.start("work").unwrap();
     assert!(m.size_view("work").unwrap().trouble.is_none(), "said once");

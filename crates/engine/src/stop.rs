@@ -280,7 +280,7 @@ impl SpaceManager {
                 continue;
             }
             if let Err(e) = self.close_one(id, Some(snapshots::Reason::Lock), why) {
-                say(format_args!("{id} did not lock: {e}"));
+                say(format_args!("{id} did not lock: {}", e.for_log()));
                 // A Space that forgets and could not be paused would stay open, so it is ended and
                 // its files are erased.
                 let still_open = self

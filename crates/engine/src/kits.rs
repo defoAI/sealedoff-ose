@@ -752,8 +752,9 @@ impl crate::SpaceManager {
         }
         if let Err(e) = self.take_snapshot(&r.id, crate::snapshots::Reason::BeforeAssistant) {
             crate::error::say(format_args!(
-                "{}: no snapshot before its assistant: {e}",
-                r.id
+                "{}: no snapshot before its assistant: {}",
+                r.id,
+                e.for_log()
             ));
         }
     }
