@@ -248,7 +248,8 @@ pub fn save(
     // The file is saved, even if the line for the Audit log can't be written.
     if let Err(e) = m.file_saved(id) {
         crate::error::say(format_args!(
-            "{id}: its saving is not in the Audit log: {e}"
+            "{id}: its saving is not in the Audit log: {}",
+            e.for_log()
         ));
     }
     Ok(saved)

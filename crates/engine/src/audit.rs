@@ -319,7 +319,10 @@ impl SpaceManager {
         bytes: Option<u64>,
     ) {
         if let Err(e) = self.note(key, from, to, count, bytes) {
-            crate::error::say(format_args!("{key} is not in the Audit log: {e}"));
+            crate::error::say(format_args!(
+                "{key} is not in the Audit log: {}",
+                e.for_log()
+            ));
         }
     }
 

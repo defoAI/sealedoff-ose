@@ -1039,7 +1039,10 @@ impl SpaceManager {
                 m.nvram_sha256 = sha;
                 m.open = false;
                 if let Err(e) = self.save() {
-                    crate::error::say(format_args!("{id}: its NVRAM was not recorded: {e}"));
+                    crate::error::say(format_args!(
+                        "{id}: its NVRAM was not recorded: {}",
+                        e.for_log()
+                    ));
                 }
             }
         }

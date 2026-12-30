@@ -169,8 +169,8 @@ fn work(handle: &Handle, id: u64) -> Res<()> {
 /// progress.
 fn turn(app: &App, id: u64) -> (End, bool) {
     let engine = &app.desktop.engine;
-    let fail = |e: &dyn std::fmt::Display| {
-        eprintln!("SealedOff: job {id}: {e}");
+    let fail = |e: &EngineError| {
+        eprintln!("SealedOff: job {id}: {}", e.for_log());
         (End::Failed, false)
     };
     loop {
@@ -260,7 +260,7 @@ fn turn(app: &App, id: u64) -> (End, bool) {
         // Try again.
         m.build_stopped(&template);
         drop(m);
-        eprintln!("SealedOff: job {id} waits: {e}");
+        eprintln!("SealedOff: job {id} waits: {}", e.for_log());
         let room = || {
             app.settings_path
                 .parent()
@@ -281,7 +281,10 @@ fn turn(app: &App, id: u64) -> (End, bool) {
 fn save(app: &App) {
     let mut m = app.desktop.engine.lock().unwrap();
     if let Err(e) = m.keep_jobs(&app.jobs.kept()) {
-        eprintln!("SealedOff: what was asked for could not be kept: {e}");
+        eprintln!(
+            "SealedOff: what was asked for could not be kept: {}",
+            e.for_log()
+        );
     }
 }
 

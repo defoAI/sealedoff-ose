@@ -93,7 +93,10 @@ pub(crate) fn added(handle: &Handle, id: String) {
             match did {
                 Err(Refused::Busy) => crate::engine::tokio_sleep(1).await,
                 Err(e) => {
-                    eprintln!("SealedOff: a Space did not start again for its new app: {e}");
+                    eprintln!(
+                        "SealedOff: a Space did not start again for its new app: {}",
+                        e.for_log()
+                    );
                     break;
                 }
                 Ok(()) => break,
@@ -214,7 +217,10 @@ pub(crate) async fn restart_for_apps(
     again.retain(|a| Some(a) != last.as_ref());
     for a in again {
         if let Err(e) = open_staged(app, id.clone(), a).await {
-            eprintln!("SealedOff: an app was not opened again after a restart: {e}");
+            eprintln!(
+                "SealedOff: an app was not opened again after a restart: {}",
+                e.for_log()
+            );
         }
     }
     if let Some(a) = app_id {

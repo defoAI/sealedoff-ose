@@ -102,9 +102,7 @@ impl VolumeKey {
     /// no further copy is made here; when the returned key is moved, the compiler may still leave
     /// one on the stack.
     pub fn from_bytes(bytes: &[u8; 64]) -> Self {
-        let mut key = Self([0u8; 64]);
-        key.0.copy_from_slice(bytes);
-        key
+        Self(*bytes)
     }
 
     /// Copies the key from the start of a buffer that the `KeyStore` has unwrapped. Returns `None`

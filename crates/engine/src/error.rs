@@ -301,6 +301,33 @@ pub enum EngineError {
     NotForThisSpace(&'static str),
 }
 
+impl EngineError {
+    /// Returns the text of this error for a log. Most refusals name a Space, a template or a
+    /// website, which a log must not hold, so of those it is only which one it is
+    /// (`OwnPasswordOnly`).
+    pub fn for_log(&self) -> String {
+        match self {
+            Self::Storage(_)
+            | Self::Platform(_)
+            | Self::Io(_)
+            | Self::State(_)
+            | Self::Image(_)
+            | Self::Keyring(_)
+            | Self::Build(_)
+            | Self::Stopped(_)
+            | Self::DiskFull { .. }
+            | Self::NoRoom { .. }
+            | Self::NoMemory { .. }
+            | Self::Random(_) => self.to_string(),
+            _ => {
+                let all = format!("{self:?}");
+                let end = all.find(|c: char| !c.is_ascii_alphanumeric());
+                all[..end.unwrap_or(all.len())].to_string()
+            }
+        }
+    }
+}
+
 /// Prints `what` on the app's standard error. This is for a problem that stops nothing and that the
 /// user is not told in any other way. The text must not hold a name, a website or a path of the
 /// user's; a Space is named by its id.
@@ -309,9 +336,30 @@ pub(crate) fn say(what: impl std::fmt::Display) {
 }
 
 /// Prints that `what` failed, if `done` is an error. For a failure that must not stop the larger
-/// step it is part of.
-pub(crate) fn said<E: std::fmt::Display>(what: impl std::fmt::Display, done: Result<(), E>) {
+/// step it is part of. A refusal that names something is printed without the name
+/// ([`EngineError::for_log`]).
+pub(crate) fn said<E: Into<EngineError>>(what: impl std::fmt::Display, done: Result<(), E>) {
     if let Err(e) = done {
-        say(format_args!("{what}: {e}"));
+        say(format_args!("{what}: {}", e.into().for_log()));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A log line says what went wrong, and never which Space, by its name, it was.
+    #[test]
+    fn a_log_holds_no_name() {
+        let space = || "Divorce papers".to_string();
+        for (e, said) in [
+            (EngineError::OwnPasswordOnly(space()), "OwnPasswordOnly"),
+            (EngineError::MacFull { space: space() }, "MacFull"),
+            (EngineError::NoKeyring, "NoKeyring"),
+        ] {
+            assert_eq!(e.for_log(), said);
+        }
+        let io = EngineError::Io(std::io::Error::other("no such device"));
+        assert_eq!(io.for_log(), "no such device");
     }
 }

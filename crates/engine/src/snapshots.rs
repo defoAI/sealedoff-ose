@@ -200,7 +200,8 @@ impl SpaceManager {
             self.keep_aside(&rel, "feed.safety.unreadable.snapshots", &why);
             if let Err(e) = self.save_snapshots(&id, &read) {
                 crate::error::say(format_args!(
-                    "{id}: its list of snapshots was not written: {e}"
+                    "{id}: its list of snapshots was not written: {}",
+                    e.for_log()
                 ));
             }
         }
