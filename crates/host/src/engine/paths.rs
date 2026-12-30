@@ -229,6 +229,8 @@ pub(crate) fn open_engine() -> Result<(SpaceManager, bool, PathBuf), Box<dyn std
         false => SpaceManager::open,
     };
     let mut m = open(&state, base, Box::new(hypervisor), keys)?;
+    // Until the app connects, only the terms it handed to this very version before count.
+    m.expect_terms(crate::shell::VERSION);
     // An engine that is opened again, with the app connected, keeps to the terms of that app.
     if let Some(t) = crate::terms::carried() {
         m.set_terms(t);

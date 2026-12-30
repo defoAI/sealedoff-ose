@@ -241,6 +241,8 @@ and updates through Tor (UP-21, UP-22, UP-24, UP-25).
 | LG-4 | A change that matters (a new gate) is asked before Spaces at the next open, with the date agreed to before; a small one is a line on Spaces, once; *Quit* changes nothing |
 | LG-5 | The terms, privacy notice and third-party notices are files in the signed app; the notices are generated from what is built, carry every licence text and an offer of the GPL software's source, and are checked in the gate; that source is collected with every release; a signed release refuses a stand-in text |
 | LG-6 | Where another maker's terms apply (macOS, Claude Code), the screen says so; SealedOff agrees to none for the person |
+| LG-7 | The developer's CLI asks for the same terms before any command but `help`, `terms` and what `file` answers without an engine: in a terminal by typing *agree*, in a script by `terms agree`, once for each state folder, with the same sealed record; it says that the GPL allows commercial use of the engine and the CLI, and that the terms take away no right it gives |
+| LG-8 | An engine that runs before its app connects goes by the terms the app last handed to the same version of the engine, kept as a sealed record; after an update, or without that record, nothing is made or started until the app has connected |
 
 ## Languages
 

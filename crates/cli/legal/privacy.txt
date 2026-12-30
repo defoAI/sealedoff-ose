@@ -1,0 +1,71 @@
+SealedOff: Privacy notice
+
+Last changed 30 December 2026
+
+
+In short
+
+- SealedOff has no account, no advertising and no tracking, and sends us nothing about you or how you use it.
+- Your Spaces, files, keys and passwords stay on your Mac.
+- Once a day the app asks our website for the number of the newest version. Our website sees your internet address then, as it does with any visitor, and nothing else about you.
+- The app also connects to other companies' servers, to fetch apps and updates and for things you ask of it. They see your internet address too.
+
+This notice is about the app. The website has its own at https://sealedoff.app/privacy/.
+
+
+Who is responsible
+
+DefoAI UG (haftungsbeschränkt), Wiltinger Straße 11, 13465 Berlin, Germany. Write to support@defoai.com.
+
+
+What stays on your Mac
+
+- Your Spaces and what is in them, encrypted. We can't see or open them.
+- Your settings, and the keys that open your Spaces. We never get your master password or recovery key. Touch ID is checked by macOS: SealedOff never sees your fingerprint.
+- The Audit log: what SealedOff did, such as opening a Space or sending a file. It is kept for 30 days unless you choose otherwise.
+- Your agreement to the Terms: their version, a fingerprint of the exact texts, the app's version, the language and the time. It holds no name.
+
+We don't receive any of this, so we can't look it up, correct it or delete it for you. You can, in the app or by deleting its data.
+
+
+What SealedOff connects to
+
+One of these connections goes to us: the question for the newest version. Before you agree to the Terms, there are none.
+
+By itself, about once a day, unless you turn updates off or pause them:
+- Our website, sealedoff.app, for the number of the newest version of SealedOff. The request holds nothing about you, your Mac or your version. The website's own notice, linked above, says what happens with your internet address.
+- Alpine Linux (alpinelinux.org), for the list of apps and for the updates of the apps your Spaces use.
+- The makers of the kits your Spaces use (named below), for updates of what is in them.
+
+When you ask for it:
+- Alpine Linux, when you add an app or a Space needs one.
+- Apple, when you make a Mac Space: to find and download macOS. Apple also checks SealedOff itself when you first open it, as it does with any app.
+- The makers of a kit you add: Anthropic (claude.ai) for Claude Code, and GitHub for VSCodium and Pi-hole and its lists.
+- The Tor network, when you turn on Tor for a Space. SealedOff then asks check.torproject.org, through Tor, whether Tor is working.
+- Your VPN's servers, when you give a Space a VPN. SealedOff then asks check.torproject.org, through the VPN, which address websites see. If your VPN names no server for looking up names, Quad9 (9.9.9.9) is used, through the VPN.
+
+Those servers get your internet address, or Tor's or the VPN's, and the technical details needed to answer. What they do with them is in their own privacy notices. Some of them are outside the European Union.
+
+Whatever you open inside a Space connects wherever it needs to. The apps in a Space, such as a browser or a coding assistant, may send data to their own makers. We have no part in that and don't see it.
+
+
+Microphone and devices
+
+A Space hears the microphone only after you say yes, and macOS asks you first as well. The sound goes to that Space and nowhere else. SealedOff doesn't record it or send it to us. What the apps in that Space do with it is up to them.
+
+A device you hand to a Space goes to that Space. SealedOff tells us nothing about it.
+
+
+If you write to us
+
+We use your email address and message to answer you, or to agree a commercial licence with you if you ask for one, and delete them when they are no longer needed or when the law no longer requires us to keep them. The legal basis is Article 6(1)(b) GDPR for a licence, and otherwise our legitimate interest in answering you (Article 6(1)(f) GDPR). You don't have to write to us to use SealedOff.
+
+
+Your rights
+
+You can ask what data we hold about you, get a copy of it, have it corrected or deleted, and restrict or object to its use. You can also complain to a data protection authority: the one where you live, or ours, the Berliner Beauftragte für Datenschutz und Informationsfreiheit. We make no automated decisions about you.
+
+
+Changes
+
+If SealedOff starts to handle data differently, this notice changes with the version that does it, and the app tells you.

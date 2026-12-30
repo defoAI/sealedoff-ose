@@ -191,7 +191,9 @@ engine tells it what to show.
   asks, in its own words and in a window the Mac draws ([`sure.rs`](../crates/host/src/control/sure.rs)). Each command is on one of
   two lists: it asks, or it never does. A command on neither is refused.
 - **Paths.** No message to the engine has a path. A file crosses open, and a folder is chosen in a panel that the engine opens.
-- **Terms.** An app may hand over terms of its own. The engine then does nothing until the user agreed to them.
+- **Terms.** The app hands over its terms as it connects, and the engine does nothing until the user agreed to them. Before
+  the app connects, only the terms it handed to the same version count; after an update the engine waits for it. The
+  developer's CLI hands over the same terms and asks in the terminal.
 
 ## A portable engine
 

@@ -39,6 +39,7 @@ of() { sed -n "s/^$2 \([0-9]*\).*/\1/p" "$1"; }
 
 # A Space as an older version left it.
 mkdir -p "$work/shop/a/b"; head -c 3000000 /dev/urandom > "$work/shop/a/b/data.bin"; echo hidden > "$work/shop/.env"
+dev terms agree >/dev/null
 dev --old-home create other Work >/dev/null
 dev --old-home project work "$work/shop" >/dev/null || fails "the project did not arrive"
 dev --old-home room work > "$work/before"

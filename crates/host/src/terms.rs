@@ -3,8 +3,8 @@
 
 //! Keeps the terms of the app around the engine, shows them, and passes the user's agreement on.
 //!
-//! The engine itself has no terms but its licence. An app that has some hands them over as it connects.
-//! From then on nothing can be done until the user agreed to them. The engine enforces that, so a
+//! The app hands over its terms as it connects. Nothing can be done until the user agreed to them, and
+//! an app that hands over none can do nothing. The engine enforces that, so a
 //! mistake in the page can't skip it, and the text that the page shows is the very text whose hash is
 //! recorded.
 //!
@@ -51,9 +51,14 @@ pub fn carried() -> Option<Terms> {
 pub(crate) fn given(app: &App, t: sealedoff_api::Terms) -> Result<(), String> {
     let terms = Terms::new(&t.version, &t.gate, &t.terms, &t.privacy).map_err(|e| e.to_string())?;
     *GIVEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(t);
-    let mut m = app.desktop.engine.lock().unwrap_or_else(|e| e.into_inner());
-    m.set_terms(terms);
-    crate::journeys::agrees(&mut m)
+    {
+        let mut m = app.desktop.engine.lock().unwrap_or_else(|e| e.into_inner());
+        m.set_terms(terms);
+        crate::journeys::agrees(&mut m)?;
+    }
+    // After an update the Spaces that keep running could not be offered before the app was here.
+    crate::alwayson::tell_waiting(&app.handle, &app.desktop);
+    Ok(())
 }
 
 /// The terms as the page needs them: what it shows, and what it sends back when the user agrees.

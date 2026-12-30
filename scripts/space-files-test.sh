@@ -68,6 +68,7 @@ same() {
 }
 
 # Through a Space and back.
+dev terms agree >/dev/null
 dev file add "$work/Notes.sealedoff" >/dev/null
 dev file save field-notes "$work/Back.sealedoff" --with-files >/dev/null
 same "$work/Back.sealedoff" || { echo "space-files-test: what came out of the Space is not what went in"; exit 1; }

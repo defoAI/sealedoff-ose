@@ -170,9 +170,7 @@ impl SpaceManager {
     /// key opened. If this is cut short at any point, the user is asked again and it goes on: the
     /// keyring is sealed last, and nothing of the old computer's is deleted.
     pub fn get_back_in(&mut self, fallback: &Fallback) -> Result<(), EngineError> {
-        if self.terms_standing().needed() {
-            return Err(EngineError::TermsRequired);
-        }
+        self.only_agreed()?;
         let mut timed = sealedoff_devlog::span("keys", "-", || "get back in".into());
         let out = self.get_back(fallback, &mut timed);
         timed.end(out.as_ref().err());
@@ -347,6 +345,7 @@ impl SpaceManager {
     /// Sets a new master password. `proof` is what the old one or the recovery key opened. The
     /// recovery key goes on working.
     pub fn change_password(&mut self, proof: &Fallback, new: &str) -> Result<(), EngineError> {
+        self.only_agreed()?;
         let mut ring = self.ring()?;
         ring.change_passphrase(proof, new)?;
         self.keep_ring(ring)?;

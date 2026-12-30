@@ -171,7 +171,7 @@ pub enum EngineError {
     BuildDiskBusy,
     #[error("the catalog fetch stopped answering for {0} minutes")]
     CatalogSilent(u64),
-    /// This program was started without terms, as the developer's command line is.
+    /// No terms were handed to this engine.
     #[error("no terms to agree to")]
     NoTerms,
     /// The key that a Space that forgets runs with must not be written to a file.

@@ -59,6 +59,7 @@ fn all_refused(m: &mut SpaceManager) {
     refused(m.create_mac(None, None, None), "a Mac");
     refused(m.prepare_build("empty", BuildRequest::default()), "a build");
     refused(m.prepare_catalog_fetch(), "the list of apps");
+    refused(m.duplicate("empty", "Another"), "a template");
 }
 
 #[test]
@@ -215,4 +216,76 @@ fn without_terms_handed_over_nothing_is_asked() {
             "en"
         )
         .is_err());
+}
+
+/// An engine that runs before its app connects goes by what the app handed to the same version. After
+/// an update it can't know whether the terms changed, so it waits.
+#[test]
+fn before_the_app_connects_only_terms_handed_to_this_version_count() {
+    let dir = tempfile::tempdir().unwrap();
+    let alone = |engine: &str| {
+        let mut m = manager(dir.path());
+        m.expect_terms(engine);
+        m
+    };
+    {
+        // Nothing was ever handed over.
+        let mut m = alone("0.8.0");
+        all_refused(&mut m);
+        m.set_terms(Terms::new("2027-01-15", "2027-01-15", TERMS, PRIVACY).unwrap());
+        all_refused(&mut m);
+        let s = shown(&m);
+        m.agree_to_terms(&s, "0.8.0", "en").unwrap();
+        m.create(Kind::Work, None).unwrap();
+        m.set_keep_running("work", true).unwrap();
+    }
+    // The same version starts the Space without the app.
+    {
+        let mut m = alone("0.8.0");
+        assert_eq!(m.kept_waiting(), vec!["work".to_string()]);
+        m.start("work").unwrap();
+    }
+    // After an update nothing starts until the app is there, and the same terms are not asked again.
+    {
+        let mut m = alone("0.9.0");
+        assert!(m.kept_waiting().is_empty());
+        refused(m.start("work"), "a start");
+        all_refused(&mut m);
+        m.set_terms(Terms::new("2027-01-15", "2027-01-15", TERMS, PRIVACY).unwrap());
+        assert_eq!(m.kept_waiting(), vec!["work".to_string()]);
+    }
+    assert!(!alone("0.9.0").terms_standing().needed());
+    // The app handed over terms that changed, and the user has not agreed to them. That holds for
+    // the next start without it too.
+    alone("0.9.0").set_terms(Terms::new("2027-03-01", "2027-03-01", TERMS, PRIVACY).unwrap());
+    let mut m = alone("0.9.0");
+    refused(m.start("work"), "a start");
+    // A record that was changed by somebody else counts for nothing.
+    drop(m);
+    std::fs::write(dir.path().join(terms::CARRIED), b"{}").unwrap();
+    assert!(alone("0.9.0").terms_standing().needed());
+}
+
+/// What makes a password or a key for Spaces that exist is refused as well.
+#[test]
+fn passwords_wait_for_changed_terms() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut m = carrying(dir.path(), "2027-01-15", "2027-01-15");
+    let s = shown(&m);
+    m.agree_to_terms(&s, "0.1.0", "en").unwrap();
+    m.create(Kind::Work, None).unwrap();
+    m.start("work").unwrap();
+    m.set_terms(Terms::new("2027-03-01", "2027-03-01", TERMS, PRIVACY).unwrap());
+    // The refusal comes before the password is looked at, so any one does: the name of the folder.
+    let pw = dir.path().to_string_lossy().into_owned();
+    refused(
+        m.set_own_password("work", &pw, None, opening::Period::Week),
+        "a password of its own",
+    );
+    refused(
+        m.change_own_password("work", &pw, &pw, None, opening::Period::Week),
+        "another password",
+    );
+    // Closing is always possible.
+    m.lock("work").unwrap();
 }

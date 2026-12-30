@@ -13,10 +13,15 @@
 //! the language and the time. It holds no name, and nothing of it leaves the Mac. If the record
 //! can't be trusted, the user is asked again.
 //!
+//! The engine may run before its app connects, for the Spaces that keep running. It then goes by the
+//! terms the app handed over last, if that was to this very version of the engine. After an update
+//! the terms may have changed, so nothing is used until the app has connected.
+//!
 //! Where it fits:
-//! - The app sets the terms and shows them (`crates/host/src/engine/onboarding.rs`). Functions
-//!   all over the engine begin with [`SpaceManager::require_terms`].
-//! - The developer's CLI sets no terms, so it is asked for none.
+//! - The app hands over the terms and shows them (`crates/host/src/terms.rs`). Functions all over
+//!   the engine begin with [`SpaceManager::require_terms`].
+//! - The developer's CLI sets the same terms and asks for them in the terminal
+//!   (`crates/cli/src/terms.rs`).
 
 use crate::{sealed::Record, EngineError, SpaceManager};
 use serde::{Deserialize, Serialize};
@@ -24,11 +29,13 @@ use sha2::{Digest, Sha256};
 
 /// The sealed record of the agreement, in the state folder.
 pub const RECORD: &str = "terms.json";
+/// The sealed record of the terms that the app handed over last, in the state folder.
+pub const CARRIED: &str = "terms-carried.json";
 /// The line for an agreement in the activity feed, and so in the Audit log.
 pub const FEED_AGREED: &str = "feed.terms.agreed";
 
 /// The terms that this version of the app carries.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Terms {
     /// The version of the texts in this app: the date they were approved (`YYYY-MM-DD`).
     pub version: String,
@@ -40,6 +47,13 @@ pub struct Terms {
     pub terms_sha256: String,
     /// SHA-256 of the privacy notice's text, as shown, in hex.
     pub privacy_sha256: String,
+}
+
+/// The terms that an app handed over, and the version of the engine that got them.
+#[derive(PartialEq, Serialize, Deserialize)]
+struct Carried {
+    engine: String,
+    terms: Terms,
 }
 
 /// What the screen showed when the user agreed. It must match the terms the engine holds.
@@ -75,7 +89,7 @@ const MOST_OF_LANGUAGE: usize = 16;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "standing", rename_all = "snake_case")]
 pub enum Standing {
-    /// The engine was given no terms (by the developer's CLI), so nothing is asked.
+    /// The engine was given no terms and expects none, as in its own tests, so nothing is asked.
     NotAsked,
     /// The user agreed to the terms of `agreement.version`. `newer` is a later version that changed
     /// nothing that matters, for the screen to mention once.
@@ -162,6 +176,51 @@ impl SpaceManager {
     /// Sets the terms that this app carries. From now on nothing is used until they are agreed to.
     pub fn set_terms(&mut self, terms: Terms) {
         self.terms = Some(terms);
+        self.keep_carried();
+    }
+
+    /// Says that an app will hand over terms, to this engine of version `engine`. Until it has, only
+    /// the terms that it handed to the same version before count, and without them nothing is used.
+    pub fn expect_terms(&mut self, engine: &str) {
+        self.terms_for = Some(engine.into());
+    }
+
+    /// Writes down the terms that the app handed over, for a start without it. If that fails, such a
+    /// start is refused until the app connects.
+    fn keep_carried(&self) {
+        let (Some(engine), Some(terms)) = (&self.terms_for, &self.terms) else {
+            return;
+        };
+        // Nothing can be sealed yet. The terms are written once the user agrees, or at the next
+        // start.
+        if self.is_shut() || self.carried_before().as_ref() == Some(terms) {
+            return;
+        }
+        let carried = Carried {
+            engine: engine.clone(),
+            terms: terms.clone(),
+        };
+        let written = serde_json::to_vec(&carried)
+            .map_err(EngineError::from)
+            .and_then(|b| Ok(self.root.write(CARRIED, &b)?));
+        crate::error::said(
+            format_args!("the app's terms were not written down"),
+            written,
+        );
+    }
+
+    /// Returns the terms that the app handed to this version of the engine before, if their record
+    /// can be trusted.
+    fn carried_before(&self) -> Option<Terms> {
+        let engine = self.terms_for.as_ref()?;
+        if self.is_shut() {
+            return None;
+        }
+        let Record::Trusted(b) = self.root.read(CARRIED) else {
+            return None;
+        };
+        let carried: Carried = serde_json::from_slice(&b).ok()?;
+        (carried.engine == *engine).then_some(carried.terms)
     }
 
     /// Returns the terms that the engine was given, if any.
@@ -190,13 +249,29 @@ impl SpaceManager {
 
     /// Returns whether the terms are agreed to in this state folder.
     pub fn terms_standing(&self) -> Standing {
-        let Some(terms) = &self.terms else {
+        if self.terms.is_none() && self.terms_for.is_none() {
             return Standing::NotAsked;
+        }
+        let Some(terms) = self.terms.clone().or_else(|| self.carried_before()) else {
+            // The app has yet to say which terms count.
+            return Standing::Needed {
+                before: self.agreement().ok().flatten(),
+                untrusted: false,
+            };
         };
         match self.agreement() {
             Ok(a) => terms.standing(a, false),
             Err(()) => terms.standing(None, true),
         }
+    }
+
+    /// Fails with [`EngineError::TermsRequired`] until the current terms are agreed to, and for no
+    /// other reason. For what is also done while the records can't be opened yet.
+    pub(crate) fn only_agreed(&self) -> Result<(), EngineError> {
+        if self.terms_standing().needed() {
+            return Err(EngineError::TermsRequired);
+        }
+        Ok(())
     }
 
     /// Fails with [`EngineError::TermsRequired`] until the current terms are agreed to. Also fails
@@ -206,9 +281,7 @@ impl SpaceManager {
         if matches!(self.shut, Some(crate::Shut::Refused(_))) {
             return Err(EngineError::NotAsked);
         }
-        if self.terms_standing().needed() {
-            return Err(EngineError::TermsRequired);
-        }
+        self.only_agreed()?;
         if self.shut.is_some() {
             return Err(EngineError::NotAsked);
         }
@@ -266,6 +339,7 @@ impl SpaceManager {
         if self.terms_standing().needed() {
             return Err(EngineError::TermsRequired);
         }
+        self.keep_carried();
         self.note_of_mac(FEED_AGREED);
         Ok(())
     }

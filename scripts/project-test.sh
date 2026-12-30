@@ -54,6 +54,7 @@ mkdir -p "$s/node_modules/a"; echo 1 > "$s/node_modules/a/index.js"
 mkdir "$s/build"; echo 1 > "$s/build/out.js"
 ln -s /etc/passwd "$work/passwd"; ln -s ../passwd "$s/out"; echo out >> "$s/.git/info/exclude"
 
+dev terms agree >/dev/null
 dev create other Work >/dev/null
 dev project work "$s" > "$work/one" || fails "the project did not arrive"
 grep -q '^landed: shop in' "$work/one" || fails "it has another name"
@@ -98,6 +99,7 @@ tight() { scripts/sealedoff-dev.sh --state "$work/tight" --old-home --backend ap
 mkdir "$work/many" "$work/few" "$work/fat"
 (cd "$work/many" && for i in $(seq 1 100); do mkdir "d$i"; (cd "d$i"; seq 1 120 | xargs touch); done)
 echo 1 > "$work/few/a"; head -c 90000000 /dev/zero > "$work/fat/a"
+tight terms agree >/dev/null
 tight create other Work >/dev/null
 if tight project work "$work/fat" > /dev/null 2>"$work/fat.err"; then fails "a project larger than the room arrived"; fi
 if tight project work "$work/many" > "$work/full"; then fails "more files arrived than the disk can hold"; fi

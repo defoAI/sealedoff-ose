@@ -1,0 +1,117 @@
+SealedOff: Terms of Use
+
+Last changed 30 December 2026
+
+
+In short
+
+- SealedOff is free for non-commercial use. Commercial use needs a licence from us.
+- It makes it much harder for one part of your life to reach another. It can't promise nothing ever will.
+- If you lose your master password and your recovery key, nobody can open your Spaces, including us.
+
+This summary helps you read the Terms. The Terms are what follows.
+
+
+1. Who we are
+
+SealedOff is made by DefoAI UG (haftungsbeschränkt), Wiltinger Straße 11, 13465 Berlin, Germany, registered at Amtsgericht Charlottenburg under HRB 275524 B. You can reach us at support@defoai.com. Our full details are at https://defoai.com/impressum.
+
+These Terms are the agreement between you and us about using SealedOff. You agree to them by ticking the box in the app, or by typing "agree" in the command line, and going on. SealedOff keeps a record of that on your Mac and sends it to nobody.
+
+If you are under 18, a parent or guardian has to agree for you.
+
+
+2. Non-commercial use
+
+You may install and use SealedOff free of charge, on Macs you own or control, for non-commercial purposes. That means private use: your own affairs, hobbies and personal study.
+
+Commercial use is any use for a business, an employer, a client or other paid work. It includes freelancers and the self-employed, and it applies even if you use SealedOff only some of the time for work.
+
+The engine and the command line are open source, under the GNU General Public License, version 3. You may use them for commercial purposes under that licence without asking us. Sections 2 to 4 are otherwise about the SealedOff app as we build and sign it.
+
+
+3. Commercial licences
+
+Commercial use, including a trial, needs a licence from us first. Write to info@defoai.com. It is allowed only once we have agreed to it in writing. Charities, schools and public bodies need our agreement too, and are welcome to ask.
+
+If you agree to these Terms for an organisation, you confirm that you may do so. Where your organisation's licence with us says something different from these Terms, the licence counts.
+
+A licence from us covers SealedOff, not macOS. What Apple allows for macOS in a Mac Space is in section 9.
+
+
+4. What you may not do
+
+You may not sell, rent, pass on or rebuild SealedOff, except as far as the law allows, or as the licences of the software in section 9 allow for that software.
+
+You may not use SealedOff to break the law. That includes attacking or getting into other people's systems, fraud, pretending to be another real person, and getting round a ban on you. Tor, a VPN and separate personas don't change what the law allows, and websites may have their own rules about accounts.
+
+You may not use SealedOff where the export control or sanctions law of the European Union, Germany or the United States forbids it.
+
+
+5. What it can't protect you from
+
+No software makes a computer totally secure. SealedOff is built so that a problem in one Space stays in that Space. It can't rule out, among other things:
+
+- a flaw in SealedOff, in macOS or in Apple's virtualization that lets something out of a Space
+- a Mac that is itself taken over, or someone who can unlock it
+- harm inside one Space, where the apps in it are not kept apart from each other
+- something you allow: a paste, a file you send, a device you hand over, a Space you let listen
+- being recognised. Tor and a VPN hide your address from websites, not who you are when you sign in or how you write
+
+The limits we know of are on https://sealedoff.app/security/. Please read them before you rely on SealedOff for something important. Don't rely on it where a failure could put someone's life or health at risk.
+
+
+6. Your Spaces and your keys
+
+What you keep in your Spaces is yours, and we claim no rights to it. You are responsible for what you run and do in them.
+
+Only you hold the keys. If you lose your master password and your recovery key, we can't open your Spaces for you. A Space with a password of its own can't be opened without that password, not even with the recovery key. A Space you delete may not come back, and a throwaway is meant to be gone when it closes. SealedOff is not a backup: keep backups of anything you can't afford to lose.
+
+
+7. Microphone and devices
+
+A Space hears the microphone, or gets a device you plug in, only after you allow it. From then on, the apps in that Space can use it. In many countries, including Germany, recording what other people say in private without their agreement is a crime. Getting that agreement is up to you.
+
+
+8. Coding assistants and other programs that act for you
+
+A program in a Space can change, delete or send what is in that Space, and can use the accounts signed in there. If you let one work without asking you, it does so without a further question. Check what it does, and keep a copy of your work somewhere else.
+
+
+9. Other makers' software
+
+SealedOff includes software made by others, such as Linux, and fetches more, such as the apps in a Space. It comes with its own licences. Nothing in these Terms limits the rights those licences give you, and they come first for that software. What SealedOff includes, its licences and how to get its source code are in the Third-party notices, in Settings, under Terms.
+
+macOS in a Mac Space and the programs in a kit come with their makers' terms. You agree to those with their makers. We never agree to them for you.
+
+Apple's licence for macOS allows it in a virtual machine, which a Mac Space is, only on an Apple computer, at most two at a time on each, and only for software development, testing during software development, using macOS Server, or personal, non-commercial use. A commercial licence from us doesn't widen that: for other work, don't use a Mac Space.
+
+Tor is a trademark of The Tor Project. SealedOff is not endorsed or sponsored by, or affiliated with, the Tor Project.
+
+
+10. Our liability
+
+We are fully liable for intent and gross negligence, for harm to life, body or health, under the Product Liability Act, for a defect we concealed on purpose, and where we have given a guarantee.
+
+Because SealedOff is free for the use these Terms allow, we are not otherwise liable for slight negligence, and we give no guarantee that it is free of faults, that it suits a particular purpose or that it will always be available. If you have a commercial licence, our liability is set out there.
+
+Nothing in these Terms takes away the rights that the law of your country gives you as a consumer.
+
+
+11. Ending
+
+You can stop at any time by deleting SealedOff. If you seriously break these Terms, your right to use SealedOff ends. What is in your Spaces stays yours.
+
+
+12. Changes
+
+We may change these Terms for later versions of SealedOff. If a change matters, the app shows you the new Terms and asks you to agree before you go on. A change does not apply to a version you already have unless you agree to it. If you don't agree, nothing is deleted.
+
+
+13. Law
+
+German law applies, without the UN Convention on Contracts for the International Sale of Goods, and without taking away the protections of the law of the country where you live. If one part of these Terms doesn't hold, the rest still does.
+
+We are neither willing nor obliged to take part in dispute resolution before a consumer arbitration board.
+
+If you have a question about these Terms, write to support@defoai.com.
