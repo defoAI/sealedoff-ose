@@ -1,0 +1,26 @@
+[package]
+name = "sealedoff-storage"
+description = "Space volumes (PL-2, SE-1): raw images, AES-256-XTS per 4 KiB sector, one key per Space; the same format on every platform."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# zeroize: the key schedules are wiped when a volume closes.
+aes = { version = "0.8", features = ["zeroize"] }
+xts-mode = "0.5"
+zeroize = { version = "1", features = ["derive"] }
+subtle = "2"
+getrandom = "0.3"
+thiserror = "2"
+sha2 = "0.10"
+
+[dev-dependencies]
+tempfile = "3"
+
+# As the engine's: the Mac's own SHA-256 instructions for checking images, also when this crate
+# is built alone. Mac only: the portable build stays pure Rust.
+[target.'cfg(target_os = "macos")'.dependencies]
+sha2 = { version = "0.10", features = ["asm"] }

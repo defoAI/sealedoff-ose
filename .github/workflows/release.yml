@@ -1,0 +1,254 @@
+# The engine's release: signed with the Developer ID, notarised, and with GitHub's proof of the build that made it.
+# On GitHub's own runner xcode-27: Apple silicon, macOS 27, a fresh Mac for every job.
+#
+# Two Macs, so that no dependency's code runs where a secret is. "Build" compiles and bundles everything, runs the build
+# scripts of every crate, and is given no secret. "Sign" has the secrets, builds nothing, and runs only this
+# repository's scripts, Apple's tools and the runner's own node and gh on what the first one made. GitHub's actions,
+# pinned by their commits, run before the secrets are there and after they are gone.
+#
+# The proof is about engine-files.txt, the list of every file of the engine with its hash. The Mac app takes the engine
+# from this release and changes nothing in it, so scripts/verify-app.sh can compare an installed app with that list.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions: {} # each job says what it needs
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build
+    runs-on: xcode-27
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # main's history, for the next step
+          persist-credentials: false
+
+      # A tag can point at any commit. This stops an honest mistake; a commit made to get at the
+      # secrets brings its own copy of this file, and only the environment's reviewer stops that.
+      - name: The commit is on main
+        run: git merge-base --is-ancestor HEAD origin/main || { echo "$(git rev-parse HEAD) is not on main"; exit 1; }
+
+      - name: The tag is the engine's version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          . scripts/lib.sh; v=$(app_version)
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME, Cargo.toml $v"; exit 1; }
+
+      # Each language it speaks has its reviewer, two readings of the safety wording, and release notes.
+      # A trial run tries the build, not the words.
+      - name: Every language is reviewed and has its notes
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: node scripts/release-languages.mjs --release
+
+      # The notices offer the source of the GPL software in the image for three
+      # years, so no release is made without that source kept beside it. It was gathered once
+      # for these Alpine files and is kept as a file of a release of this repository
+      # (scripts/alpine-sources-kept.sh): the run takes that file and asks Alpine for nothing.
+      # First, and on a trial run too: a kept file for other Alpine files stops the run in its
+      # first minute, before any tag, not after Apple has notarised a DMG.
+      - name: The source of what the image takes from Alpine, as kept
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/alpine-sources-kept.sh fetch "$RUNNER_TEMP/alpine-sources.tar"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: alpine-sources
+          path: ${{ runner.temp }}/alpine-sources.tar
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+      - name: Tools
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          brew install --quiet e2fsprogs squashfs
+          rustup toolchain install # rust-toolchain.toml's
+          for t in cargo node brew xcrun; do command -v "$t" >/dev/null || { echo "the runner has no $t"; exit 1; }; done
+          sw_vers; xcrun --show-sdk-version; rustc --version; df -h /
+
+      - name: Space image
+        run: scripts/build-space-image.sh
+
+      # The check reads every crate's licence without the network, so the crates are fetched first.
+      - name: Third-party notices match what is built
+        run: |
+          cargo fetch --locked --quiet
+          python3 -I scripts/third-party-notices.py --check
+
+      # Signed for this Mac alone, its Space image with a key made here and thrown away: nothing the
+      # next job signs is trusted by a key that was here.
+      - name: Engine
+        run: |
+          . scripts/lib.sh
+          scripts/engine-app.sh .cache/engine
+          make_dmg ".cache/engine/SealedOff Engine.app" "built/SealedOff_Engine_$(app_version).dmg" "SealedOff Engine" .cache/dmg-work
+          df -h /
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-engine
+          path: built/*.dmg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  sign:
+    name: Sign and notarise
+    needs: build
+    runs-on: xcode-27
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: read
+      actions: read # the file the build kept
+      id-token: write # says to GitHub's proof which run this is
+      attestations: write # the proof
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The engine as built
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name unsigned-engine --dir built
+          ls -l built; df -h /
+
+      # Every secret goes into this job's temporary folder and a keychain of its own, both removed
+      # at the end whatever happened.
+      - name: Keys
+        env:
+          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          IMAGE_RELEASE_KEY: ${{ secrets.IMAGE_RELEASE_KEY }}
+          # The Developer ID provisioning profile that grants the engine the rights to take a device
+          # and to use the keychain (base64). Not a secret, but kept with the keys it belongs to.
+          # Without it nothing is signed.
+          DEVICES_PROFILE: ${{ secrets.DEVICES_PROFILE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          S="$RUNNER_TEMP/release"; mkdir -p "$S/keys"
+          printf '%s' "$IMAGE_RELEASE_KEY" > "$S/keys/image.key"
+          cp release/image.pub "$S/keys/image.pub"
+          printf '%s' "$NOTARY_KEY" > "$S/notary.p8"
+          printf '%s' "$DEVELOPER_ID_P12" | base64 -d > "$S/devid.p12"
+          KC="$S/release.keychain-db"; KP=$(openssl rand -hex 24)
+          security create-keychain -p "$KP" "$KC"
+          security set-keychain-settings -lut 7200 "$KC"
+          security unlock-keychain -p "$KP" "$KC"
+          security import "$S/devid.p12" -k "$KC" -P "$DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KP" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          rm "$S/devid.p12"
+          id=$(security find-identity -v -p codesigning "$KC" | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)
+          [ -n "$id" ] || { echo "no Developer ID Application identity in DEVELOPER_ID_P12"; exit 1; }
+          echo "SEALEDOFF_SIGN_ID=$id" >> "$GITHUB_ENV"
+          echo "SEALEDOFF_KEYS=$S/keys" >> "$GITHUB_ENV"
+          echo "SEALEDOFF_NOTARY_KEY=$S/notary.p8" >> "$GITHUB_ENV"
+          echo "RELEASE_KEYCHAIN=$KC" >> "$GITHUB_ENV"
+          if [ -n "$DEVICES_PROFILE" ]; then
+            printf '%s' "$DEVICES_PROFILE" | base64 -d > "$S/devices.provisionprofile"
+            echo "SEALEDOFF_PROFILE=$S/devices.provisionprofile" >> "$GITHUB_ENV"
+          fi
+
+      - name: Signed, notarised engine
+        env:
+          SEALEDOFF_NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          SEALEDOFF_NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+        run: |
+          set -euo pipefail
+          scripts/sign-engine-dmg.sh built/*.dmg signed
+
+      # Nothing leaves this job unless Apple notarised it: the ticket is stapled to the DMG, and
+      # Gatekeeper accepts the DMG and the app as "Notarized Developer ID".
+      - name: Notarised, or stop
+        run: |
+          set -euo pipefail
+          dmg=$(ls signed/*.dmg)
+          xcrun stapler validate "$dmg"
+          volume=$(hdiutil attach -nobrowse -readonly "$dmg" | awk -F'\t' '/\/Volumes\//{print $NF}')
+          app="$volume/SealedOff Engine.app"
+          codesign --verify --deep --strict "$app"
+          xcrun stapler validate "$app"
+          # The list is of the very engine in the disk image.
+          scripts/engine-files.sh "$app" | diff - signed/engine-files.txt
+          for a in exec open; do
+            what=$app; how=(-t exec)
+            [ "$a" = exec ] || { what=$dmg; how=(-t open --context context:primary-signature); }
+            out=$(spctl -a -vv "${how[@]}" "$what" 2>&1) || true; echo "$out"
+            grep -q 'source=Notarized Developer ID' <<<"$out" || { echo "not notarised: $what"; exit 1; }
+          done
+          hdiutil detach -quiet "$volume"
+          ls -l "$dmg"; shasum -a 256 "$dmg"
+
+      # Before the next step, which is not ours.
+      - name: Remove the keys
+        if: always()
+        run: |
+          [ -z "${RELEASE_KEYCHAIN:-}" ] || security delete-keychain "$RELEASE_KEYCHAIN" || true
+          rm -rf "$RUNNER_TEMP/release"
+
+      # GitHub signs that this run, from this commit, made these files. It does so only for a public repository.
+      - name: Proof of the build
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            signed/engine-files.txt
+            signed/*.dmg
+
+      # Kept as soon as it is notarised: nothing that fails later costs the build again. Whoever can see
+      # a public repository can take what its runs keep, so there a trial build is not kept: that Apple
+      # took it is what it was for.
+      - if: startsWith(github.ref, 'refs/tags/v') || github.event.repository.private
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-engine
+          path: signed/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  # A tag's draft release, from the files the other jobs kept. A job of its own: if it fails, it is
+  # run again by itself in a minute, without building or notarising anything again. It holds no
+  # secret but this run's own token.
+  draft:
+    name: Draft release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # the draft release
+      actions: read # the files the other jobs kept
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The engine and the source kept beside it
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name signed-engine --dir engine
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name alpine-sources --dir sources
+          mv sources/alpine-sources.tar "SealedOff_${GITHUB_REF_NAME#v}_alpine-sources.tar"
+          ls -l engine ./*.tar; shasum -a 256 engine/* ./*.tar
+      - name: Draft release
+        run: gh release create "$GITHUB_REF_NAME" engine/* ./SealedOff_*_alpine-sources.tar --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "SealedOff engine ${GITHUB_REF_NAME#v}" --notes-file "release/notes/${GITHUB_REF_NAME#v}/en-GB.md" --generate-notes

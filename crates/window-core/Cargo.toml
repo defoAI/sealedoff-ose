@@ -1,0 +1,12 @@
+[package]
+name = "sealedoff-window-core"
+description = "The host's view of a Space's windows (AP-1, AP-2): guest window messages checked against the real display memory, never trusted."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sealedoff-protocol = { path = "../protocol" }
+thiserror = "2"

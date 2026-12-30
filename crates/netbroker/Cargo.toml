@@ -1,0 +1,29 @@
+[package]
+name = "sealedoff-netbroker"
+description = "The network broker (NW-1, NW-2, NW-3): every guest packet goes through a userspace stack in the engine; DHCP, DNS and TCP are terminated there and policy decides what reaches the world."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# For tests: which addresses count as the Mac's, and a VPN's server on this Mac. This crate's own, and the
+# engine's `dev-hooks`, turn it on; no release does.
+test-hooks = []
+
+[dependencies]
+sealedoff-devlog = { path = "../devlog" }
+# The Mac's own interface addresses (getifaddrs), refused like the LAN.
+libc = "0.2"
+smoltcp = { version = "0.12", default-features = false, features = ["std", "medium-ethernet", "proto-ipv4", "socket-tcp", "socket-udp", "socket-dhcpv4"] }
+heapless = "0.8"
+# The stack's seed and the ids of the questions asked of a DNS server.
+getrandom = "0.3"
+
+[dev-dependencies]
+sealedoff-netbroker = { path = ".", features = ["test-hooks"] }
+tempfile = "3"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

@@ -1,0 +1,18 @@
+[package]
+name = "sealedoff-peer-macos"
+description = "Who is at the other end of a local socket: asked of macOS, of the running program's signature. Used by the app and by sealedoff-ask, each about the other."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "Apache-2.0"
+publish.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+
+[build-dependencies]
+cc = "1"
+
+[lints.clippy]
+# Each `unsafe` says why it is sound; the gate runs clippy with warnings denied.
+undocumented_unsafe_blocks = "warn"

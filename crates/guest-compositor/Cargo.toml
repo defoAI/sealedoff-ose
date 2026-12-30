@@ -1,0 +1,22 @@
+[package]
+name = "sealedoff-guest-compositor"
+description = "The compositor inside every Space: Wayland windows composited into the shared display memory, announced to the host over the control protocol."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sealedoff-protocol = { path = "../protocol" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+smithay = { version = "0.7", default-features = false, features = ["wayland_frontend", "desktop"] }
+libc = "0.2"
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

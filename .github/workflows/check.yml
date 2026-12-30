@@ -1,0 +1,49 @@
+# What a pull request is checked for: the part of the gate that needs no VM and no screen. The whole
+# gate is still scripts/ci.sh, run on a Mac before a merge. Nothing gets to main without these checks.
+# It takes a stranger's code: no secret, no write, and never pull_request_target. Only while the
+# repository is public, where a runner costs nothing.
+name: check
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quick:
+    name: Gate without VMs
+    if: ${{ !github.event.repository.private }}
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: |
+          rustup toolchain install # rust-toolchain.toml's
+          rustc --version; node --version; python3 --version
+      # Without it the gate passes over the known faults of dependencies.
+      - name: cargo-deny
+        run: cargo install --locked cargo-deny --version 0.20.2
+      - run: scripts/ci.sh --quick
+
+  # Refuses a dependency with a known fault that the pull request brings in.
+  dependencies:
+    name: New dependencies
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: low

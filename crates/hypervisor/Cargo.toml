@@ -1,0 +1,33 @@
+[package]
+name = "sealedoff-hypervisor"
+description = "The platform traits (PL-1): Hypervisor and Vm, KeyStore, DeviceHost, SoundHost, ListenHost; the VM spec and the minimal device set (VM-2)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# A backend in memory and a VMM around it, for tests and the developer's CLI. The app has neither.
+fake = []
+
+[[bin]]
+name = "sealedoff-fake-vmm"
+path = "src/bin/fake-vmm.rs"
+required-features = ["fake"]
+
+[dependencies]
+sealedoff-devlog = { path = "../devlog" }
+sealedoff-policy = { path = "../policy" }
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+libc = "0.2"
+zeroize = "1"
+
+[dev-dependencies]
+sealedoff-hypervisor = { path = ".", features = ["fake"] }
+tempfile = "3"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

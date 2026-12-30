@@ -1,0 +1,63 @@
+[package]
+name = "sealedoff-host"
+description = "sealedoff-engine: the program that holds every Space's key, runs the Spaces and draws what the Mac shows of them. The app is only its client."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "sealedoff_host"
+
+[[bin]]
+name = "sealedoff-engine"
+path = "src/main.rs"
+
+[features]
+# The journeys' test commands (run by the Mac app's tests); never in a shipped build.
+ui-test = ["dep:sealedoff-guest-check", "dev-keys", "sealedoff-words/try-languages", "sealedoff-engine/pretend", "sealedoff-desktop-macos/self-test"]
+# Space keys in the development key store, which protects nothing, unless SEALEDOFF_KEYS=se: the
+# development build and the journeys set it. Refused in a release build (src/lib.rs).
+dev-keys = ["sealedoff-engine/dev-keys"]
+# The development log. Refused in a release build (src/lib.rs).
+dev-log = ["sealedoff-devlog/on", "sealedoff-words/try-languages"]
+
+[dependencies]
+sealedoff-api = { path = "../api" }
+sealedoff-command = { path = "../command" }
+sealedoff-devlog = { path = "../devlog" }
+sealedoff-protocol = { path = "../protocol" }
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
+sealedoff-engine = { path = "../engine" }
+# What a Space file is and why one is refused.
+sealedoff-spacefile = { path = "../spacefile" }
+sealedoff-keyring = { path = "../keyring" }
+zeroize = "1"
+# Words for a suggested passphrase, picked with the OS's randomness.
+getrandom = "0.3"
+sealedoff-policy = { path = "../policy" }
+sealedoff-words = { path = "../words" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+sealedoff-hypervisor = { path = "../hypervisor" }
+sealedoff-image = { path = "../image" }
+sealedoff-keys-apple = { path = "../keys-apple" }
+sealedoff-desktop-macos = { path = "../desktop-macos" }
+sealedoff-platform-macos = { path = "../platform-macos" }
+sealedoff-sound-macos = { path = "../sound-macos" }
+sealedoff-listen-macos = { path = "../listen-macos" }
+# What an assistant may ask, and who is on the other end of a socket.
+sealedoff-control = { path = "../control" }
+sealedoff-peer-macos = { path = "../peer-macos" }
+# What the check app in a Space expects: for the journeys alone.
+sealedoff-guest-check = { path = "../guest-check", optional = true }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(release_profile)"] }

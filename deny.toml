@@ -1,0 +1,26 @@
+# What `cargo deny check advisories` may pass over, and why: read by scripts/advisories.sh, for the
+# workspace. An advisory that is not here fails the gate. When one of these gets a fixed
+# version that can be taken, take it and delete its line.
+
+[graph]
+# What SealedOff is built for: the Mac app, and the programs inside a Space.
+targets = ["aarch64-apple-darwin", "aarch64-unknown-linux-musl"]
+
+[advisories]
+yanked = "deny"
+ignore = [
+  { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek: only its AVX-512 backend, on x86_64 and with a nightly compiler. We build for ARM, with a stable one." },
+  # heapless 0.8 comes with smoltcp 0.12, which uses its Vec and LinearMap alone, for plain numbers.
+  { id = "RUSTSEC-2026-0574", reason = "heapless: a sorted list's or a heap's FindMutView. Not used." },
+  { id = "RUSTSEC-2026-0575", reason = "heapless: Spsc. Not used." },
+  { id = "RUSTSEC-2026-0576", reason = "heapless: IndexMap. Not used." },
+  { id = "RUSTSEC-2026-0577", reason = "heapless: an element whose Drop panics. Addresses and options have none." },
+  { id = "RUSTSEC-2026-0578", reason = "heapless: SortedLinkedList. Not used." },
+  { id = "RUSTSEC-2026-0579", reason = "heapless: Deque. Not used." },
+  { id = "RUSTSEC-2026-0580", reason = "heapless: its memory pools. Not used." },
+  { id = "RUSTSEC-2026-0581", reason = "heapless: Deque. Not used." },
+  { id = "RUSTSEC-2026-0582", reason = "heapless: IndexMap. Not used." },
+  { id = "RUSTSEC-2026-0196", reason = "cgmath is not maintained; smithay, the compositor's library, needs it. Runs inside a Space." },
+  { id = "RUSTSEC-2026-0206", reason = "rustybuzz is not maintained; it shapes text in Files, with the image's own fonts. Runs inside a Space." },
+  { id = "RUSTSEC-2026-0192", reason = "ttf-parser is not maintained; rustybuzz needs it. As rustybuzz." },
+]

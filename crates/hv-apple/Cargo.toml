@@ -1,0 +1,32 @@
+[package]
+name = "sealedoff-hv-apple"
+description = "The Mac backend: Space VMs on Apple's Virtualization.framework behind the Hypervisor trait."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+sealedoff-hypervisor = { path = "../hypervisor" }
+sealedoff-sound = { path = "../sound" }
+objc2 = "0.6"
+objc2-foundation = "0.3"
+objc2-virtualization = "0.3"
+block2 = "0.6"
+dispatch2 = "0.3"
+libc = "0.2"
+serde_json = "1"
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+sealedoff-policy = { path = "../policy" }
+tempfile = "3"
+
+[target.'cfg(target_os = "macos")'.build-dependencies]
+cc = "1"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"

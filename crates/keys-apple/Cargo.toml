@@ -1,0 +1,21 @@
+[package]
+name = "sealedoff-keys-apple"
+description = "The Mac KeyStore (SE-1, SE-2): Space keys wrapped for a Secure Enclave key; unwrapping asks for Touch ID."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sealedoff-hypervisor = { path = "../hypervisor" }
+sealedoff-words = { path = "../words" }
+zeroize = "1"
+getrandom = "0.3"
+
+[dev-dependencies]
+tempfile = "3"
+sealedoff-engine = { path = "../engine" }
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

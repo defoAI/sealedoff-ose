@@ -1,0 +1,23 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+[*.{rs,py,m,h,swift}]
+indent_size = 4
+
+# The tables of the languages.
+[words/lang/*.json]
+indent_size = 1
+
+[*.{plist,entitlements}]
+indent_style = tab
+
+# A public key is compared byte for byte with the one it was made with, which has no newline.
+[*.pub]
+insert_final_newline = false

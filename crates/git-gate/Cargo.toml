@@ -1,0 +1,18 @@
+[package]
+name = "sealedoff-git-gate"
+description = "Lets Git in a Space reach one project on GitHub, and keeps the key outside"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64 = { version = "0.22", default-features = false, features = ["alloc"] }
+serde = { version = "1", features = ["derive"] }
+zeroize = { version = "1", features = ["derive", "serde"] }
+
+[dev-dependencies]
+serde_json = "1"
+tempfile = "3"

@@ -1,0 +1,5 @@
+# The source of what the image takes from Alpine, as kept (scripts/alpine-sources-kept.sh).
+#   archive <sha256> <release of this repository> <its file>
+#   inputs  <sha256 of scripts/alpine-inputs.sha256 without its comments and the fonts>
+archive 6f2844f3509f759f58684b5c034802ed335037fbe5634434c6b75c67ed9962b1 alpine-sources-3.24.3-fcb6ec04 sealedoff-alpine-3.24.3-sources.tar
+inputs fcb6ec0479e5835c5364bb8e141ea9aa57b418c142de9fe238267e7d7cef68df

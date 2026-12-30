@@ -1,0 +1,30 @@
+[package]
+name = "sealedoff-tool"
+description = "sealedoff: the maker's tool. Packs, checks, marks and explains Space files, anywhere, without SealedOff itself."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+# Anyone may make a Space file: the tool and the format are open.
+license = "Apache-2.0"
+repository.workspace = true
+readme = "README.md"
+keywords = ["sealedoff", "sandbox", "file-format"]
+categories = ["command-line-utilities"]
+publish.workspace = true
+
+[[bin]]
+name = "sealedoff"
+path = "src/main.rs"
+
+[dependencies]
+# The format, and nothing of the engine: no keys of a Mac, no Space, no VM.
+sealedoff-spacefile = { path = "../spacefile" }
+serde_json = "1"
+libc = "0.2"
+zeroize = "1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

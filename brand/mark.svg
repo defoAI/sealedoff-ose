@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<!-- Copyright 2026 DefoAI UG (haftungsbeschränkt). The SealedOff mark: not licensed for reuse (NOTICE.md). -->
+<defs><clipPath id="t"><rect width="512" height="512" rx="116"/></clipPath></defs><g clip-path="url(#t)"><path fill="#101114" d="M0 0h512v512H0z"/><path fill="#60A5FA" d="M128 80H512V216H128a48 48 0 0 1-48-48V128a48 48 0 0 1 48-48z"/><path fill="#F87171" d="M0 296H384a48 48 0 0 1 48 48V384a48 48 0 0 1-48 48H0z"/></g></svg>

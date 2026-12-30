@@ -1,0 +1,6 @@
+# Every program is started through `children::Start`: see there.
+disallowed-methods = [
+    { path = "std::process::Command::spawn", reason = "use children::Start::start or start_alone" },
+    { path = "std::process::Command::status", reason = "use children::Start::run" },
+    { path = "std::process::Command::output", reason = "use children::Start::run_for_output" },
+]

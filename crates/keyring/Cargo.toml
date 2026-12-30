@@ -1,0 +1,29 @@
+[package]
+name = "sealedoff-keyring"
+description = "The master password and the recovery key (SE-2, SE-5): every Space key is also wrapped to a fallback key that the master password or the printed recovery key can open."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+x25519-dalek = { version = "2", features = ["static_secrets"] }
+aes-gcm = { version = "0.10", features = ["zeroize"] }
+argon2 = "0.5"
+hkdf = "0.12"
+sha2 = "0.10"
+getrandom = "0.3"
+data-encoding = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zeroize = "1"
+thiserror = "2"
+# One spelling for a password, and how many characters a person sees in it.
+unicode-normalization = "0.1"
+unicode-segmentation = "1"
+
+[dev-dependencies]
+tempfile = "3"
+# Its copy of `spelled` is held to this one's.
+sealedoff-spacefile = { path = "../spacefile" }

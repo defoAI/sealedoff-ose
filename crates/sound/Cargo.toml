@@ -1,0 +1,10 @@
+[package]
+name = "sealedoff-sound"
+description = "A Space's sound: the virtual sound card its VM has, the link its samples travel on, the limiter and the resampler. No device, no clock and no platform API."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
