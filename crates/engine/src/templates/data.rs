@@ -22,10 +22,12 @@
 //!
 //! Where it fits:
 //! - Called by the app (`crates/host/src/ready.rs`) for setting up, saving and starting. The
-//!   copies are in `data/copy.rs`; `store.rs` and `load.rs` call the tidying functions here.
+//!   copies are in `data/copy.rs`, and clones of a Space in `data/clone.rs`; `store.rs` and `load.rs` call the tidying functions here.
 
+mod clone;
 mod copy;
 
+pub use clone::{Files, NewClone, NotCloned, Restarted};
 use copy::PART;
 pub(crate) use copy::SPARE_ROOM;
 pub use copy::{Changing, Copied, CopyJob, Made};

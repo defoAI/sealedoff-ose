@@ -291,6 +291,7 @@ const RULES: &[(&str, Rule)] = &[
             "template.save",
         )))
     }),
+    ("clone_space", |n| n.clones()),
     ("create_space", |n| {
         match n.arg::<Option<String>>("template")? {
             Some(t) => n.data_asks(&t, &n.arg::<String>("name")?),
@@ -412,6 +413,7 @@ const UNASKED: &[&str] = &[
     "assistants",
     "audit",
     "claims",
+    "clone_about",
     "engine_report",
     "files_menu",
     "icon",
@@ -625,6 +627,15 @@ pub(crate) fn agreed(what: &str) -> bool {
 /// What a yes to a Space with the data of template `t` stands for.
 pub(crate) fn data_of(t: &str) -> String {
     format!("data of {t}")
+}
+
+/// What a yes to a clone of Space `id` called `name` stands for: `files`, or none of them.
+pub(crate) fn clone_of(
+    id: &str,
+    name: &str,
+    files: &Option<sealedoff_engine::ready::Files>,
+) -> String {
+    format!("clone of {id} called {:?} with {files:?}", name.trim())
 }
 
 /// What a yes to send `id` stands for.
@@ -1075,6 +1086,65 @@ impl Now<'_> {
         );
         q.body = format!("{from}\n{}", q.body);
         q.stands = Some(data_of(t));
+        Ok(Some(q))
+    }
+
+    /// Asks before a Space is cloned with its files, and before a clone without them allows more than a
+    /// new Space of its kind.
+    fn clones(&self) -> Res<Option<Question>> {
+        use crate::clone::{asks_without_files, files_of, What};
+        let r = self.space()?;
+        let what: What = self.arg("what")?;
+        let named: String = self.arg("name")?;
+        let new = shown(&named);
+        let files = files_of(self.m, &r.id, what).map_err(|e| explain(e.into()))?;
+        let vars = [("from", r.name.as_str()), ("name", new.as_str())];
+        let mut lines = Vec::new();
+        let mut q = match &files {
+            None => {
+                if !asks_without_files(self.m, &r.id).map_err(|e| explain(e.into()))? {
+                    return Ok(None);
+                }
+                let all = self.m.clone_loosens(&r.id);
+                let all = all.map_err(|e| explain(e.into()))?;
+                lines.push(words::body(self.t, words::differs(&new, &all).iter()));
+                if r.without_asking {
+                    lines.push(self.t.t("sure.alone.body", &[("name", &new)]));
+                }
+                self.ask(
+                    "sure.clone.apps",
+                    "sure.clone.apps.body",
+                    "sure.clone.ok",
+                    &vars,
+                )
+            }
+            Some(_) => {
+                // Which moment the files are from, or what happens to the Space for it.
+                if what == What::LastStop {
+                    let at = self.m.last_stop(&r.id).ok_or("no such snapshot")?.at;
+                    let when = words::when(at);
+                    lines.push(
+                        self.t
+                            .t("sure.clone.last", &[("when", &when), ("from", &r.name)]),
+                    );
+                } else if self.m.is_running(&r.id) {
+                    lines.push(self.t.t("sure.clone.stops", &vars));
+                }
+                if r.airgapped() {
+                    lines.push(self.t.t("sure.clone.offline", &vars));
+                }
+                let vpn = |all: &[ApplianceKind]| all.contains(&ApplianceKind::Vpn);
+                if vpn(r.internet.appliances()) {
+                    lines.push(self.t.t("sure.clone.vpn", &vars));
+                }
+                self.ask("sure.clone", "sure.clone.body", "sure.clone.ok", &vars)
+            }
+        };
+        lines.retain(|l| !l.is_empty());
+        // Two Spaces can have names that look alike, so its kind is said too.
+        lines.push(words::body(self.t, std::iter::once(&words::kind_in(r))));
+        q.body = format!("{}\n\n{}", q.body, lines.join("\n"));
+        q.stands = Some(clone_of(&r.id, &named, &files));
         Ok(Some(q))
     }
 

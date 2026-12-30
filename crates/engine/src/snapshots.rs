@@ -169,6 +169,11 @@ impl SpaceManager {
         self.dir().join("snapshots").join(id)
     }
 
+    /// Returns the file of snapshot `s` of Space `id`.
+    pub(crate) fn snapshot_path(&self, id: &str, s: &Snapshot) -> PathBuf {
+        self.snapshots_dir(id).join(format!("{}.top", s.name))
+    }
+
     /// Returns the record that lists Space `id`'s snapshots, as a path under the sealed root.
     fn snapshot_record(id: &str) -> String {
         format!("snapshots/{id}/index.json")

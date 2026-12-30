@@ -124,6 +124,10 @@ const COMMANDS: &[Subject] = &[
                 "start-from <t> <name> [owner/project]",
                 "a Space from such a template",
             ),
+            (
+                "clone <space> <name> [--apps-only|--last-stop]",
+                "another Space like it, with its files or without",
+            ),
             ("kits", "every kit and where it is on"),
             ("kit <space> <kit>", "add one"),
             ("kit-remove <space> <kit>", "take one out"),

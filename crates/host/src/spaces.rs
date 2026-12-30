@@ -337,6 +337,8 @@ pub struct Space {
     pub project: Option<String>,
     pub brings: Vec<String>,
     pub not_a_template: Option<sealedoff_engine::ready::NotATemplate>,
+    /// Whether it can be cloned, with its files and without them.
+    pub not_cloned: crate::clone::Cloning,
 }
 
 /// What only a persona has, for Social and for the persona's own page.
@@ -818,6 +820,7 @@ fn space_view(
         project: r.project.clone(),
         brings: m.restart_brings(&r.id),
         not_a_template: m.not_a_template(&r.id).ok().flatten(),
+        not_cloned: crate::clone::Cloning::of(m, &r.id),
     }
 }
 

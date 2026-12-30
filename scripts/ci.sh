@@ -150,8 +150,10 @@ if [ "${1:-}" != "--quick" ]; then
     scripts/home-test.sh
     step "A project from the Mac, on a real VM (no window)"
     scripts/project-test.sh
+    step "A clone of a Space, on real VMs (no window)"
+    scripts/clone-test.sh
   else
-    skipped="the Space files, the home and the project did not run: no Space image (scripts/build-space-image.sh --checks)"
+    skipped="the Space files, the home, the project and the clone did not run: no Space image (scripts/build-space-image.sh --checks)"
   fi
 fi
 

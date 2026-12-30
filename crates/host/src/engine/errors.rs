@@ -235,6 +235,7 @@ pub(crate) fn explain(e: sealedoff_desktop_macos::Error) -> Refused {
         Some(EngineError::NoRoom { need_mb, .. }) => Refused::line(serde_json::json!({
             "key": "error.noRoom", "app": "", "space": "", "gb": need_mb.div_ceil(1024),
         })),
+        Some(EngineError::CannotClone(name, _)) => keyed("error.cannotClone", "", name),
         Some(EngineError::Copying(name)) => keyed("error.copying", "", name),
         Some(EngineError::NotAProject(p)) => keyed("error.notAProject", "", p),
         Some(EngineError::Stopped(sealedoff_engine::jobs::Stop::Cancelled)) => {

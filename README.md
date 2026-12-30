@@ -124,7 +124,7 @@ Good to know:
   `git@github.com:`, type `git remote set-url origin https://github.com/<owner>/<project>.git` in the project.
 - **You can go back.** SealedOff keeps a copy of the Space's files before Claude works without asking.
 - **Give each project a Space of its own,** and sign in there again. A template made from a Space that held a project passes
-  that project on.
+  that project on. *Clone* with *Apps only* makes the next one with the same apps and settings, and nothing of the project.
 - **Claude can't install system tools,** because no app in a Space is an administrator. Add them to the Space in SealedOff.
 - **There is no Docker in a Space,** and a server in it can be opened only in the Space's own browser.
 

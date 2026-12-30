@@ -170,8 +170,12 @@ impl SpaceManager {
     /// by the change itself.
     pub fn would_loosen(&self, id: &str, w: &Wanted) -> Result<Vec<Differs>, EngineError> {
         let r = self.record(id)?;
-        let n = Self::as_wanted(r, w);
-        let mut out = self.differences(r, &n);
+        Ok(self.looser_than(r, &Self::as_wanted(r, w)))
+    }
+
+    /// Returns the settings of `n` that protect it less than those of `r`.
+    pub(crate) fn looser_than(&self, r: &SpaceRecord, n: &SpaceRecord) -> Vec<Differs> {
+        let mut out = self.differences(r, n);
         out.retain(|d| match d.field {
             field::CONNECTION => less_between(&r.internet, &n.internet),
             // Turning it off only makes the Space close sooner.
@@ -179,7 +183,7 @@ impl SpaceManager {
             field::NAME | field::COLOR | field::SYMBOL => false,
             _ => d.needs_yes,
         });
-        Ok(out)
+        out
     }
 
     /// Returns the settings in which `n` differs from `r`, in the table's order.

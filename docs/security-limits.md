@@ -24,6 +24,8 @@ SealedOff keeps Spaces apart. This page says where that ends, and what you can d
   you add it. SealedOff can tell that it wasn't changed, not who made it.
 - **A template passes on what is in it.** Accounts, passwords, bad
   extensions and files you deleted go into every Space made from it.
+- **So does a clone with everything in it.** Both Spaces are signed in to the same accounts, and websites can tell that they
+  belong together. For another client, or after something bad got in, clone the apps only.
 - **Spaces share your Mac's memory and disk.** Each has a maximum. One Space can fill your Mac until 2 GB are left; Spaces then wait
   until there is room again.
 

@@ -61,7 +61,8 @@ pub struct Copying {
 pub struct CopyView {
     pub id: u64,
     /// `start` (a Space from a template), `change` (a set-up on a copy of a template), `save` (a
-    /// set-up as the template) or `saveSpace` (a Space as a new template).
+    /// set-up as the template), `saveSpace` (a Space as a new template) or `clone` (a Space as
+    /// another one).
     pub what: &'static str,
     pub template: Option<String>,
     pub space: Option<String>,
@@ -94,14 +95,21 @@ impl Copies {
             })
             .collect()
     }
+
+    /// Returns whether Space `id` is being cloned now.
+    pub(crate) fn cloning(&self, id: &str) -> bool {
+        let list = self.list.lock().unwrap();
+        list.iter()
+            .any(|c| c.what == "clone" && c.space.as_deref() == Some(id))
+    }
 }
 
 /// What a copy is for, for its line on the page. The fields are those of [`Copying`].
-struct About {
-    what: &'static str,
-    template: Option<String>,
-    space: Option<String>,
-    name: String,
+pub(crate) struct About {
+    pub(crate) what: &'static str,
+    pub(crate) template: Option<String>,
+    pub(crate) space: Option<String>,
+    pub(crate) name: String,
 }
 
 /// Runs a copy from beginning to end, and returns what it made.
@@ -110,7 +118,7 @@ struct About {
 /// lock, so this is slow and must not run on the UI thread, and the lock must not be held by the
 /// caller. A template without data needs no copy; its set-up is then ready at once. If the copy
 /// fails or is stopped, nothing of it is left.
-fn copy(
+pub(crate) fn copy(
     d: &Desktop,
     copies: &Copies,
     about: About,

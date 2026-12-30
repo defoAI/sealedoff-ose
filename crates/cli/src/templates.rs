@@ -152,6 +152,33 @@ pub fn start_from(m: &mut SpaceManager, args: Args) -> Done {
     Ok(())
 }
 
+/// Makes another Space like one that is there: `clone <space> <name> [--apps-only|--last-stop]`.
+/// Without a flag it gets the files as they are now, and the Space must be stopped.
+pub fn clone(m: &mut SpaceManager, args: Args) -> Done {
+    use sealedoff_engine::ready::{Files, Made, NewClone};
+    let usage = "clone <space> <name> [--apps-only|--last-stop]";
+    let id = args.word(1).ok_or(usage)?;
+    let new = NewClone {
+        name: args.word(2).ok_or(usage)?.into(),
+        color: None,
+    };
+    let files = match args.word(3) {
+        None => Files::Now,
+        Some("--last-stop") => Files::Snapshot(m.last_stop(id).ok_or("it never stopped")?.name),
+        Some("--apps-only") => {
+            let r = m.clone_set_up(id, &new)?;
+            println!("{} ({}) like {id}, empty", r.name, r.id);
+            return Ok(());
+        }
+        Some(_) => return Err(usage.into()),
+    };
+    let job = m.prepare_clone(id, &files, &new)?;
+    if let Made::Space(r) = copy(m, job)? {
+        println!("{} ({}) is a clone of {id}", r.name, r.id);
+    }
+    Ok(())
+}
+
 /// Turns an app of its template on or off in a Space: `app <space> on|off <app>`.
 pub fn app(m: &mut SpaceManager, args: Args) -> Done {
     let id = args.space()?;

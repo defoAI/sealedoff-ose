@@ -302,6 +302,8 @@ mod tests {
             "error.stock",
             // These come from actions that no change in the table performs.
             "error.betweenPersonas",
+            "error.cannotClone",
+            "error.cloneLeftClosed",
             "error.dataChanged",
             "error.keyNotThisSpace",
             "error.noMacs",
