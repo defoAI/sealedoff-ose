@@ -54,6 +54,7 @@ impl SpaceManager {
     /// Boots the local VPN test server from `bundle` (its WireGuard and OpenVPN servers' files).
     pub fn start_vpn_test_server(&mut self, bundle: String) -> Result<VpnTestServer, EngineError> {
         use sealedoff_protocol::{VpnKind, VpnSetup};
+        self.require_terms()?;
         let name = "vpn-test-server";
         let root = Layered::create(
             self.template_base(VPN_TEST_TEMPLATE)?,

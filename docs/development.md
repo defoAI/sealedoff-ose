@@ -71,6 +71,7 @@ scripts start by themselves.
 ## The engine
 
 ```bash
+scripts/sealedoff-dev.sh --state /tmp/so terms agree   # once for a state folder: `terms` shows what you agree to, `terms read` all of it
 scripts/sealedoff-dev.sh --state /tmp/so list   # the developer's CLI: builds and signs sealedoff-vmm (the VM process), then works on Spaces of its own
 cargo build -p sealedoff-host                   # the engine as the program that an app connects to
 scripts/engine-app.sh                           # SealedOff Engine.app as a release, signed ad hoc for this Mac (needs an image without --checks)
@@ -174,6 +175,7 @@ D="scripts/sealedoff-dev.sh --state /tmp/so --backend apple-vmm --kernel $I/Imag
 
 | Command | Does |
 | --- | --- |
+| `$D terms`, `terms read [privacy]`, `terms agree` | SealedOff's terms, the same as the app's. Every other command asks for them first, once for a state folder; without a terminal it stops until `terms agree` was run |
 | `$D create work`, `list`, `start work`, `lock work`, `delete work` | A Space's life |
 | `$D look work --name Acme --color green --symbol globe` | Its name, colour and symbol |
 | `$D template build browser` | A stock template's first build (builder VM, network); also `list`, `install`, `remove`, `update`, `refresh`, `catalog`, `duplicate`, `rename`, `delete`, `undo`, `reset` |
@@ -222,7 +224,7 @@ feature `breaks`, which knows the test keys, and Cargo shares features between w
 Other switches: `SEALEDOFF_NET_TRACE=1` prints the broker's open connections every 2 s (development
 builds only);
 `SEALEDOFF_KEYMAP=de:mac` tries a guest keyboard layout; `--keys se-test` uses the Secure Enclave.
-`cargo run -p sealedoff-cli -- --state /tmp/so demo` runs a Space's life on the fake backend.
+`cargo run -p sealedoff-cli -- --state /tmp/so demo` runs a Space's life on the fake backend, once the terms are agreed to.
 `python3 -I scripts/make-icons.py` draws the app's icons from the [brand mark](../brand/README.md).
 
 ## Measurements

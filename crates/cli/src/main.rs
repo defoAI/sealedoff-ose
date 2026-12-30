@@ -12,6 +12,7 @@
 //!    the command.
 //! 2. [`open`] opens the state folder named by `--state`, with the backend, the keys and the image
 //!    that the options name.
+//!    The engine then waits for the terms to be agreed to, which `terms.rs` asks for.
 //! 3. [`run`] calls the function of the command. Each run is an engine of its own, which ends with
 //!    the command.
 //!
@@ -24,6 +25,7 @@
 //! - `show.rs`: one Space's windows. `desktop.rs`: several Spaces with pastes between them.
 //! - `guest.rs`: checks of a Space's agent, compositor and memory. `sound.rs`: what a Space plays,
 //!   measured.
+//! - `terms.rs`: the terms, asked for before any other command.
 //! - `help.rs`: the list of commands that `help` prints.
 //!
 //! Where it fits:
@@ -45,6 +47,7 @@ mod show;
 mod sound;
 mod spaces;
 mod templates;
+mod terms;
 mod vpn;
 
 use sealedoff_engine::devkeys::DevKeyStore;
@@ -322,16 +325,13 @@ fn open(state: &Path, opts: &Opts) -> Result<SpaceManager, Error> {
     if !sealedoff_engine::only_one::hold(state, std::time::Duration::from_secs(1))? {
         return Err("another SealedOff has this state open".into());
     }
-    #[cfg_attr(
-        not(target_os = "macos"),
-        expect(unused_mut, reason = "its language is the Mac's")
-    )]
     let mut m = SpaceManager::open(
         state,
         base,
         hypervisor(opts, state)?,
         keystore(opts, state)?,
     )?;
+    m.set_terms(terms::own()?);
     if let Some(file) = opts.free_from.clone() {
         let _ = FREE_FROM.set(file);
         m.set_free_room(|_| {
@@ -372,12 +372,15 @@ impl<'a> Args<'a> {
     }
 }
 
-/// Opens the engine and runs the command that `args` begins with.
+/// Opens the engine and runs the command that `args` begins with, once the terms are agreed to.
 ///
 /// A test in `help.rs` reads this function's text and checks that `help` lists the same commands.
 fn run(state: &Path, opts: &Opts, args: &[String]) -> Done {
     let mut m = open(state, opts)?;
     let args = Args(args);
+    if args.word(0) != Some("terms") {
+        terms::ask(&mut m)?;
+    }
     // `desktop` shares the engine between threads, so it takes it whole; the others borrow it.
     #[cfg(target_os = "macos")]
     if args.word(0) == Some("desktop") {
@@ -385,6 +388,7 @@ fn run(state: &Path, opts: &Opts, args: &[String]) -> Done {
     }
     let m = &mut m;
     match args.word(0) {
+        Some("terms") => terms::terms(m, args),
         Some("create") => spaces::create(m, args),
         Some("list") => spaces::list(m),
         Some("size") => spaces::size(m, args),

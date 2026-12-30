@@ -177,18 +177,7 @@ pub(crate) fn hide_on_close(handle: &Handle) -> bool {
 /// Starts the keeper and the menu bar icon, and posts the notification about Spaces that wait for
 /// Touch ID.
 pub(crate) fn start(handle: Handle, desktop: Arc<Desktop>) {
-    if !crate::journeys::enabled() {
-        let waiting = waiting_names(&desktop);
-        if !waiting.is_empty() {
-            notify(
-                &handle,
-                "keep.notify.waitingTitle",
-                "keep.notify.waitingBody",
-                &waiting,
-                Click::StartKept,
-            );
-        }
-    }
+    tell_waiting(&handle, &desktop);
     // The icon shows when there is a copy that could go to the Mac, and when one is there.
     let h = handle;
     desktop.on_icon(move |icon| {
@@ -228,6 +217,26 @@ pub(crate) fn start(handle: Handle, desktop: Arc<Desktop>) {
             std::thread::sleep(LOOK_EVERY);
         }
     });
+}
+
+/// Posts the notification about Spaces that wait for Touch ID, once while SealedOff runs. There are
+/// none to tell about while the terms are not agreed to.
+pub(crate) fn tell_waiting(handle: &Handle, desktop: &Desktop) {
+    static TOLD: AtomicBool = AtomicBool::new(false);
+    if crate::journeys::enabled() {
+        return;
+    }
+    let waiting = waiting_names(desktop);
+    if waiting.is_empty() || TOLD.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    notify(
+        handle,
+        "keep.notify.waitingTitle",
+        "keep.notify.waitingBody",
+        &waiting,
+        Click::StartKept,
+    );
 }
 
 /// Returns the names of the Spaces `ids`, leaving out any that no longer exists.

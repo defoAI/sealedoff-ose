@@ -396,6 +396,7 @@ impl SpaceManager {
         hint: Option<String>,
         period: Period,
     ) -> Result<(), EngineError> {
+        self.only_agreed()?;
         let r = self.record(id)?.clone();
         if r.throwaway || r.disposable {
             return Err(EngineError::OwnNotForForgetting(r.name));
@@ -457,6 +458,7 @@ impl SpaceManager {
         hint: Option<String>,
         period: Period,
     ) -> Result<(), EngineError> {
+        self.only_agreed()?;
         let name = self.record(id)?.name.clone();
         if guessable(password, &name) {
             return Err(EngineError::Guessable);

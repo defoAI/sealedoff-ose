@@ -241,6 +241,7 @@ impl SpaceManager {
 
     /// Records `t`, a new template, and returns its id.
     fn add_template(&mut self, t: Template) -> Result<String, EngineError> {
+        self.require_terms()?;
         let id = t.id.clone();
         let before = self.templates.clone();
         self.templates.templates.insert(id.clone(), t);

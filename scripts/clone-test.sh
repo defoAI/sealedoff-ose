@@ -30,6 +30,7 @@ cargo build -q --release --locked -p sealedoff-tool
 tool=$PWD/target/release/sealedoff
 args=(--state "$work/state" --backend apple-vmm --kernel "$img/Image" --initramfs "$img/initramfs.cpio" --base "$img/base.img" --image-key .cache/keys/image.pub)
 # The first command builds and signs the programs, and the others start them as they are.
+scripts/sealedoff-dev.sh "${args[@]}" terms agree >/dev/null 2>>"$work/log"
 scripts/sealedoff-dev.sh "${args[@]}" create other Work >/dev/null 2>>"$work/log"
 dev() { target/release/sealedoff-dev "${args[@]}" "$@" 2>>"$work/log"; }
 said() { printf '  %s\n' "$1"; }

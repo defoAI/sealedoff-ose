@@ -204,9 +204,10 @@ pub struct SpaceManager {
     /// Set when the Mac is about to sleep, so that a Mac Space that is still shutting down is
     /// stopped in time.
     pub(crate) sleep: macs::SleepSignal,
-    /// The terms that come with the app. `None` in the developer's command line, which asks for no
-    /// agreement.
+    /// The terms that the app or the developer's command line handed over, once it has.
     pub(crate) terms: Option<terms::Terms>,
+    /// This engine's version, if an app is to hand over terms. Until then nothing is used.
+    pub(crate) terms_for: Option<String>,
     /// Devices plugged into the Mac, and which Space has which.
     pub(crate) devices: devices::Devices,
     /// What plays the sound of Spaces, and whether new Spaces start with sound.
@@ -308,6 +309,7 @@ impl SpaceManager {
             sleep: Default::default(),
             kept: Default::default(),
             terms: None,
+            terms_for: None,
             devices: Default::default(),
             sound: Default::default(),
             listening: Default::default(),

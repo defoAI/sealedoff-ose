@@ -226,7 +226,7 @@ You need a Mac with Apple silicon and macOS 27, Xcode's command line tools, [rus
 git clone https://github.com/defoAI/sealedoff-ose.git && cd sealedoff-ose
 brew install squashfs e2fsprogs
 scripts/build-space-image.sh --checks           # the Linux system that Spaces start from
-scripts/sealedoff-dev.sh --state /tmp/so list   # the developer's command line; prints nothing until you make a Space
+scripts/sealedoff-dev.sh --state /tmp/so list   # the developer's command line; asks for the terms once, then prints nothing until you make a Space
 ```
 
 The Space file tool builds by itself, on Linux too: `cargo build --release -p sealedoff-tool`.
@@ -240,4 +240,5 @@ A build of your own has no main window, and the installed app does not accept it
 
 The engine is [GPL-3.0](LICENSE). The Space file format, its tool and the interface between app and engine are
 [Apache-2.0](crates/spacefile/LICENSE). You may use all of it at work. The name and the mark are [not licensed](NOTICE.md),
-and the Mac app has terms of its own.
+and the Mac app has terms of its own. The developer's command line asks you to agree to the same terms before it does
+anything. They take away no right that these licences give you, commercial use included.

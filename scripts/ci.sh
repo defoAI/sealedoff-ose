@@ -56,6 +56,7 @@ workspace() {
   step "Space files: the kept set of bad files, and each refused by a real engine"
   cargo test -p sealedoff-spacefile --features breaks --locked
   proof=$(mktemp -d /tmp/sof-proof.XXXXXX)
+  cargo run -q --locked -p sealedoff-cli -- --state "$proof" terms agree >/dev/null
   cargo run -q --locked -p sealedoff-cli -- --state "$proof" file proof | tail -1
   rm -rf "$proof"
 

@@ -16,6 +16,13 @@ type Subject = (&'static str, &'static [(&'static str, &'static str)]);
 /// two commands.
 const COMMANDS: &[Subject] = &[
     (
+        "Before any other command, once for a state folder",
+        &[(
+            "terms [read [terms|privacy]|agree]",
+            "SealedOff's terms: in short, in full; agree to them",
+        )],
+    ),
+    (
         "Spaces",
         &[
             ("list", "the Spaces in the state folder"),

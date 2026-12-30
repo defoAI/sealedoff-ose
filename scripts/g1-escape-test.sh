@@ -68,6 +68,7 @@ cleanup() {
 trap cleanup EXIT
 
 # Make the users and their Spaces.
+"${dev[@]}" terms agree >/dev/null
 for s in g1-a g1-b; do
   "$helper" create-user "$s" --apply
   # The engine closes its state folder to all other users, but each VM process has to find that folder when it starts (a
