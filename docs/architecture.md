@@ -165,7 +165,7 @@ The root `Cargo.toml` is one workspace.
 | `templates/` | `model`, `stock`, `store` and `manage`: what a template is, those SealedOff brings, the record, what its owner does. `prepare`, `build`, `image` and `commit`: a build before, while and after it runs. `catalog`: the list of apps. `reach`: what a builder reaches. `due`: what waits for an update. `data`, with its `copy` and `clone`: templates that hold a Space's data, how it is copied, and clones of a Space |
 | `kits.rs` | Kits |
 | `jobs.rs`, `jobs/`, `monitor.rs` | The line of work, with `plan` (what a job comes to at its turn) and `control` (what ends a running build from outside); what every VM uses, once a second |
-| `updates.rs` | When updates run, what waits for a yes |
+| `updates.rs` | When updates run, what waits for a yes, and what was seen of SealedOff's own versions |
 | `crossings.rs`, `files.rs`, `to_mac.rs`, `pictures.rs` | Copies, sends, the Mac's clipboard, a picture cleaned of place and time |
 | `project/` | A project's folder on the Mac: what it may be, what is in it, and its way into a Space |
 | `appliances/`, `net.rs`, `vpnfile.rs`, `netview.rs`, `packets.rs` | The chain and its checks; every VM's link and gate; a VPN's file, sealed; connections; packet records |

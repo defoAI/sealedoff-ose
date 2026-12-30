@@ -29,7 +29,7 @@ use sealedoff_engine::SpaceManager;
 use std::io::{BufRead, IsTerminal, Write};
 
 /// The version of the texts below: the date they were approved, as `YYYY-MM-DD`.
-const VERSION: &str = "2026-12-30";
+const VERSION: &str = "2026-12-31";
 /// The last version that changed something that matters. Whoever agreed to an earlier one is asked
 /// again.
 const GATE: &str = "2026-12-30";

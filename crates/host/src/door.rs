@@ -253,21 +253,43 @@ fn writer(mut to: UnixStream) -> io::Result<Sender<Vec<u8>>> {
     std::thread::Builder::new()
         .name("so-app-out".into())
         .spawn(move || {
+            let mut there = true;
             for b in waiting {
-                if to.write_all(&b).is_err() {
+                if there && to.write_all(&b).is_err() {
                     // The app is gone or hangs. The reading end learns it too.
                     let _ = to.shutdown(std::net::Shutdown::Both);
-                    return;
+                    there = false;
                 }
+                // What can't be sent any more is counted off too.
+                UNSENT.fetch_sub(1, Ordering::SeqCst);
             }
         })?;
     Ok(out)
 }
 
+/// How many messages wait to be written to the app.
+static UNSENT: AtomicUsize = AtomicUsize::new(0);
+
+/// Waits until everything that was said has been written to the app, but no longer than `most`.
+pub fn all_sent(most: Duration) {
+    let until = std::time::Instant::now() + most;
+    while UNSENT.load(Ordering::SeqCst) > 0 && std::time::Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Hands `b` to the thread that writes.
+fn send(out: &Sender<Vec<u8>>, b: Vec<u8>) {
+    UNSENT.fetch_add(1, Ordering::SeqCst);
+    if out.send(b).is_err() {
+        UNSENT.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 /// Sends a message to the app, if it is still there.
 fn say(out: &Sender<Vec<u8>>, m: &ToApp) {
     if let Ok(b) = frame::message(m) {
-        let _ = out.send(b);
+        send(out, b);
     } else if let ToApp::Answer { id, .. } = m {
         put(out, *id, Err(io::Error::other("the answer is too long")));
     }
@@ -276,7 +298,7 @@ fn say(out: &Sender<Vec<u8>>, m: &ToApp) {
 /// Sends the frame that answers call `id`, or says that there is none.
 fn put(out: &Sender<Vec<u8>>, id: u64, b: io::Result<Vec<u8>>) {
     match b {
-        Ok(b) => drop(out.send(b)),
+        Ok(b) => send(out, b),
         Err(e) => say(
             out,
             &ToApp::Refused {

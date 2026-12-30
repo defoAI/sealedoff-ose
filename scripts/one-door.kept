@@ -17,7 +17,10 @@ hears | crates/platform-macos/src/services.m | servicesProvider | Finder's Send 
 starts | crates/hypervisor/src/process/mod.rs | Command::new(&self.vmm) | our own VM process, by its full path in the app
 starts | crates/hypervisor/src/process/mod.rs | Command::new(program) | the same, for a Space
 starts | crates/engine/src/macs.rs | "/usr/bin/curl" | the macOS download from Apple, with no settings and nothing of ours in its environment
-starts | crates/host/src/newer.rs | "/usr/bin/curl" | one small file a day from SealedOff's website, of which only a version number is read
+starts | crates/host/src/renew.rs | "/usr/bin/curl" | the signed release note, one small file a day from SealedOff's website, and the disk image that it names, with no settings and nothing of ours in its environment
+starts | crates/host/src/renew.rs | "/usr/bin/codesign" | the Mac's own check of who signed a newer SealedOff
+starts | crates/host/src/renew.rs | Command::new(engine_in(app) | a small program of the newer SealedOff, after its signature was checked: it connects to nothing, and ends at once
+starts | crates/host/src/renew.rs | "/usr/bin/hdiutil" | opens and closes that disk image, after its hash and its signature were checked
 starts | crates/git-macos/src/lib.rs | Command::new(program) | our own program for one connection to GitHub, by its full path in the app, with nothing in its environment
 starts | crates/listen-macos/src/listen.rs | "/usr/bin/true" | a test build of the microphone's app checks that it can start nothing
 starts | crates/platform-macos/src/files.rs | "/usr/bin/open" | shows a file that arrived in Downloads or SealedOff's own folder, opens System Settings at the microphone, and the Help menu: the manual in the Mac's browser, or a mail to support

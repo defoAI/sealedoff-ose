@@ -151,7 +151,7 @@ them.
 | | **Internet and updates** |
 | L-07 | A Tor gateway that was broken into could reach any address, not only Tor's. With Tor, only the gateway holds a Space to its website list |
 | L-08 | App updates are checked in the VM that builds them and not again on the Mac. The list of apps isn't signed |
-| L-24 | SealedOff doesn't update itself. It says when there is a newer version, and you download it |
+| L-24 | Whoever has both the key that signs release notes and DefoAI's Developer ID can ship a false update. A program that already runs as you can stop updates. If a new version doesn't start, the one before it is not put back by itself: download it again |
 | L-30 | A Space can reach your router at its public address, where some routers answer. Keep the router's password set |
 | | **Walls and sandboxes** |
 | L-09 | Every VM process runs as you, not as a user of its own |

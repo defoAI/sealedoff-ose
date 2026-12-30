@@ -1,152 +1,450 @@
 // Copyright (c) 2026 DefoAI UG (haftungsbeschränkt).
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Finds out whether there is a newer SealedOff, and says so.
-//!
-//! SealedOff does not update itself. Without this, somebody whose version has a known fault would never
-//! hear of the one without it.
+//! Keeps SealedOff itself up to date.
 //!
 //! How it works:
-//! 1. Once a day the engine fetches one small file from SealedOff's website, over HTTPS. The request
-//!    says nothing about the user, the Mac or this version. The website sees the Mac's internet
-//!    address, as it does with any visitor.
-//! 2. Of that file only a version number is read, and only if it has the form of one. Nothing is
-//!    downloaded or opened. So whoever controlled the website could at most name a version that does not
-//!    exist.
-//! 3. If it is higher than this version, the menu bar panel and the Updates page say so, and there is
-//!    one notification for it.
+//! 1. Once a day the engine fetches one small file from SealedOff's website, over HTTPS: the
+//!    release note. The request says nothing about the user, the Mac or this version. The website
+//!    sees the Mac's internet address, as it does with any visitor.
+//! 2. The note counts only if it is signed with the update key, whose public half is in this app.
+//!    So whoever controlled the website could at most keep a new version from the user, and not for
+//!    long: a note ends, and then the Updates page says that nothing could be learned.
+//! 3. A version that is higher than this one is fetched and checked (`renew.rs`). Nothing is
+//!    closed for it.
+//! 4. It takes this one's place when SealedOff is quit, or when the user presses *Restart to
+//!    update*. If Spaces run, the Mac asks first. A version with new terms waits for that press.
+//! 5. As the new version starts, the old one is deleted.
 //!
-//! Nothing is asked before the terms are agreed, or while the user has updates turned off or paused.
+//! Nothing is asked before the terms are agreed. While the user has updates turned off or paused,
+//! this happens only when they check for updates themselves.
 //!
-//! Where it fits: `updates.rs` calls [`look`] once a minute, and shows [`known`].
+//! Where it fits:
+//! - `updates.rs` calls [`look`] once a minute and when the user checks, and shows [`view`].
+//! - `engine/mod.rs` calls [`install`] as the program ends.
 
-use sealedoff_desktop_macos::Strings;
+use crate::renew::{self, Renewal, Why};
+use crate::shell::{Handle, Shared};
+use crate::util::unix_now;
+use sealedoff_command::command;
+use sealedoff_desktop_macos::{Desktop, Strings};
+use sealedoff_image::release::{self, Not};
+use sealedoff_image::{ImageError, VerifyingKey};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-/// Where the newest version is written down. The website is published with it.
-const WHERE: &str = "https://sealedoff.app/version.json";
-/// How often it is looked at, and how soon again when it could not be read.
+/// Where the release note is. The website is published with it.
+const WHERE: &str = "https://sealedoff.app/update.json";
+/// How often it is looked at, and how soon again when that did not work.
 const EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 const AGAIN: Duration = Duration::from_secs(60 * 60);
-/// The most that is read of it.
-const MOST: usize = 1024;
 
-/// The version of a release: three numbers.
-type Version = [u32; 3];
+/// How SealedOff's own version stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Standing {
+    /// There is nothing to say.
+    Quiet,
+    /// This newer version is being fetched.
+    Fetching(String),
+    /// This newer version is checked, and can take this one's place.
+    Ready {
+        version: String,
+        /// Its terms are new, so it waits for the user.
+        terms: bool,
+        /// When its release note ends. After that it is not installed.
+        ends: u64,
+        new: Renewal,
+    },
+    /// There is this newer version, but it could not be fetched yet. It is tried again.
+    Waiting(String),
+    /// There is this newer version, but it needs a newer macOS.
+    NeedsMac(String),
+    /// There is this newer version, but this app may not replace itself where it is.
+    Yours(String),
+    /// What arrived was not from us.
+    Refused,
+}
 
-/// What is known: when to look next, and the newer version, if there is one.
-static STATE: Mutex<(Option<Instant>, Option<String>)> = Mutex::new((None, None));
+/// When to look next, and how things stand.
+static STATE: Mutex<(Option<Instant>, Standing)> = Mutex::new((None, Standing::Quiet));
+/// Set when the user pressed *Restart to update*.
+static RESTART: AtomicBool = AtomicBool::new(false);
+/// Held by the one look that runs.
+static LOOKING: Mutex<()> = Mutex::new(());
+/// Held for a moment while the version that is ready is exchanged with another one, or put in place.
+/// So nothing is deleted there meanwhile.
+static WORKS: Mutex<()> = Mutex::new(());
+/// No release note is older than this one, in seconds since 1970: 30 December 2026. It counts when
+/// the record of what was seen is missing.
+const FIRST_NOTE: u64 = 1_798_588_800;
 
-/// Returns the newer version, as the last look found it.
-pub(crate) fn known() -> Option<String> {
+/// Returns how things stand.
+fn standing() -> Standing {
     STATE.lock().unwrap_or_else(|e| e.into_inner()).1.clone()
 }
 
-/// Looks for a newer version, if it is time. Returns true if one is known now that was not before. This
-/// waits for the network, so it must not run on the main thread or with a lock held.
-pub(crate) fn look() -> bool {
-    {
-        let mut s = STATE.lock().unwrap_or_else(|e| e.into_inner());
-        if s.0.is_some_and(|next| Instant::now() < next) {
-            return false;
-        }
-        s.0 = Some(Instant::now() + AGAIN);
-    }
-    let Some(there) = fetch().and_then(|b| read(&b)) else {
-        return false;
-    };
-    let newer = version(crate::shell::VERSION)
-        .is_some_and(|here| there > here)
-        .then(|| there.map(|n| n.to_string()).join("."));
+/// Notes how things stand now. Returns whether that is news.
+fn now(is: Standing) -> bool {
     let mut s = STATE.lock().unwrap_or_else(|e| e.into_inner());
-    s.0 = Some(Instant::now() + EVERY);
-    let news = newer.is_some() && newer != s.1;
-    s.1 = newer;
+    let news = s.1 != is;
+    s.1 = is;
     news
 }
 
-/// Tells the user once about the version that [`look`] found.
-pub(crate) fn tell(d: &sealedoff_desktop_macos::Desktop) {
-    let Some(version) = known() else {
+/// Sets when to look next.
+fn next(after: Duration) {
+    STATE.lock().unwrap_or_else(|e| e.into_inner()).0 = Some(Instant::now() + after);
+}
+
+/// Returns the folder in which a newer version is made ready.
+fn folder() -> PathBuf {
+    crate::engine::state_dir().join("update")
+}
+
+/// The keys that may sign a release note: the one in use and its spare. They are part of the program,
+/// so its signature covers them.
+const KEYS: &str = include_str!("../../../release/update.pub");
+
+/// Returns the keys that may sign a release note. A development build has none, so it never replaces
+/// itself with a release.
+fn keys() -> Vec<VerifyingKey> {
+    if cfg!(debug_assertions) {
+        return Vec::new();
+    }
+    sealedoff_image::parse_public_keys(KEYS).unwrap_or_default()
+}
+
+/// Deletes what the last update left behind, but for a higher version that waits for its user, and notes in the Audit log if this version is new here.
+/// Called once this version has started.
+pub(crate) fn started(d: &Desktop) {
+    let _looking = LOOKING.lock().unwrap_or_else(|e| e.into_inner());
+    let here = release::version(crate::shell::VERSION).unwrap_or_default();
+    if let Err(e) = renew::tidy(&folder(), here) {
+        eprintln!("SealedOff: the last update's folder: {e}");
+    }
+    let m = d.engine.lock().unwrap();
+    if m.version_is_new(crate::shell::VERSION) {
+        m.note_update("feed.update.self", None);
+    }
+}
+
+/// Looks for a newer version if it is time or the user `asked`, and makes it ready. Calls `changed`
+/// whenever there is something new to show.
+///
+/// This waits for the network and can take minutes, so it must not run on the main thread or with
+/// a lock held.
+pub(crate) fn look(d: &Desktop, asked: bool, changed: impl Fn()) {
+    let Ok(_looking) = LOOKING.try_lock() else {
         return;
     };
-    if !d.engine.lock().unwrap().tell_once(&version) {
+    let due = STATE.lock().unwrap_or_else(|e| e.into_inner()).0;
+    if !asked && due.is_some_and(|at| Instant::now() < at) {
+        return;
+    }
+    next(AGAIN);
+    // One whose note has ended is not installed any more, so it is not offered either.
+    if matches!(standing(), Standing::Ready { ends, .. } if unix_now() >= ends) {
+        now(Standing::Quiet);
+        changed();
+    }
+    let keys = keys();
+    if keys.is_empty() {
+        return;
+    }
+    let time = unix_now();
+    let refused = |why: String| {
+        eprintln!("SealedOff: an update was refused: {why}");
+        if now(Standing::Refused) {
+            let m = d.engine.lock().unwrap();
+            m.note_update("feed.update.selfRefused", None);
+        }
+        changed();
+    };
+    let note = match renew::note(WHERE).map(|f| release::read(&f, &keys)) {
+        Some(Ok(note)) => note,
+        Some(Err(ImageError::BadSignature)) => return refused("the note's signature".into()),
+        // No internet, or the page of a network that wants a sign-in first.
+        _ => return d.engine.lock().unwrap().newer_not_known(time),
+    };
+    let here = release::version(crate::shell::VERSION).unwrap_or_default();
+    let seen = d.engine.lock().unwrap().newer_seen().0.max(FIRST_NOTE);
+    let offers = note.offers(here, seen, time);
+    if offers == Err(Not::Current) {
+        return d.engine.lock().unwrap().newer_not_known(time);
+    }
+    d.engine.lock().unwrap().set_newer_seen(note.issued, time);
+    let runs = renew::macos().is_some_and(|has| release::macos_is_enough(&has, &note.macos));
+    let version = note.version.clone();
+    if offers.is_err() || !runs {
+        next(EVERY);
+        let is = match offers {
+            Err(_) => Standing::Quiet,
+            Ok(()) => Standing::NeedsMac(version),
+        };
+        if now(is) {
+            changed();
+        }
+        return;
+    }
+    let before = match standing() {
+        Standing::Ready {
+            version: v,
+            terms,
+            new,
+            ..
+        } if v == version => {
+            // The same version under a later note, which is good for longer.
+            now(Standing::Ready {
+                version,
+                terms: terms || note.terms,
+                ends: note.ends,
+                new,
+            });
+            return next(EVERY);
+        }
+        // A lower one that is ready stays so until this one is. A higher one was withdrawn.
+        Standing::Ready { version: v, .. } if release::version(&v) < release::version(&version) => {
+            Some(v)
+        }
+        _ => None,
+    };
+    // One that could not be put in place is not fetched again and again.
+    let failed = !asked && d.engine.lock().unwrap().newer_failed(&version);
+    if failed || renew::place(&crate::engine::state_dir()).is_none() {
+        next(EVERY);
+        now(Standing::Yours(version));
+        tell(d, &note.version, "newer.title", "newer.body");
+        return changed();
+    }
+    if before.is_none() {
+        now(Standing::Fetching(version.clone()));
+        changed();
+    }
+    let dir = folder().join(&version);
+    let got = match renew::kept(&note, &dir) {
+        Some(new) => Ok(new),
+        None => renew::get(&note, &dir),
+    };
+    match got {
+        Ok(new) => {
+            next(EVERY);
+            let works = WORKS.lock().unwrap_or_else(|e| e.into_inner());
+            now(Standing::Ready {
+                version: version.clone(),
+                terms: note.terms,
+                ends: note.ends,
+                new,
+            });
+            if let Some(old) = before {
+                let _ = renew::clear(&folder().join(old));
+            }
+            // The end of the program waits for this lock, and must not wait for the engine's as well.
+            drop(works);
+            // One that is installed without the user is no news. This one waits for them.
+            if note.terms {
+                tell(d, &note.version, "newer.ready", "newer.terms");
+            }
+        }
+        Err(Why::NotOurs(why)) => {
+            next(EVERY);
+            return refused(why);
+        }
+        Err(e @ (Why::Later(_) | Why::Stuck(_))) => {
+            eprintln!("SealedOff: the update has to wait: {e:?}");
+            if matches!(e, Why::Stuck(_)) {
+                next(EVERY);
+            }
+            if before.is_none() {
+                now(Standing::Waiting(version));
+            }
+        }
+    }
+    changed();
+}
+
+/// Tells the user in a notification, once for each version.
+fn tell(d: &Desktop, version: &str, title: &str, body: &str) {
+    if !d.engine.lock().unwrap().tell_once(version) {
         return;
     }
     let t = Strings::load();
     crate::notify::show(
         "sealedoff.newer",
-        &t.t("newer.title", &[("version", &version)]),
-        &t.t("newer.body", &[]),
+        &t.t(title, &[("version", version)]),
+        &t.t(body, &[]),
         // It only tells: SealedOff opens no website by itself.
         "",
     );
 }
 
-/// Fetches the file with the Mac's own curl, which gets no settings and nothing of ours in its
-/// environment. No redirect is followed.
-fn fetch() -> Option<Vec<u8>> {
-    let out = std::process::Command::new("/usr/bin/curl")
-        .env_clear()
-        .args(["-q", "--silent", "--fail", "--proto", "=https"])
-        .args(["--max-time", "20", "--max-filesize", "1024"])
-        .args(["--user-agent", "SealedOff", WHERE])
-        .output()
-        .ok()?;
-    (out.status.success() && out.stdout.len() <= MOST).then_some(out.stdout)
-}
-
-/// Reads the version out of the file.
-fn read(bytes: &[u8]) -> Option<Version> {
-    #[derive(serde::Deserialize)]
-    struct File {
-        version: String,
-    }
-    version(&serde_json::from_slice::<File>(bytes).ok()?.version)
-}
-
-/// Reads a version written as three numbers with dots, and nothing else.
-fn version(text: &str) -> Option<Version> {
-    let number = |p: &str| {
-        let plain = (1..=4).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_digit());
-        plain.then(|| p.parse().ok()).flatten()
+/// Returns what the Updates page shows of SealedOff's own version. `checked` is when it was last
+/// known whether there is a newer one.
+pub(crate) fn view(checked: u64) -> serde_json::Value {
+    let (is, version) = match standing() {
+        Standing::Quiet => ("quiet", None),
+        Standing::Fetching(v) => ("fetching", Some(v)),
+        Standing::Ready {
+            version,
+            terms: true,
+            ..
+        } => ("terms", Some(version)),
+        Standing::Ready { version, .. } => ("ready", Some(version)),
+        Standing::Yours(v) => ("yours", Some(v)),
+        Standing::Waiting(v) => ("waiting", Some(v)),
+        Standing::NeedsMac(v) => ("needsMac", Some(v)),
+        Standing::Refused => ("refused", None),
     };
-    let parts: Vec<u32> = text.split('.').map(number).collect::<Option<_>>()?;
-    parts.try_into().ok()
+    serde_json::json!({ "is": is, "version": version, "checked": checked })
+}
+
+/// Returns the line for the menu bar panel, if there is a newer version to tell of.
+pub(crate) fn told(t: &Strings) -> Option<String> {
+    match standing() {
+        Standing::Ready { version, .. } => Some(t.t("newer.ready", &[("version", &version)])),
+        Standing::Yours(version) | Standing::Waiting(version) | Standing::NeedsMac(version) => {
+            Some(t.t("newer.title", &[("version", &version)]))
+        }
+        _ => None,
+    }
+}
+
+/// Ends SealedOff, puts the newer version in its place and starts it (*Restart to update*). Returns
+/// false if there is none ready, or if the user decided against it.
+///
+/// The Mac asks first if a Space runs or SealedOff works on something, because that ends. It also
+/// asks if the version has new terms, or if updates are off or paused: the page could press its own
+/// button, and none of this is its to decide.
+#[command]
+pub(crate) async fn newer_restart(app: Shared<'_>) -> crate::engine::Res<bool> {
+    let terms = match standing() {
+        Standing::Ready { terms, ends, .. } if unix_now() < ends => terms,
+        _ => return Ok(false),
+    };
+    let d = app.desktop.clone();
+    let works = app.jobs.wanted();
+    let yes = crate::shell::spawn_blocking(move || {
+        let names: Vec<String> = {
+            let m = d.engine.lock().unwrap();
+            let ids = m.running_ids();
+            ids.iter()
+                .filter_map(|id| m.space(id).map(|r| r.name.clone()))
+                .collect()
+        };
+        let own_will = terms || !crate::updates::by_itself(&d);
+        if names.is_empty() && !works && !own_will {
+            return true;
+        }
+        let t = Strings::load();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let mut body = Vec::new();
+        if terms {
+            body.push(t.t("newer.ask.terms", &[]));
+        }
+        if !names.is_empty() {
+            body.push(t.t("newer.ask.body", &[("names", &t.list(&names))]));
+        }
+        if works {
+            body.push(t.t("newer.ask.work", &[]));
+        }
+        let body = body.join("\n\n");
+        crate::updates::asked(
+            &t.t("newer.ask", &[]),
+            &body,
+            &t.t("newer.ask.yes", &[]),
+            &t.t("updates.sheet.notNow", &[]),
+        )
+    })
+    .await
+    .map_err(crate::engine::Refused::other)?;
+    if yes {
+        RESTART.store(true, Ordering::SeqCst);
+        crate::alwayson::quit(&app.handle);
+    }
+    Ok(yes)
+}
+
+/// Returns whether SealedOff starts again after it has ended.
+pub(crate) fn restarting() -> bool {
+    RESTART.load(Ordering::SeqCst)
+}
+
+/// Returns whether a version that is ready may take this one's place now. `pressed` is whether the
+/// user asked for it, and `by_itself` whether updates are switched on and not paused.
+fn may_install(pressed: bool, terms: bool, by_itself: bool) -> bool {
+    pressed || (by_itself && !terms)
+}
+
+/// Puts the newer version in this one's place, if one is ready. Called as the program ends, when
+/// every Space is closed.
+pub(crate) fn install(host: &Handle) {
+    renew::stop();
+    let _works = WORKS.lock().unwrap_or_else(|e| e.into_inner());
+    let Standing::Ready {
+        version,
+        terms,
+        ends,
+        new,
+    } = standing()
+    else {
+        return;
+    };
+    if unix_now() >= ends {
+        return;
+    }
+    let Some(app) = host.try_state() else {
+        return;
+    };
+    // The end must not wait for the engine. If it is busy, the update waits for the next time.
+    let by_itself = match app.desktop.engine.try_lock() {
+        Ok(m) => m.updates_standing().by_itself(),
+        Err(_) => false,
+    };
+    if !may_install(restarting(), terms, by_itself) {
+        return;
+    }
+    let Some(place) = renew::place(&crate::engine::state_dir()) else {
+        return;
+    };
+    match renew::put(&new, &place) {
+        // It is done once, whoever else ends the program.
+        Ok(()) => drop(now(Standing::Quiet)),
+        Err(e) => {
+            eprintln!("SealedOff: the update was not put in place: {e:?}");
+            // Only if macOS did not allow it. Anything else may work the next time.
+            if let (Why::Stuck(_), Ok(m)) = (e, app.desktop.engine.try_lock()) {
+                m.set_newer_failed(&version);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Only a plain version is read, so nothing else from the website can get into a sentence.
     #[test]
-    fn only_a_version_is_read() {
-        assert_eq!(read(br#"{"version":"0.7.10"}"#), Some([0, 7, 10]));
-        assert_eq!(read(br#"{"version":"1.2.3","more":[1]}"#), Some([1, 2, 3]));
-        for bad in [
-            "",
-            "1.2",
-            "1.2.3.4",
-            "1.2.x",
-            "1..3",
-            "-1.2.3",
-            "1.2.3 ",
-            "12345.0.0",
-            "1.2.3\nGo to",
-        ] {
-            assert_eq!(version(bad), None, "{bad:?}");
-        }
-        assert_eq!(read(b"<html>"), None);
+    fn this_version_has_the_form_of_one() {
+        assert!(release::version(crate::shell::VERSION).is_some());
     }
 
+    /// The keys are in every release, and are neither the image's nor each other.
     #[test]
-    fn a_version_is_compared_by_its_numbers() {
-        assert!(version("0.10.0") > version("0.9.9"));
-        assert!(
-            version(crate::shell::VERSION).is_some(),
-            "this version has the form of one"
-        );
+    fn the_release_has_its_two_keys() {
+        let keys = sealedoff_image::parse_public_keys(KEYS).unwrap();
+        let image = include_str!("../../../release/image.pub");
+        let image = sealedoff_image::parse_public_key(image).unwrap();
+        assert_eq!(keys.len(), 2);
+        assert!(keys[0] != keys[1] && !keys.contains(&image));
+    }
+
+    /// By itself only while updates are on, and never past new terms.
+    #[test]
+    fn what_changes_the_terms_waits_for_a_press() {
+        assert!(may_install(false, false, true));
+        assert!(!may_install(false, false, false), "off or paused");
+        assert!(!may_install(false, true, true), "new terms");
+        assert!(may_install(true, true, false), "the user pressed");
     }
 }

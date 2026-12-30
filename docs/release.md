@@ -67,6 +67,7 @@ software in the Space image is a file beside the release: `SealedOff_<version>_a
 | `sealedoff-vmm` | The same, with the virtualization entitlement and nothing else | macOS |
 | `sealedoff-listen` | The same, and the only one with the right to the microphone: signing stops if another has it | macOS |
 | The Space image (kernel, first filesystem, base) | The release image key (Ed25519), which is not the development key | The engine, before a VM starts |
+| The release note, from which SealedOff learns of a newer version | The update key (Ed25519), kept apart from all others | The engine, before it downloads anything |
 | What a Space installs | Alpine's keys, in the signed base; a kit's, held by its hash in the engine | `apk`, in the builder VM |
 
 The signing keys are in the GitHub environment **release**, which only `main` and `v*` tags can use and which waits for
@@ -101,6 +102,28 @@ grants it (*Claim USB Accessory* on the App ID, an ordinary capability). `sign-e
 `SEALEDOFF_PROFILE` names one. The
 same profile grants its keychain group, where it keeps how new its records are ([L-01](security-model.md#known-limits)).
 A release is not signed without it. A build of your own is, and then the menu bar panel says it can't use devices.
+
+## The release note
+
+SealedOff updates itself from a signed release note, one small file on sealedoff.app. It names a version, and the size and
+hash of its disk image. It is signed with the **update key**, which is not in GitHub, not on a server and not in any build:
+its secret half is in the maintainer's own key store behind Touch ID, and a spare is offline. Both public halves are in
+[`release/update.pub`](../release/update.pub) and built into every engine.
+
+After the app's disk image is published, on the maintainer's Mac:
+
+```bash
+# <key> is a file that only the maintainer can read, for as long as this takes. --new-terms at the end if they changed.
+sealedoff-image release-note <key> SealedOff_<version>_aarch64.dmg 27.0 90 update.json
+sealedoff-image release-note-verify release/update.pub update.json SealedOff_<version>_aarch64.dmg
+```
+
+- **Publish the disk image first**, then `update.json` with the website.
+- **A note ends after 90 days at most.** Sign it again before that, also without a release: past its end every SealedOff
+  says that it can't find out whether there is a newer one.
+- **To withdraw a release**, sign a later note that names the version before it. Whoever has the bad one keeps it until a
+  higher version comes.
+- **If the key is lost or stolen**, sign with the spare a release that has new keys in `release/update.pub`.
 
 ## What goes into the image
 
