@@ -1,0 +1,25 @@
+[package]
+name = "sealedoff-image"
+description = "Guest images: a deterministic initramfs writer and an Ed25519-signed manifest of every boot file, checked before a Space starts."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "sealedoff-image"
+path = "src/bin/sealedoff-image.rs"
+
+[dependencies]
+ed25519-dalek = "2"
+sha2 = "0.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+data-encoding = "2"
+getrandom = "0.3"
+thiserror = "2"
+zeroize = "1"
+
+[dev-dependencies]
+tempfile = "3"

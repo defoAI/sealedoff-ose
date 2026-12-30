@@ -1,0 +1,21 @@
+[package]
+name = "sealedoff-sound-macos"
+description = "Spaces' sound on the Mac: the process that plays one Space (sealedoff-play), sandboxed and without the right to a microphone, and the engine's side of it."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+sealedoff-hypervisor = { path = "../hypervisor" }
+sealedoff-sound = { path = "../sound" }
+libc = "0.2"
+
+[[bin]]
+name = "sealedoff-play"
+path = "src/bin/sealedoff-play.rs"
+
+[lints.clippy]
+# Each `unsafe` says why it is sound; the gate runs clippy with warnings denied.
+undocumented_unsafe_blocks = "warn"

@@ -1,0 +1,52 @@
+[workspace]
+resolver = "2"
+# The engine, the programs inside a Space, the tools and the Mac's side. docs/architecture.md says how
+# they fit together.
+members = ["crates/protocol", "crates/storage", "crates/policy", "crates/git-gate", "crates/git-macos", "crates/hypervisor", "crates/engine", "crates/hv-apple", "crates/cli", "crates/guest-agent", "crates/keys-apple", "crates/helper-apple", "crates/keyring", "crates/platform-macos", "crates/netbroker", "crates/image", "crates/window-core", "crates/guest-compositor", "crates/guest-check", "crates/guest-files", "crates/desktop-macos", "crates/devlog", "crates/sound", "crates/sound-macos", "crates/listen-macos", "crates/words", "crates/spacefile", "crates/tool", "crates/control", "crates/peer-macos", "crates/ask", "crates/api", "crates/command", "crates/host"]
+exclude = ["fuzz"]
+
+[workspace.package]
+# SealedOff's version, for every program here. It is written only here.
+version = "0.7.0"
+edition = "2021"
+rust-version = "1.87"
+license = "GPL-3.0-only"
+repository = "https://github.com/defoAI/sealedoff-ose"
+publish = false
+
+# Passwords are slow to try on purpose: unoptimized, each one took a test over ten seconds.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
+# A Space file's seal and hashes go over every byte of it.
+[profile.dev.package.aes-gcm]
+opt-level = 3
+[profile.dev.package.aes]
+opt-level = 3
+[profile.dev.package.ghash]
+opt-level = 3
+[profile.dev.package.polyval]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+
+# Its tests run signals and 200,000 hostile messages through it.
+[profile.dev.package.sealedoff-sound]
+opt-level = 3
+
+[profile.release]
+# A panic ends the app (and with it every Space's disk and key), never leaves a poisoned
+# lock behind that stops locking from working.
+panic = "abort"
+strip = true
+lto = true
+codegen-units = 1
+
+# The programs inside a Space. The agent there is PID 1: its end would be the VM's, so a panic ends the
+# thread it is in and no more.
+[profile.guest]
+inherits = "release"
+panic = "unwind"

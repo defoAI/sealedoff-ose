@@ -1,0 +1,41 @@
+[package]
+name = "sealedoff-guest-agent"
+description = "The agent inside every Space: speaks the control protocol over vsock (hello, ping, launch from the image's .desktop entries, system changes in builder VMs, shutdown)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# What the self-tests need inside a VM: programs that use up its memory and its tasks, a tone, a VPN
+# server with a small internet behind it, and packages through the developer's cache. For an image
+# made for them (scripts/build-space-image.sh --checks); a shipped image is built without.
+checks = []
+
+[dependencies]
+sealedoff-protocol = { path = "../protocol" }
+# What may be in a Space file's files, by the format's own rules.
+sealedoff-spacefile = { path = "../spacefile" }
+# An appliance VM runs the network broker on the Space's frames.
+sealedoff-netbroker = { path = "../netbroker" }
+# Reading the repository's AppStream catalog and apk's signed index.
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+quick-xml = "0.41"
+# App icons, decoded here so the Mac never decodes a repository image.
+png = "0.17"
+# A kit's pinned download, checked by its hash before it is unpacked.
+sha2 = "0.10"
+# What the Tor check answers.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Linux in a Space; on any Unix for the tests of the file sending code.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

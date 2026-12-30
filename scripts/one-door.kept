@@ -1,0 +1,39 @@
+# Every way into or out of the app's own process, and why it is no second door for a program on the
+# Mac (scripts/one-door.py).
+#   way | file | words in the line | why
+listens | crates/host/src/control/serve.rs | UnixListener::bind(&at) | the door: an assistant's connection, there only while its person has turned it on
+listens | crates/host/src/door.rs | UnixListener::bind(&at) | the Mac app's connection to the engine: one at a time, and its signature is checked before each message is acted on
+listens | crates/engine/src/disk.rs | UnixListener::bind(path) | one disk for the VM process that was started for it, taken by one connection with a one-time word
+listens | crates/listen-macos/src/host.rs | UnixListener::bind(&at) | the microphone's own app, for the seconds it takes to start; its code is checked
+listens | crates/engine/src/jobs/control.rs | UdpSocket::bind(bind) | asks this Mac whether it has a way out; nothing is sent or read
+listens | crates/engine/src/appliances/test_server.rs | UdpSocket::bind("127.0.0.1:0") | the VPN test server of the developer CLI: compiled with the feature dev-hooks alone, which no release turns on
+listens | crates/netbroker/src/datagrams.rs | UdpSocket::bind("0.0.0.0:0") | a Space's own datagrams going out, read only from whom it wrote to
+listens | crates/netbroker/src/stand_ins.rs | UdpSocket::bind("127.0.0.1:0") | the VPN test server of the developer CLI: compiled with the feature test-hooks alone, which no release turns on
+listens | crates/netbroker/src/dns/resolve.rs | UdpSocket::bind("0.0.0.0:0") | one question to the Mac's name server, and its answer
+hears | crates/platform-macos/src/lockwatch.m | *dist = | the Mac locked: it only closes and ends; nothing that does work hangs on it
+hears | crates/platform-macos/src/lockwatch.m | postNotificationName:gScreenLocked | for the test that the line above is heard: under a name of the test's own, which no other program hears
+hears | crates/platform-macos/src/windowhost.m | selector:@selector(changed:) | the Mac's keyboard layout changed: Spaces type with it too
+hears | crates/platform-macos/src/services.m | servicesProvider | Finder's Send to a SealedOff Space: files its person chose there, and a question before any moves
+starts | crates/hypervisor/src/process/mod.rs | Command::new(&self.vmm) | our own VM process, by its full path in the app
+starts | crates/hypervisor/src/process/mod.rs | Command::new(program) | the same, for a Space
+starts | crates/engine/src/macs.rs | "/usr/bin/curl" | the macOS download from Apple, with no settings and nothing of ours in its environment
+starts | crates/host/src/newer.rs | "/usr/bin/curl" | one small file a day from SealedOff's website, of which only a version number is read
+starts | crates/git-macos/src/lib.rs | Command::new(program) | our own program for one connection to GitHub, by its full path in the app, with nothing in its environment
+starts | crates/listen-macos/src/listen.rs | "/usr/bin/true" | a test build of the microphone's app checks that it can start nothing
+starts | crates/platform-macos/src/files.rs | "/usr/bin/open" | shows a file that arrived in Downloads or SealedOff's own folder, opens System Settings at the microphone, and the Help menu: the manual in the Mac's browser, or a mail to support
+reads | crates/api/src/lib.rs | "SEALEDOFF_APP_SOCK" | a debug build only
+reads | crates/host/src/door.rs | "SEALEDOFF_APP" | a debug build only
+reads | crates/platform-macos/examples/secret-picture.rs | env::args() | where a developer wants a picture of made-up words
+reads | crates/ask/src/tool/link.rs | "SEALEDOFF_ASK_SOCK" | a debug build only
+reads | crates/ask/src/tool/mod.rs | env::args_os | what the assistant asks for
+reads | crates/hv-apple/src/bin/sealedoff-vmm.rs | env::args() | the app tells its own process what to be
+reads | crates/platform-macos/src/helper.rs | crate::quiet::ARGUMENT | a test build of a window process: it keeps its windows off the screen
+reads | crates/listen-macos/src/listen.rs | args_os | the app tells the microphone's app where to connect
+reads | crates/desktop-macos/src/sends/mod.rs | "SEALEDOFF_DOWNLOADS" | a debug build only
+reads | crates/words/src/lib.rs | "SEALEDOFF_LANG" | only in a build made to try languages
+reads | crates/host/src/control/mod.rs | "SEALEDOFF_ASK_SOCK" | a debug build only
+reads | crates/host/src/devices.rs | "SEALEDOFF_TRY_DEVICE" | a debug build only
+reads | crates/host/src/engine/paths.rs | chosen_path(std::env::var_os(name) | a debug build only
+reads | crates/host/src/engine/paths.rs | "SEALEDOFF_KEYS" | a debug build only
+reads | crates/host/src/engine/paths.rs | "SEALEDOFF_MIRROR" | a debug build only
+reads | crates/host/src/engine/onboarding.rs | "SEALEDOFF_UI_TEST_NETWORK" | only where the journeys run, which no release can

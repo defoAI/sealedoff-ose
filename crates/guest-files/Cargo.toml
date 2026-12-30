@@ -1,0 +1,49 @@
+[package]
+name = "sealedoff-guest-files"
+description = "Files, in every Space: the home's folders and files in a window drawn by the app itself, opening files with their app and asking the Mac to send them (Send to…, copy or move)."
+version.workspace = true
+edition.workspace = true
+# The ICU crates ask for more than the workspace does.
+rust-version = "1.88"
+license.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "sealedoff-guest-files"
+# It links libxkbcommon, which a computer without a Space image may not have; what it does is tested
+# in the library.
+test = false
+path = "src/main.rs"
+
+[build-dependencies]
+sealedoff-words = { path = "../words" }
+
+[dependencies]
+# Where its home and the agent are, and the keys and buttons by name.
+sealedoff-protocol = { path = "../protocol" }
+# Only its rules (counts, numbers, sizes): the lines Files says are picked by build.rs.
+sealedoff-words = { path = "../words" }
+# Text in every script: shaping, direction, the outlines and the emoji's pictures.
+rustybuzz = "0.20"
+unicode-bidi = "0.3"
+unicode-segmentation = "1"
+unicode-normalization = "0.1"
+ab_glyph_rasterizer = "0.1"
+png = "0.17"
+memmap2 = "0.9"
+# Names in the language's own order.
+icu_collator = "2"
+icu_locale_core = "2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client"] }
+libc = "0.2"
+# Which character a key types, for finding a name by typing it: the compositor's own libxkbcommon.
+xkbcommon = "0.8"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

@@ -1,0 +1,32 @@
+[package]
+name = "sealedoff-listen-macos"
+description = "The Mac's microphone for one Space at a time: the app that opens it (sealedoff-listen), the only one with the right to, and the engine's side of it."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Development and tests only, refused in a release (scripts/engine-app.sh): `test:tone` is a
+# microphone, and whoever starts it is its owner.
+tone = []
+any-owner = ["tone"]
+
+[target.'cfg(target_os = "macos")'.dependencies]
+sealedoff-hypervisor = { path = "../hypervisor" }
+sealedoff-peer-macos = { path = "../peer-macos" }
+sealedoff-sound = { path = "../sound" }
+sealedoff-words = { path = "../words" }
+libc = "0.2"
+
+[build-dependencies]
+cc = "1"
+
+[[bin]]
+name = "sealedoff-listen"
+path = "src/bin/sealedoff-listen.rs"
+
+[lints.clippy]
+# Each `unsafe` says why it is sound; the gate runs clippy with warnings denied.
+undocumented_unsafe_blocks = "warn"

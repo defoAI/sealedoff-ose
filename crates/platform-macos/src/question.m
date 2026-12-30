@@ -1,0 +1,167 @@
+// Copyright (c) 2026 DefoAI UG (haftungsbeschränkt).
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Shows a question that stops nothing else: SealedOff goes on working while it is up, and any thread can take it down.
+//
+// A program asks for this question at a moment that the user did not choose, so nothing may answer it by accident. No
+// press counts in its first second or just after another program's window lay over it (guard.m), Return does nothing, and
+// Escape means no.
+//
+// How it works:
+// 1. so_question_ask runs on a thread of the caller. It has the main thread build an alert (SOQuestion) and show it as
+//    an ordinary window, not a modal one.
+// 2. The caller's thread waits for the answer, or until the time is up.
+// 3. so_question_end takes the question down from any thread. gEnds counts these calls, so that a question asked for
+//    before the last of them is not shown any more.
+//
+// Where it fits:
+// - question.rs is the Rust half, and the only caller.
+// - alerts.m has the questions that do stop the app until they are answered.
+
+#import "guard.h"
+
+// What became of a question. question.rs has the same numbers. SO_BUSY: another question or a sheet is up. SO_TOO_MUCH:
+// the question is too tall for the screen.
+enum { SO_WAITING = -1, SO_NO = 0, SO_YES = 1, SO_TAKEN_DOWN = 2, SO_BUSY = 3, SO_TOO_MUCH = 4 };
+
+// One question, and the thread that waits for its answer.
+@interface SOQuestion : NSObject
+@property(strong) NSAlert *alert;
+// Signalled when the question has an answer.
+@property(strong) dispatch_semaphore_t answered;
+// Whether a press counts yet.
+@property(strong) SOGuard *guard;
+// The answer, SO_WAITING until there is one.
+@property int answer;
+// The two buttons, and what ends the question with the answer `how`. Only the first answer counts.
+- (void)yes:(id)sender;
+- (void)no:(id)sender;
+- (void)end:(int)how;
+@end
+
+@implementation SOQuestion
+- (void)yes:(__unused id)sender {
+    if ([self.guard ready]) [self end:SO_YES];
+}
+- (void)no:(__unused id)sender {
+    // A no can do no harm, so a window that covers the question does not keep it up.
+    [self end:SO_NO];
+}
+- (void)end:(int)how {
+    if (self.answer != SO_WAITING) return;
+    self.answer = how;
+    [self.guard stop];
+    [self.alert.window orderOut:nil];
+    self.alert = nil;
+    dispatch_semaphore_signal(self.answered);
+}
+@end
+
+// The question that is up; there is one at a time. Main thread only.
+static SOQuestion *gQuestion;
+// How often questions were taken down so far.
+static _Atomic uint32_t gEnds;
+
+// Makes the alert of a question without showing it. The keyboard starts on No.
+static SOQuestion *so_question(const char *title, const char *body, const char *yes, const char *no) {
+    SOQuestion *q = [SOQuestion new];
+    q.answer = SO_WAITING;
+    q.answered = dispatch_semaphore_create(0);
+    NSAlert *a = [NSAlert new];
+    a.messageText = [NSString stringWithUTF8String:title] ?: @"";
+    a.informativeText = [NSString stringWithUTF8String:body] ?: @"";
+    NSButton *y = [a addButtonWithTitle:[NSString stringWithUTF8String:yes] ?: @""];
+    NSButton *n = [a addButtonWithTitle:[NSString stringWithUTF8String:no] ?: @""];
+    y.target = q;
+    y.action = @selector(yes:);
+    y.keyEquivalent = @"";
+    n.target = q;
+    n.action = @selector(no:);
+    n.keyEquivalent = @"\033";
+    [a layout];
+    a.window.initialFirstResponder = n;
+    q.alert = a;
+    return q;
+}
+
+// Shows a question and waits at most `seconds` for its answer (SO_NO to SO_TOO_MUCH). `ends` is what so_question_ends
+// returned earlier: if a question was taken down since then, this one is not shown. Must not be called on the main
+// thread, nor while holding anything the main thread may wait for.
+int so_question_ask(const char *title, const char *body, const char *yes, const char *no, uint32_t seconds, uint32_t ends) {
+    if (NSThread.isMainThread) return SO_BUSY;
+    __block SOQuestion *q = nil;
+    __block BOOL over = NO, tall = NO;
+    dispatch_semaphore_t up = dispatch_semaphore_create(0);
+    char *t = strdup(title), *b = strdup(body), *y = strdup(yes), *n = strdup(no);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        // Not shown when it was called off, or when SealedOff already has a question or a sheet up.
+        over = gEnds != ends;
+        if (!over && !gQuestion && !NSApp.modalWindow) {
+            q = so_question(t, b, y, n);
+            NSWindow *w = q.alert.window;
+            // Everything that is asked must be visible, with the buttons, on the smallest screen connected.
+            CGFloat room = CGFLOAT_MAX;
+            for (NSScreen *s in NSScreen.screens) room = MIN(room, NSHeight(s.visibleFrame));
+            tall = NSHeight(w.frame) > room;
+        }
+        // Show it in front of everything else.
+        if (q && !tall) {
+            gQuestion = q;
+            NSWindow *w = q.alert.window;
+            w.level = SO_ASKING_LEVEL;
+            w.collectionBehavior = NSWindowCollectionBehaviorMoveToActiveSpace | NSWindowCollectionBehaviorFullScreenAuxiliary;
+            [w center];
+            [NSApp activateIgnoringOtherApps:YES];
+            [w makeKeyAndOrderFront:nil];
+            [w makeFirstResponder:w.initialFirstResponder];
+            q.guard = [[SOGuard alloc] initWithWindow:w];
+        }
+        free(t); free(b); free(y); free(n);
+        dispatch_semaphore_signal(up);
+    });
+    // Wait until it is up, then for the answer.
+    dispatch_semaphore_wait(up, DISPATCH_TIME_FOREVER);
+    if (over) return SO_TAKEN_DOWN;
+    if (tall) return SO_TOO_MUCH;
+    if (!q) return SO_BUSY;
+    long late = dispatch_semaphore_wait(q.answered, dispatch_time(DISPATCH_TIME_NOW, (int64_t)seconds * NSEC_PER_SEC));
+    // Read the answer on the main thread. If the time ran out, the question is taken down first.
+    __block int answer = SO_TAKEN_DOWN;
+    dispatch_semaphore_t down = dispatch_semaphore_create(0);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (late) [q end:SO_TAKEN_DOWN];
+        answer = q.answer;
+        if (gQuestion == q) gQuestion = nil;
+        dispatch_semaphore_signal(down);
+    });
+    dispatch_semaphore_wait(down, DISPATCH_TIME_FOREVER);
+    return answer;
+}
+
+// Takes the question down, if one is up; its caller gets SO_TAKEN_DOWN. Any thread.
+void so_question_end(void) {
+    gEnds++;
+    dispatch_async(dispatch_get_main_queue(), ^{ [gQuestion end:SO_TAKEN_DOWN]; });
+}
+
+// Returns how often questions were taken down so far. Any thread.
+uint32_t so_question_ends(void) { return gEnds; }
+
+#ifdef SO_SELF_TEST
+// Draws a question into a PNG at `path` without showing it, for a look by eye. Returns 0 if the file was written.
+int so_question_picture(const char *title, const char *body, const char *yes, const char *no, const char *path) {
+    __block int rc = -1;
+    void (^draw)(void) = ^{
+        SOQuestion *q = so_question(title, body, yes, no);
+        NSView *v = q.alert.window.contentView;
+        [v layoutSubtreeIfNeeded];
+        NSBitmapImageRep *rep = [v bitmapImageRepForCachingDisplayInRect:v.bounds];
+        if (!rep) return;
+        [v cacheDisplayInRect:v.bounds toBitmapImageRep:rep];
+        NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+        rc = [png writeToFile:[NSString stringWithUTF8String:path] atomically:YES] ? 0 : -2;
+    };
+    if (NSThread.isMainThread) draw(); else dispatch_sync(dispatch_get_main_queue(), draw);
+    return rc;
+}
+#endif

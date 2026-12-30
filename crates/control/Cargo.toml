@@ -1,0 +1,13 @@
+[package]
+name = "sealedoff-control"
+description = "What an assistant on the Mac may show, plan, do and ask of SealedOff: the one table of commands, its words, its codes, and the frames they cross in. The app and sealedoff-ask both read it. No engine, no key, no platform."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"

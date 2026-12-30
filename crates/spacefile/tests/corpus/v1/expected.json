@@ -1,0 +1,975 @@
+{
+  "bad/a-zip-renamed.sealedoff": {
+    "gives": "SF-101",
+    "at": "read",
+    "locked": false,
+    "size": 34,
+    "sha256": "3e5b4fa672b852dcb80d0b59d29e58509ec82c80d4c8913c233d0036b25fb38d"
+  },
+  "bad/about-a-link.sealedoff": {
+    "gives": "SF-204",
+    "at": "read",
+    "locked": false,
+    "size": 3068,
+    "sha256": "a23804a770bee18f187011b3b35c6dd04c1a83bb52e769549109a8af553f6a3a"
+  },
+  "bad/airgapped-and-online.sealedoff": {
+    "gives": "SF-210",
+    "at": "read",
+    "locked": false,
+    "size": 3053,
+    "sha256": "544124f7ab58ca6afc34eef4dad0ac72dd870a363a4220638b5ffc928300db32"
+  },
+  "bad/asks-copying-out-allow.sealedoff": {
+    "gives": "SF-209",
+    "at": "read",
+    "locked": false,
+    "size": 3056,
+    "sha256": "5720ca79a6673c97c2ea8206f3dba47ce076984114e2c94c065b90ce295aca72"
+  },
+  "bad/asks-devices.sealedoff": {
+    "gives": "SF-209",
+    "at": "read",
+    "locked": false,
+    "size": 3073,
+    "sha256": "4cd2120ff6edc06c2abbd733d97e5cdfb6a017c77b65f7fb1074842bd6db7f71"
+  },
+  "bad/asks-files-allow.sealedoff": {
+    "gives": "SF-209",
+    "at": "read",
+    "locked": false,
+    "size": 3056,
+    "sha256": "289f023a98ddcd77f43c9a7f88313362284e54242d521124dd7c5972580e201e"
+  },
+  "bad/asks-keep-running.sealedoff": {
+    "gives": "SF-209",
+    "at": "read",
+    "locked": false,
+    "size": 3074,
+    "sha256": "b55d3762c5383ee8e98ddd1f113104b9d2cf431607f11aa0d305a73d87108def"
+  },
+  "bad/asks-microphone.sealedoff": {
+    "gives": "SF-209",
+    "at": "read",
+    "locked": false,
+    "size": 3075,
+    "sha256": "550ebd776a6470ef5a3f1a76c673b4d70fc2c1c8c5ab4d7155e885347afbee57"
+  },
+  "bad/asks-own-password.sealedoff": {
+    "gives": "SF-209",
+    "at": "read",
+    "locked": false,
+    "size": 3053,
+    "sha256": "58d275612ea590fddf59e1230d36f60ee04444577c8f580c85a29d21fdaa6ec1"
+  },
+  "bad/asks-relay.sealedoff": {
+    "gives": "SF-209",
+    "at": "read",
+    "locked": false,
+    "size": 3053,
+    "sha256": "0802e015db21d18910fa3c3c1655f938d825d6c210565879c4399de4f18d64c9"
+  },
+  "bad/asks-shared-folder.sealedoff": {
+    "gives": "SF-209",
+    "at": "read",
+    "locked": false,
+    "size": 3079,
+    "sha256": "fe8d76be02fb24e7e3f92db96fd0a55cd003a09337fb61b3bbd84f45d8158ad5"
+  },
+  "bad/asks-without-asking.sealedoff": {
+    "gives": "SF-209",
+    "at": "read",
+    "locked": false,
+    "size": 3076,
+    "sha256": "2ffab78ac18c3a4c5114bd84d2524ba8f3cbaff0914c1a573798e9c5dbea7542"
+  },
+  "bad/base-another.sealedoff": {
+    "gives": "SF-218",
+    "at": "read",
+    "locked": false,
+    "size": 3055,
+    "sha256": "7d59fbfa73b50b213b74242d6edaf844b1b9e5ea804234224e5d92e6de65630f"
+  },
+  "bad/bytes-after-the-end.sealedoff": {
+    "gives": "SF-108",
+    "at": "read",
+    "locked": false,
+    "size": 3074,
+    "sha256": "c8e368df741a804e00522333e73024445874bbae3c54070a24a32f8b56705176"
+  },
+  "bad/card-changed-after-the-mark.sealedoff": {
+    "gives": "SF-311",
+    "at": "read",
+    "locked": false,
+    "size": 3055,
+    "sha256": "6e0580172ef8c4bab38b1e712bb4fe56693a963d7a5fe6e7d3d4beb92cbc3124"
+  },
+  "bad/card-field-twice.sealedoff": {
+    "gives": "SF-201",
+    "at": "read",
+    "locked": false,
+    "size": 3068,
+    "sha256": "c7852f6293363de7bd384cd6265bec76f109a274e61cfb1f997fd9a68fd7cf32"
+  },
+  "bad/card-field-unknown.sealedoff": {
+    "gives": "SF-202",
+    "at": "read",
+    "locked": false,
+    "size": 3078,
+    "sha256": "5027ddda1c24e32d3848914a05769668f4cd61398826935b7907f4a8b2f71765"
+  },
+  "bad/card-format-other.sealedoff": {
+    "gives": "SF-103",
+    "at": "read",
+    "locked": false,
+    "size": 3055,
+    "sha256": "73282f30abd56e8efd9500cfeb89b56c41a586e322bf49abb1d843c030a04178"
+  },
+  "bad/card-length-enormous.sealedoff": {
+    "gives": "SF-106",
+    "at": "read",
+    "locked": false,
+    "size": 3055,
+    "sha256": "1a787294b2afa2153955a6cfae7f915c4fe6b68581bd2fe2ad5cbde9b0591b2f"
+  },
+  "bad/card-name-a-number.sealedoff": {
+    "gives": "SF-202",
+    "at": "read",
+    "locked": false,
+    "size": 3047,
+    "sha256": "f4bf148a07b5ff2d3716067bc33c62172fa9a19df7a07f625db80f28ce919491"
+  },
+  "bad/card-nested-deep.sealedoff": {
+    "gives": "SF-201",
+    "at": "read",
+    "locked": false,
+    "size": 10496,
+    "sha256": "1c9b1a1bfd84cbeec8183334596251bcda8c9aeec06fca177b627d4f99b30bef"
+  },
+  "bad/card-not-json.sealedoff": {
+    "gives": "SF-201",
+    "at": "read",
+    "locked": false,
+    "size": 2507,
+    "sha256": "52898f521acebac088ecdea3cd010b07c48da60d09b80e2f649d8005c5e14e12"
+  },
+  "bad/card-spaced-out.sealedoff": {
+    "gives": "SF-201",
+    "at": "read",
+    "locked": false,
+    "size": 3057,
+    "sha256": "1dda41ca1260ad9c79bcc47f843317ded6d2ca7c6d5b1574b84b10dbf2838d1d"
+  },
+  "bad/colour-red.sealedoff": {
+    "gives": "SF-207",
+    "at": "read",
+    "locked": false,
+    "size": 3052,
+    "sha256": "70903b8586ebd813a2c13c3de61f1fca650e376a878adcc44c57e6048f561907"
+  },
+  "bad/contract-newer.sealedoff": {
+    "gives": "SF-218",
+    "at": "read",
+    "locked": false,
+    "size": 3055,
+    "sha256": "c8070e77085120af4c31c5c834c108c063db49559b0f6884f98bf95fc2b828ee"
+  },
+  "bad/cut-before-files.sealedoff": {
+    "gives": "SF-102",
+    "at": "read",
+    "locked": false,
+    "size": 826,
+    "sha256": "23bbc8ea0718aed726539cb899934feb5f26d373351a252c7e129fbe88644213"
+  },
+  "bad/cut-in-card.sealedoff": {
+    "gives": "SF-102",
+    "at": "read",
+    "locked": false,
+    "size": 364,
+    "sha256": "b104dcb0b6fc3cc2ce3e6d81a672eacb2ed6f05476c64dd30880748e03d1c8b8"
+  },
+  "bad/cut-in-files.sealedoff": {
+    "gives": "SF-102",
+    "at": "read",
+    "locked": false,
+    "size": 2055,
+    "sha256": "4c9e3891e5da16695ff12925a1666664b3076809eeb1410804ead9239deb9a23"
+  },
+  "bad/cut-in-first-line.sealedoff": {
+    "gives": "SF-102",
+    "at": "read",
+    "locked": false,
+    "size": 40,
+    "sha256": "fcf37fac40b88c2c5c986eb980afb360cd3415d2ba58d1077aed538356242e7b"
+  },
+  "bad/cut-in-head.sealedoff": {
+    "gives": "SF-102",
+    "at": "read",
+    "locked": false,
+    "size": 73,
+    "sha256": "c9dff8fe2d749fc8f232b7d890b1c733e9bdea85e5e083023c9b98a7f072f0e0"
+  },
+  "bad/cut-last-byte.sealedoff": {
+    "gives": "SF-102",
+    "at": "read",
+    "locked": false,
+    "size": 3054,
+    "sha256": "02f88b09c9cecc1f205a9f00fb07add0be925cc2a4a1cddb7f31acd6193b0fe3"
+  },
+  "bad/empty.sealedoff": {
+    "gives": "SF-101",
+    "at": "read",
+    "locked": false,
+    "size": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "bad/files-before-programs.sealedoff": {
+    "gives": "SF-108",
+    "at": "read",
+    "locked": false,
+    "size": 3388,
+    "sha256": "9c6405248c5450fc60d21eab50f7da271f8c3cd10dded2a6014e4c6aadd3d04b"
+  },
+  "bad/files-one-bit-changed.sealedoff": {
+    "gives": "SF-104",
+    "at": "read",
+    "locked": false,
+    "size": 3055,
+    "sha256": "da9495de5764efd7676f8576b38142cd28c40417a6f732a31c4f61ceb9123083"
+  },
+  "bad/files-shorter-than-promised.sealedoff": {
+    "gives": "SF-104",
+    "at": "read",
+    "locked": false,
+    "size": 3045,
+    "sha256": "33620a79e2b8aaf4453a86d959b4bee10c60873180b99419415783468cfec580"
+  },
+  "bad/files-twice.sealedoff": {
+    "gives": "SF-108",
+    "at": "read",
+    "locked": false,
+    "size": 5284,
+    "sha256": "c277bbe9ee190c96527c15590aa5623454fd8ed399fa18094185f7f985ea74af"
+  },
+  "bad/first-line-changed.sealedoff": {
+    "gives": "SF-101",
+    "at": "read",
+    "locked": false,
+    "size": 3055,
+    "sha256": "5628efdb720fa94575f1553e237dce4261ea24332f6a6260ebd344b7370e6268"
+  },
+  "bad/format-newer.sealedoff": {
+    "gives": "SF-103",
+    "at": "read",
+    "locked": false,
+    "size": 3055,
+    "sha256": "7c33d25caaafcb5d720faa90ceb60c87eef15eddeaae0189755f0abb4d7c1dd3"
+  },
+  "bad/hand-over-for-another-space-file.sealedoff": {
+    "gives": "SF-313",
+    "at": "read",
+    "locked": false,
+    "size": 3244,
+    "sha256": "03195a369931a90314b9b3e2cecf73aa7157846f787eb387388e07efe923f676"
+  },
+  "bad/hand-over-not-the-old-keys-own.sealedoff": {
+    "gives": "SF-313",
+    "at": "read",
+    "locked": false,
+    "size": 3244,
+    "sha256": "83f957dc7a0375a40522e50fbd6849a3092931c719a25c42059aeb8175dbb46d"
+  },
+  "bad/hand-over-to-itself.sealedoff": {
+    "gives": "SF-313",
+    "at": "read",
+    "locked": false,
+    "size": 3244,
+    "sha256": "81f3adc66f468ded6361c513e5a8fb8f69121b5f8265a8d1c789c04d7d500b02"
+  },
+  "bad/id-not-an-id.sealedoff": {
+    "gives": "SF-205",
+    "at": "read",
+    "locked": false,
+    "size": 3046,
+    "sha256": "ed55faaa678a9dc24e1cba3c49f211bbecc75add7f9479f166e0853707048b46"
+  },
+  "bad/kit-not-an-id.sealedoff": {
+    "gives": "SF-212",
+    "at": "read",
+    "locked": false,
+    "size": 3073,
+    "sha256": "e15d3926a6b45562c3c2a928bc98f6f01e322272456039904424c4a61c2cbef9"
+  },
+  "bad/language-words-ours.sealedoff": {
+    "gives": "SF-219",
+    "at": "read",
+    "locked": false,
+    "size": 3101,
+    "sha256": "d48d79b1357d680d63bdf96e2f5038a0c1defa07a7036631b21c0ca532b04c00"
+  },
+  "bad/lock-kind-unknown.sealedoff": {
+    "gives": "SF-303",
+    "at": "read",
+    "locked": false,
+    "size": 3055,
+    "sha256": "204addb1815dae3e844b9ab257d2c01325efc151504e90d1cb21731fc49895ef"
+  },
+  "bad/locked-cost-none.sealedoff": {
+    "gives": "SF-303",
+    "at": "read",
+    "locked": true,
+    "size": 197790,
+    "sha256": "aa6868304823c05b856889254c978fdabde96ab808c92b07689c08492d185612"
+  },
+  "bad/locked-cost-not-on-the-list.sealedoff": {
+    "gives": "SF-303",
+    "at": "read",
+    "locked": true,
+    "size": 197790,
+    "sha256": "2bb0db3261b9d651c3b6dfcc0daf30f87e86466590d7a4716b1a2a9e3fe7642c"
+  },
+  "bad/locked-cut-at-a-seam.sealedoff": {
+    "gives": "SF-102",
+    "at": "read",
+    "locked": true,
+    "size": 65676,
+    "sha256": "325a0777b0d24e635714b3e664d906122f7fff5fa8acbdff3aca2bb250159f95"
+  },
+  "bad/locked-cut-inside-a-piece.sealedoff": {
+    "gives": "SF-304",
+    "at": "read",
+    "locked": true,
+    "size": 65776,
+    "sha256": "f5746952c051540f8e5e944c653040a4dcdf3f4b0656d4410645e4ef3d82cdd1"
+  },
+  "bad/locked-one-bit-changed.sealedoff": {
+    "gives": "SF-304",
+    "at": "read",
+    "locked": true,
+    "size": 197790,
+    "sha256": "00a5bf4d6978b4fabef5e331d2f9f28c0853a908408f9469df7a27900b449b00"
+  },
+  "bad/locked-piece-from-another-file.sealedoff": {
+    "gives": "SF-304",
+    "at": "read",
+    "locked": true,
+    "size": 197790,
+    "sha256": "588d1cffc783b0f71fec5df73b7661bfa387394d0fd11b1bf6faf84adb0847cb"
+  },
+  "bad/locked-piece-twice.sealedoff": {
+    "gives": "SF-304",
+    "at": "read",
+    "locked": true,
+    "size": 263342,
+    "sha256": "8de71a75bf2583410ba7ccbbe0c8eaaceadd562de3eaaf456f96dac3047fc72e"
+  },
+  "bad/locked-pieces-swapped.sealedoff": {
+    "gives": "SF-304",
+    "at": "read",
+    "locked": true,
+    "size": 197790,
+    "sha256": "1992a1d69c643925906f5e063337eed3562ec25d2cc568a885cb47e0ba1cf736"
+  },
+  "bad/mark-after-files.sealedoff": {
+    "gives": "SF-108",
+    "at": "read",
+    "locked": false,
+    "size": 3237,
+    "sha256": "652e8412ed2279fe886cb30cd4171e715bc82b2c6faef245e0cd4d3bea0ff340"
+  },
+  "bad/mark-by-another-key.sealedoff": {
+    "gives": "SF-311",
+    "at": "read",
+    "locked": false,
+    "size": 3055,
+    "sha256": "97fa98cba143a0d3b2d4c69a87e8118f569cc1747c5d426bf5d79b202e074163"
+  },
+  "bad/mark-for-another-format.sealedoff": {
+    "gives": "SF-311",
+    "at": "read",
+    "locked": false,
+    "size": 3055,
+    "sha256": "31886fc3e03b110606ef915c7c181b9c742ec8161341a7c0ccda156f92f6d9cc"
+  },
+  "bad/mark-in-a-second-form.sealedoff": {
+    "gives": "SF-311",
+    "at": "read",
+    "locked": false,
+    "size": 3055,
+    "sha256": "6918c960017841757159e021ef8fd7a6825838dba2e1698cf28587cdb46aeedc"
+  },
+  "bad/mark-key-of-small-order.sealedoff": {
+    "gives": "SF-311",
+    "at": "read",
+    "locked": false,
+    "size": 3055,
+    "sha256": "cc7a7e13e32c319ae4b4f11f4d5ff6bfef0d94122450f11abe48201553ee8682"
+  },
+  "bad/mark-not-as-written.sealedoff": {
+    "gives": "SF-312",
+    "at": "read",
+    "locked": false,
+    "size": 3056,
+    "sha256": "112dfcf19efae3a9ad2eb85c8ea0d214cde1461fec6983850ba18c063b91ada4"
+  },
+  "bad/mark-over-another-card.sealedoff": {
+    "gives": "SF-311",
+    "at": "read",
+    "locked": false,
+    "size": 3055,
+    "sha256": "8317a8e8f35f6d1c759023f59c57f1bf81b77c4988a85fe98254f4024ce42be7"
+  },
+  "bad/mark-rubbish.sealedoff": {
+    "gives": "SF-312",
+    "at": "read",
+    "locked": false,
+    "size": 2891,
+    "sha256": "19adca0006144385c2e8762ee03e57cf5bc1174221a6dee1b3d1fb6b58e07c91"
+  },
+  "bad/mark-too-big.sealedoff": {
+    "gives": "SF-312",
+    "at": "read",
+    "locked": false,
+    "size": 7882,
+    "sha256": "10ae4bb2d60df74959cb0b83a2d793ef9e3a4e8803139be53033e06a6d05db72"
+  },
+  "bad/name-for-a-terminal.sealedoff": {
+    "gives": "SF-204",
+    "at": "read",
+    "locked": false,
+    "size": 3061,
+    "sha256": "936f24684862d57271bbaddca0005dedaf5693155859a55510c28f102fe3ed90"
+  },
+  "bad/name-hidden-characters.sealedoff": {
+    "gives": "SF-204",
+    "at": "read",
+    "locked": false,
+    "size": 3064,
+    "sha256": "f19ebca12a59bf8647af82902a30cdd3239b0a2548c026e82a6910a50a9adaa5"
+  },
+  "bad/name-one-of-ours.sealedoff": {
+    "gives": "SF-204",
+    "at": "read",
+    "locked": false,
+    "size": 3053,
+    "sha256": "238cc50fefaa4fd109221034e926cf3afebab04dafe4525f445a9cfaee12ce0a"
+  },
+  "bad/name-sealedoff.sealedoff": {
+    "gives": "SF-204",
+    "at": "read",
+    "locked": false,
+    "size": 3064,
+    "sha256": "b4f9171a62e92a361f1b32f09b135d93c5db3802d13780b344b6c49450badc15"
+  },
+  "bad/name-that-looks-like-one-of-ours.sealedoff": {
+    "gives": "SF-204",
+    "at": "read",
+    "locked": false,
+    "size": 3054,
+    "sha256": "b5c4204d7d2e1ab13af675149a135d5f95940e418fcbf0f0aeba3b24f05017f2"
+  },
+  "bad/name-too-long.sealedoff": {
+    "gives": "SF-204",
+    "at": "read",
+    "locked": false,
+    "size": 3089,
+    "sha256": "1ab78954c4cc9525b519c12daaf2fb4ae0ef6010b7c243f752947d2696988d40"
+  },
+  "bad/name-turned-around.sealedoff": {
+    "gives": "SF-204",
+    "at": "read",
+    "locked": false,
+    "size": 3064,
+    "sha256": "4662aac443e1e5b0f13fd6d4aef45b9ba147bacfa03c2b1a79fcac3dd583a686"
+  },
+  "bad/name-two-lines.sealedoff": {
+    "gives": "SF-204",
+    "at": "read",
+    "locked": false,
+    "size": 3071,
+    "sha256": "1cac6d55fad5df969a598c4ec7283794ab52ec18931645985035aa134f442622"
+  },
+  "bad/needs-not-a-version.sealedoff": {
+    "gives": "SF-206",
+    "at": "read",
+    "locked": false,
+    "size": 3055,
+    "sha256": "1954329f29f7d0beaddf33689739d35f0060d37f0bc41571c89de212f0e5998a"
+  },
+  "bad/no-card-first.sealedoff": {
+    "gives": "SF-108",
+    "at": "read",
+    "locked": false,
+    "size": 3055,
+    "sha256": "3254aa4a24a43dbb5022d8fffe12599f75d7b33d8363723d3f2374ae9200c0d6"
+  },
+  "bad/open-a-command-line.sealedoff": {
+    "gives": "SF-215",
+    "at": "read",
+    "locked": false,
+    "size": 3114,
+    "sha256": "bc9084261d77bdeff7b77dffaed1e0cf1ee775d10bf09a5f37996d7be9c189f6"
+  },
+  "bad/open-a-file-address.sealedoff": {
+    "gives": "SF-215",
+    "at": "read",
+    "locked": false,
+    "size": 3128,
+    "sha256": "6d802ab1b6343156407340ff096ca82264dd21776959834f003ba6c897db800b"
+  },
+  "bad/open-answer-not-asked.sealedoff": {
+    "gives": "SF-215",
+    "at": "read",
+    "locked": false,
+    "size": 3127,
+    "sha256": "ef0dde9a776f654a8a6626e6c22a0c0d9cc21fe11fadb34068b23d2a68b8113a"
+  },
+  "bad/open-names-nothing.sealedoff": {
+    "gives": "SF-215",
+    "at": "read",
+    "locked": false,
+    "size": 3090,
+    "sha256": "a3489193e71daa0986010ee0b7e00e42040c7e0fba6f8e9241ede9908db37678"
+  },
+  "bad/open-not-https.sealedoff": {
+    "gives": "SF-215",
+    "at": "read",
+    "locked": false,
+    "size": 3130,
+    "sha256": "f75097d0d521ab2213e75f9373f4e0b12bf0fb42bc2fe98c776d610114b3185c"
+  },
+  "bad/open-outside-its-list.sealedoff": {
+    "gives": "SF-210",
+    "at": "read",
+    "locked": false,
+    "size": 3163,
+    "sha256": "4cc6ecab4d7741f3d03c1d29fdc6145be32099d82fc84c5c9231d759a3ac13b6"
+  },
+  "bad/open-with-a-login.sealedoff": {
+    "gives": "SF-215",
+    "at": "read",
+    "locked": false,
+    "size": 3139,
+    "sha256": "7899fa33d32f47c3f41f57e3ae9f89e1c789d56c3f8d5177a2021731bb3de953"
+  },
+  "bad/package-an-option.sealedoff": {
+    "gives": "SF-211",
+    "at": "read",
+    "locked": false,
+    "size": 3088,
+    "sha256": "0c8a57198ffa011b06604e15b4afc70c28ed0480dd40d6ff34f16a48635150f8"
+  },
+  "bad/package-with-a-version.sealedoff": {
+    "gives": "SF-211",
+    "at": "read",
+    "locked": false,
+    "size": 3085,
+    "sha256": "4e2bcbf309aa35f6da61aa143308068ff99ca32c79d292b8c2f6d17af96246c0"
+  },
+  "bad/packages-too-many.sealedoff": {
+    "gives": "SF-211",
+    "at": "read",
+    "locked": false,
+    "size": 3258,
+    "sha256": "0ad3dd11f109ff1cd730164fab58efea7a650260cb97223c1d6973e8a456ae64"
+  },
+  "bad/packed-a-file-shorter-than-it-says.sealedoff": {
+    "gives": "SF-401",
+    "at": "unpack",
+    "locked": false,
+    "size": 859,
+    "sha256": "bec7b0bb0f5c2a10d006de65191a745e25d2d85d41f431594b50aaabe5a8b679"
+  },
+  "bad/packed-a-kind-unknown.sealedoff": {
+    "gives": "SF-401",
+    "at": "unpack",
+    "locked": false,
+    "size": 855,
+    "sha256": "93e09787a65c7231f64b1d43dda6107988dbd4566cb138a537a9b40f2b2cd67d"
+  },
+  "bad/packed-a-link-among-programs.sealedoff": {
+    "gives": "SF-403",
+    "at": "unpack",
+    "locked": false,
+    "size": 875,
+    "sha256": "011eeecb2a55899c55541c8394da4c038e5a9dc4138616ec9d091c9440fd3e3c"
+  },
+  "bad/packed-a-link-then-over-it.sealedoff": {
+    "gives": "SF-407",
+    "at": "unpack",
+    "locked": false,
+    "size": 884,
+    "sha256": "c2bd8e80c804f34aee9971064686b404ee34298819806453355811f103ed4590"
+  },
+  "bad/packed-a-link-then-through-it.sealedoff": {
+    "gives": "SF-407",
+    "at": "unpack",
+    "locked": false,
+    "size": 887,
+    "sha256": "e13909d9948034ee3d104835a6a7a49ad930d4e5bce2cc419fbb4bdd47588037"
+  },
+  "bad/packed-a-link-to-nothing.sealedoff": {
+    "gives": "SF-406",
+    "at": "unpack",
+    "locked": false,
+    "size": 849,
+    "sha256": "0def3d7e418dd569fe655ccce5ee392bee707fae0131a3ced9b45a89fae235f7"
+  },
+  "bad/packed-a-name-for-a-terminal.sealedoff": {
+    "gives": "SF-408",
+    "at": "unpack",
+    "locked": false,
+    "size": 860,
+    "sha256": "d8a8e06d0634f3678124297707215e394d5061f01fab9f99d8a85e7b16a821cc"
+  },
+  "bad/packed-a-name-that-is-not-text.sealedoff": {
+    "gives": "SF-408",
+    "at": "unpack",
+    "locked": false,
+    "size": 852,
+    "sha256": "d36b1efb360b5e219c9e2ee1be7d23eb7172efcfd555e9c3c52991955359cf7a"
+  },
+  "bad/packed-a-thousand-files-past-the-promise.sealedoff": {
+    "gives": "SF-404",
+    "at": "unpack",
+    "locked": false,
+    "size": 3327,
+    "sha256": "2edf258c75d22321f0dc83f6e79d68238952e2eb672e35fc6a03a6737efc1f6c"
+  },
+  "bad/packed-built-to-fill-the-disk.sealedoff": {
+    "gives": "SF-405",
+    "at": "unpack",
+    "locked": false,
+    "size": 66060,
+    "sha256": "0648ea4c02a68d02e2f188de5431f3b2fffbedca4ef58030e61ab3c11ab42c9f"
+  },
+  "bad/packed-bytes-after-the-end.sealedoff": {
+    "gives": "SF-401",
+    "at": "unpack",
+    "locked": false,
+    "size": 858,
+    "sha256": "acec4cfc2c967a1428e5984099a5a467e3d5b48e7991b2ade17a7c20d96e131a"
+  },
+  "bad/packed-climbs-inside.sealedoff": {
+    "gives": "SF-402",
+    "at": "unpack",
+    "locked": false,
+    "size": 877,
+    "sha256": "e59e13b9bf6b434624b24d99e5bea4d69a630d5b75ca663ddc5e236812cde331"
+  },
+  "bad/packed-climbs-out.sealedoff": {
+    "gives": "SF-402",
+    "at": "unpack",
+    "locked": false,
+    "size": 861,
+    "sha256": "be4a237afa81703832e56b0f4795ebd50cf8a878283793511c717abe03af72ae"
+  },
+  "bad/packed-fewer-entries-than-promised.sealedoff": {
+    "gives": "SF-404",
+    "at": "unpack",
+    "locked": false,
+    "size": 850,
+    "sha256": "f0566b67869d7e1d09b706e9040b4f134c1660290da784b52515b96c8718f527"
+  },
+  "bad/packed-from-the-root.sealedoff": {
+    "gives": "SF-402",
+    "at": "unpack",
+    "locked": false,
+    "size": 883,
+    "sha256": "421bed0e541f1efdb7e9ca42f94d6f0ea6aac2e0ce4ed8055625b90d85c0dc18"
+  },
+  "bad/packed-inside-no-folder.sealedoff": {
+    "gives": "SF-407",
+    "at": "unpack",
+    "locked": false,
+    "size": 865,
+    "sha256": "8fa366e629837001d5f857664c94f89e7ad7ea66b214184ba955d50723146fe5"
+  },
+  "bad/packed-more-bytes-than-promised.sealedoff": {
+    "gives": "SF-405",
+    "at": "unpack",
+    "locked": false,
+    "size": 858,
+    "sha256": "83eeb4e561f99b1d4bb1e2da1ef27263db0f4415f27a625716f93d4e2418fb15"
+  },
+  "bad/packed-more-entries-than-promised.sealedoff": {
+    "gives": "SF-404",
+    "at": "unpack",
+    "locked": false,
+    "size": 870,
+    "sha256": "61f4f1c867d12d9bccfe9b9b28cb579227c551d1246da5049641ff9ff64a16a6"
+  },
+  "bad/packed-not-packed.sealedoff": {
+    "gives": "SF-401",
+    "at": "unpack",
+    "locked": false,
+    "size": 853,
+    "sha256": "027139533dc7ba9002bf648f01bb00ef2eaa14e4eaa2b3447fbc20aa9f273b34"
+  },
+  "bad/packed-setuid.sealedoff": {
+    "gives": "SF-401",
+    "at": "unpack",
+    "locked": false,
+    "size": 852,
+    "sha256": "ea59e243fe0addac021ed1a26755e44c440cc135fde249e96a244954c3a00aea"
+  },
+  "bad/packed-the-same-folder-twice.sealedoff": {
+    "gives": "SF-407",
+    "at": "unpack",
+    "locked": false,
+    "size": 849,
+    "sha256": "f62de3136e0be1609fbc58817bcca9c79cbd9e5a524f075cc4562dabda349a0e"
+  },
+  "bad/packed-the-same-path-twice.sealedoff": {
+    "gives": "SF-407",
+    "at": "unpack",
+    "locked": false,
+    "size": 868,
+    "sha256": "fd9247718ffb967b913884936bfb78a417abb5375fd081c8cbe03c97080a2add"
+  },
+  "bad/packed-too-deep.sealedoff": {
+    "gives": "SF-406",
+    "at": "unpack",
+    "locked": false,
+    "size": 873,
+    "sha256": "fbac3d7a25c8f17a1a7df3cee2a688a1ef8b7c3c143ea51ffad2aee790958406"
+  },
+  "bad/packed-without-an-end.sealedoff": {
+    "gives": "SF-401",
+    "at": "unpack",
+    "locked": false,
+    "size": 849,
+    "sha256": "b099c49f312a5371d917243962c72d5a6fb73d17210fa3bd2e1cfa5e7fcd165c"
+  },
+  "bad/part-of-a-later-format.sealedoff": {
+    "gives": "SF-105",
+    "at": "read",
+    "locked": false,
+    "size": 3073,
+    "sha256": "1a7a8603c77a49587f5381f9440901c71b6d9e2d3dbb4a14d5af5bef72db038f"
+  },
+  "bad/parts-hash-not-a-hash.sealedoff": {
+    "gives": "SF-220",
+    "at": "read",
+    "locked": false,
+    "size": 3055,
+    "sha256": "800eed31d10a79045f8594c7e5ab640b3b3895e6f126e603448a02ac8504afe2"
+  },
+  "bad/parts-promised-twice.sealedoff": {
+    "gives": "SF-220",
+    "at": "read",
+    "locked": false,
+    "size": 3185,
+    "sha256": "3d9bea90c0da8236f523dacf69df7746dfd38ae0931502a3269ceaa7e7e19469"
+  },
+  "bad/programs-named-and-not-there.sealedoff": {
+    "gives": "SF-216",
+    "at": "read",
+    "locked": false,
+    "size": 3069,
+    "sha256": "09d5051f7861ce0ffd3c6cf4332c817e6e5fd62d152514ac95a946d5f0d04b38"
+  },
+  "bad/programs-without-a-mark.sealedoff": {
+    "gives": "SF-217",
+    "at": "read",
+    "locked": false,
+    "size": 3206,
+    "sha256": "59e0dffa0fe2df4d12c5e9e0b55650e200cc552a009aa8755deff4dba7b24ab9"
+  },
+  "bad/project-not-one.sealedoff": {
+    "gives": "SF-221",
+    "at": "read",
+    "locked": false,
+    "size": 3097,
+    "sha256": "70c1f0ae72684320f9fa46dd7ccd21958084edecbd54218d7bece7dd3ab8fff5"
+  },
+  "bad/question-choice-without-choices.sealedoff": {
+    "gives": "SF-214",
+    "at": "read",
+    "locked": false,
+    "size": 3135,
+    "sha256": "d2568551ca6ccdfc37ecb8e638068cd1643744f41609ed70c254e9f3dcd61b51"
+  },
+  "bad/question-id-twice.sealedoff": {
+    "gives": "SF-214",
+    "at": "read",
+    "locked": false,
+    "size": 3197,
+    "sha256": "fa282dcaf65e10066899aed20c0454bcbcf4a5ce51963e291efb7008caf9f40b"
+  },
+  "bad/question-label-hidden.sealedoff": {
+    "gives": "SF-204",
+    "at": "read",
+    "locked": false,
+    "size": 3146,
+    "sha256": "37c6a266feb259952b11a828bf8dff52d7721ec2cc70bbc569e7d1fa14ae0732"
+  },
+  "bad/question-secret-with-a-default.sealedoff": {
+    "gives": "SF-214",
+    "at": "read",
+    "locked": false,
+    "size": 3155,
+    "sha256": "f9ac875c24944e13e5164283ad7798c71e7ee236c96d1a203331487fea5c9099"
+  },
+  "bad/question-too-many.sealedoff": {
+    "gives": "SF-214",
+    "at": "read",
+    "locked": false,
+    "size": 3917,
+    "sha256": "08662630145c31d4dcace95320cd728c2aee1a7bc7ebb7326aa973dfa006fdbb"
+  },
+  "bad/secret-asked-without-a-mark.sealedoff": {
+    "gives": "SF-217",
+    "at": "read",
+    "locked": false,
+    "size": 545,
+    "sha256": "034d5636556f0ed46a4ad47daaca271f77ad39a63500f1c39ee0630fa1b57a77"
+  },
+  "bad/symbol-the-key.sealedoff": {
+    "gives": "SF-207",
+    "at": "read",
+    "locked": false,
+    "size": 3053,
+    "sha256": "57021111d205acc2a9c6c3c81828a9296c9170957874ffaf77567305ec47ffa9"
+  },
+  "bad/template-an-appliance.sealedoff": {
+    "gives": "SF-213",
+    "at": "read",
+    "locked": false,
+    "size": 3061,
+    "sha256": "a0443a8c4072dc35dfa379cabe37b8dc4e23d59c55f9fee0d78de5c8355c000c"
+  },
+  "bad/two-cards.sealedoff": {
+    "gives": "SF-108",
+    "at": "read",
+    "locked": false,
+    "size": 3624,
+    "sha256": "f49bbad4a7330ee69362ab9808872d96e2e67e79f09e5b249e4dad7d52809f16"
+  },
+  "bad/updates-not-an-address.sealedoff": {
+    "gives": "SF-215",
+    "at": "read",
+    "locked": false,
+    "size": 3100,
+    "sha256": "7bfb4e5f01f94d90bc3944d3984407069cc50132cac351a10376c34a6fe00fe5"
+  },
+  "bad/version-not-a-version.sealedoff": {
+    "gives": "SF-206",
+    "at": "read",
+    "locked": false,
+    "size": 3056,
+    "sha256": "5ab1bb173899b990c328773e8b3bb8454cb9d8ae61ef28b0e2070931428929e9"
+  },
+  "bad/website-a-whole-ending.sealedoff": {
+    "gives": "SF-208",
+    "at": "read",
+    "locked": false,
+    "size": 3078,
+    "sha256": "28647fc2ad0c0a5521ce23be8f8de6ceffe876fca8b4f3601085b285b8dc7bb1"
+  },
+  "bad/website-an-address.sealedoff": {
+    "gives": "SF-208",
+    "at": "read",
+    "locked": false,
+    "size": 3084,
+    "sha256": "cf40b08705e05008a64ecafaed77643e5d0bc7c9b784a63aa8be7311c8d33c43"
+  },
+  "bad/website-capitals.sealedoff": {
+    "gives": "SF-208",
+    "at": "read",
+    "locked": false,
+    "size": 3085,
+    "sha256": "6eec5c718ed3351e0450f83cb3ce85e96605c080fa17941e95dd1fa3dbf5455d"
+  },
+  "bad/website-look-alike.sealedoff": {
+    "gives": "SF-208",
+    "at": "read",
+    "locked": false,
+    "size": 3083,
+    "sha256": "ef2d45c100d31fd46318cdb0897c73643b0394e9b45714893196d457fe42e6fb"
+  },
+  "bad/website-one-part.sealedoff": {
+    "gives": "SF-208",
+    "at": "read",
+    "locked": false,
+    "size": 3082,
+    "sha256": "e4bb84aff14c8b4d90fb60a4c9bf0af0f2fb20ef449d6a6654dd2e3d7e0ce4de"
+  },
+  "bad/website-punycode.sealedoff": {
+    "gives": "SF-208",
+    "at": "read",
+    "locked": false,
+    "size": 3091,
+    "sha256": "f77b8fd457b60401e07424e0034cf7093b8bf83980440480eb5a1e0a67b7e38d"
+  },
+  "bad/website-with-a-port.sealedoff": {
+    "gives": "SF-208",
+    "at": "read",
+    "locked": false,
+    "size": 3090,
+    "sha256": "848c2d68003dc7dee3da0a8044b92d04785c7f8857a5695bbe244127e50a1add"
+  },
+  "bad/websites-without-listed.sealedoff": {
+    "gives": "SF-210",
+    "at": "read",
+    "locked": false,
+    "size": 3082,
+    "sha256": "f044c390d9064137c557a969484910df896ac681ebd3cca32b2560a8a2ee07e8"
+  },
+  "good/card-only.sealedoff": {
+    "gives": "ok",
+    "at": "read",
+    "locked": false,
+    "size": 461,
+    "sha256": "1202305665f1128260d9d0f666f80c5dc6cedeafa3506958dfe01ef48fea16e9"
+  },
+  "good/locked-card-only.sealedoff": {
+    "gives": "ok",
+    "at": "read",
+    "locked": true,
+    "size": 751,
+    "sha256": "48a2458dc7cc780f25cb1bd8311034d01d2aab000279e4e16c0c056871ac098f"
+  },
+  "good/locked-with-files.sealedoff": {
+    "gives": "ok",
+    "at": "read",
+    "locked": true,
+    "size": 197790,
+    "sha256": "3499559a780da0d706d6db4a4ca7e038cb8ad1234f4162af13e1b03aff1e354e"
+  },
+  "good/marked-handed-on.sealedoff": {
+    "gives": "ok",
+    "at": "read",
+    "locked": false,
+    "size": 875,
+    "sha256": "35f694f9ba05eeaeedb19a1c4e05b52b1680dcd0429180ada6af5cda4bf56124"
+  },
+  "good/marked.sealedoff": {
+    "gives": "ok",
+    "at": "read",
+    "locked": false,
+    "size": 686,
+    "sha256": "742b7497a53815644177935707c1f64645c22e4778266a6df5d8ae4d7842eee1"
+  },
+  "good/with-files-unmarked.sealedoff": {
+    "gives": "ok",
+    "at": "read",
+    "locked": false,
+    "size": 2830,
+    "sha256": "a53a76f65841a6dc59914223194b98cb90e02b26ade72530931c4b2398d30fcd"
+  },
+  "good/with-files.sealedoff": {
+    "gives": "ok",
+    "at": "read",
+    "locked": false,
+    "size": 3055,
+    "sha256": "76dd33d499d0c27b0fbbb05cccff629b76ace81200e9bc9f9f1ee0f7e5dea16d"
+  },
+  "good/with-programs.sealedoff": {
+    "gives": "ok",
+    "at": "read",
+    "locked": false,
+    "size": 3388,
+    "sha256": "02489244cfe99cadcf18b3f2bc5ea7cc8c442b59ab65e0a5be243b8a63b3e22d"
+  }
+}

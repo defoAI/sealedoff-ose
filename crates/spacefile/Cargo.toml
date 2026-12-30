@@ -1,0 +1,48 @@
+[package]
+name = "sealedoff-spacefile"
+description = "Space files (.sealedoff): the container, the card and the one list of what a Space file may ask, its password seal, its maker's mark, and its files packed and unpacked. The app, the Space's agent and the maker's tool all read with this code."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+# The format and its tool are for anyone to build on, closed programs among them. The Public
+# Suffix List, src/endings.txt, is data under the MPL-2.0: see NOTICE.
+license = "Apache-2.0"
+repository.workspace = true
+readme = "README.md"
+keywords = ["sealedoff", "archive", "sandbox", "file-format"]
+categories = ["encoding", "parser-implementations"]
+publish.workspace = true
+
+[features]
+# The gate's bad Space files, made from a good one (`sealedoff-dev file break`), and the test keys
+# they are marked with. Never in the app: scripts/engine-app.sh refuses one that has them. The dev CLI
+# turns it on, and cargo then does for all it builds with it: build the maker's tool by itself
+# (`cargo build -p sealedoff-tool`).
+breaks = []
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+aes-gcm = { version = "0.10", features = ["zeroize"] }
+argon2 = "0.5"
+hkdf = "0.12"
+ed25519-dalek = "2"
+data-encoding = "2"
+getrandom = "0.3"
+zeroize = "1"
+thiserror = "2"
+# Its default, named: another deflate packs the same folder into other bytes.
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+toml = "1"
+libc = "0.2"
+# One spelling for a password and for a maker's words, and what a person counts as a character.
+unicode-normalization = "0.1"
+unicode-segmentation = "1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[[test]]
+name = "corpus"
+required-features = ["breaks"]

@@ -1,0 +1,41 @@
+# The fonts in every Space's image, beside Alpine's DejaVu: what a Space needs
+# to show every script. Only these files of each package go in (a package holds up to 36 weights and
+# widths of one design), to /usr/share/fonts/sealedoff: a folder no package owns, so an app that
+# brings the same fonts and is removed takes nothing along.
+#   <Alpine package> <file>...
+# All are under the SIL Open Font License 1.1 (scripts/licences/noto-fonts.txt). After a change:
+# python3 -I scripts/pin-alpine.py --fonts, then python3 -I scripts/third-party-notices.py.
+font-noto-adlam NotoSansAdlam-Regular.ttf
+font-noto-arabic NotoSansArabic-Regular.ttf NotoSansArabic-Bold.ttf
+font-noto-armenian NotoSansArmenian-Regular.ttf NotoSansArmenian-Bold.ttf
+font-noto-bengali NotoSansBengali-Regular.ttf NotoSansBengali-Bold.ttf
+font-noto-canadian-aboriginal NotoSansCanadianAboriginal-Regular.ttf
+font-noto-cherokee NotoSansCherokee-Regular.ttf
+font-noto-cjk NotoSansCJK-Regular.ttc NotoSansCJK-Bold.ttc
+font-noto-devanagari NotoSansDevanagari-Regular.ttf NotoSansDevanagari-Bold.ttf
+font-noto-emoji NotoColorEmoji.ttf
+font-noto-ethiopic NotoSansEthiopic-Regular.ttf NotoSansEthiopic-Bold.ttf
+font-noto-georgian NotoSansGeorgian-Regular.ttf NotoSansGeorgian-Bold.ttf
+font-noto-gujarati NotoSansGujarati-Regular.ttf NotoSansGujarati-Bold.ttf
+font-noto-gurmukhi NotoSansGurmukhi-Regular.ttf NotoSansGurmukhi-Bold.ttf
+font-noto-hebrew NotoSansHebrew-Regular.ttf NotoSansHebrew-Bold.ttf
+font-noto-javanese NotoSansJavanese-Regular.ttf
+font-noto-kannada NotoSansKannada-Regular.ttf NotoSansKannada-Bold.ttf
+font-noto-khmer NotoSansKhmer-Regular.ttf NotoSansKhmer-Bold.ttf
+font-noto-lao NotoSansLao-Regular.ttf NotoSansLao-Bold.ttf
+font-noto-malayalam NotoSansMalayalam-Regular.ttf NotoSansMalayalam-Bold.ttf
+font-noto-math NotoSansMath-Regular.ttf
+font-noto-mongolian NotoSansMongolian-Regular.ttf
+font-noto-myanmar NotoSansMyanmar-Regular.ttf NotoSansMyanmar-Bold.ttf
+font-noto-nko NotoSansNKo-Regular.ttf
+font-noto-oriya NotoSansOriya-Regular.ttf NotoSansOriya-Bold.ttf
+font-noto-sinhala NotoSansSinhala-Regular.ttf NotoSansSinhala-Bold.ttf
+font-noto-symbols NotoSansSymbols-Regular.ttf NotoSansSymbols2-Regular.ttf
+font-noto-syriac NotoSansSyriac-Regular.ttf
+font-noto-tamil NotoSansTamil-Regular.ttf NotoSansTamil-Bold.ttf
+font-noto-telugu NotoSansTelugu-Regular.ttf NotoSansTelugu-Bold.ttf
+font-noto-thaana NotoSansThaana-Regular.ttf NotoSansThaana-Bold.ttf
+font-noto-thai NotoSansThai-Regular.ttf NotoSansThai-Bold.ttf
+font-noto-tibetan NotoSerifTibetan-Regular.ttf NotoSerifTibetan-Bold.ttf
+font-noto-tifinagh NotoSansTifinagh-Regular.ttf
+font-noto-yi NotoSansYi-Regular.ttf

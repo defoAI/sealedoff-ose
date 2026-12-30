@@ -1,0 +1,11 @@
+# The Mac's own AES instructions, for every disk of a Space and every sealed file. The crates
+# keep them behind these flags on ARM: without them a disk is encrypted in software, 60 times
+# slower. The format on disk is the same either way.
+[target.aarch64-apple-darwin]
+rustflags = ["--cfg", "aes_armv8", "--cfg", "polyval_armv8"]
+
+# What runs inside a Space (the agent, the compositor, Files) is static Linux binaries.
+# rust-lld and Rust's self-contained musl need no cross toolchain on the Mac.
+[target.aarch64-unknown-linux-musl]
+linker = "rust-lld"
+rustflags = ["-C", "target-feature=+crt-static"]

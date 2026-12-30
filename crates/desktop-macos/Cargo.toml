@@ -1,0 +1,40 @@
+[package]
+name = "sealedoff-desktop-macos"
+description = "The Mac host session: running Spaces' windows, their input, app launches, and paste crossings decided by the engine (PO-1). Used by the app and the dev CLI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"
+
+[features]
+# The self-tests' and the journeys' hooks: a press, a key or an answer with no person behind it, and
+# reading back what is on screen. Never in a shipped build: scripts/engine-app.sh refuses one.
+self-test = ["sealedoff-platform-macos/self-test"]
+
+[target.'cfg(target_os = "macos")'.dependencies]
+sealedoff-devlog = { path = "../devlog" }
+sealedoff-engine = { path = "../engine" }
+sealedoff-hypervisor = { path = "../hypervisor" }
+getrandom = "0.3"
+libc = "0.2"
+sealedoff-policy = { path = "../policy" }
+sealedoff-protocol = { path = "../protocol" }
+sealedoff-words = { path = "../words" }
+sealedoff-window-core = { path = "../window-core" }
+sealedoff-platform-macos = { path = "../platform-macos" }
+zeroize = "1"
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+tempfile = "3"
+# With the development key store, which protects nothing: for tests.
+sealedoff-engine = { path = "../engine", features = ["dev-keys"] }
+sealedoff-hypervisor = { path = "../hypervisor", features = ["fake"] }
+# Its own tests have the hooks; what is built from it does not.
+sealedoff-desktop-macos = { path = ".", features = ["self-test"] }
+# The made-up languages, right to left too.
+sealedoff-words = { path = "../words", features = ["try-languages"] }

@@ -1,0 +1,67 @@
+[package]
+name = "sealedoff-engine"
+description = "The engine inside the SealedOff app: Spaces, their keys and disks, templates, jobs and the sealed records."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# The journeys alone: a running Space said to be on older apps, with no build.
+# Never in a shipped build.
+pretend = []
+# What only development and tests have: the key store that protects nothing (src/devkeys.rs), the
+# package cache (src/templates/reach.rs) and an engine on a pretend VM backend (src/testkit.rs). For
+# the developer CLI, tests and the app's development builds. The app refuses it in a release.
+dev-keys = ["dev-hooks", "sealedoff-hypervisor/fake"]
+# What only the developer CLI and tests may call: a clock moved on, checks of the disk's room turned
+# off, faster password settings, the VPN test server. Whoever has the development key store is one of
+# those, so it comes with it.
+dev-hooks = ["sealedoff-netbroker/test-hooks"]
+
+[dependencies]
+sealedoff-devlog = { path = "../devlog" }
+# What the standard library lacks: free disk space, the hold on a state folder, accounts, holes in
+# a file, limits (src/host.rs, src/accounts.rs, src/only_one.rs).
+libc = "0.2"
+sealedoff-hypervisor = { path = "../hypervisor" }
+sealedoff-policy = { path = "../policy" }
+sealedoff-protocol = { path = "../protocol" }
+sealedoff-keyring = { path = "../keyring" }
+sealedoff-netbroker = { path = "../netbroker" }
+sealedoff-image = { path = "../image" }
+sealedoff-storage = { path = "../storage" }
+# Space files: the format, read and written here.
+sealedoff-spacefile = { path = "../spacefile" }
+# Names it gives, and what Touch ID asks for, in SealedOff's language.
+sealedoff-words = { path = "../words" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+sha2 = "0.10"
+# A Space's VPN file, sealed under its key; the keyring uses the same.
+aes = { version = "0.8", features = ["zeroize"] }
+ctr = { version = "0.9", features = ["zeroize"] }
+aes-gcm = { version = "0.10", features = ["zeroize"] }
+getrandom = "0.3"
+zeroize = "1"
+# Seals the engine's own records with the key store's integrity key.
+hmac = "0.12"
+# One spelling for names and what a password check compares.
+unicode-normalization = "0.1"
+unicode-security = "0.1"
+unicode-script = "0.5"
+
+# The Mac hashes base images, gigabytes each, with the CPU's SHA-256 instructions. Mac only: the portable build stays pure Rust.
+[target.'cfg(target_os = "macos")'.dependencies]
+sha2 = { version = "0.10", features = ["asm"] }
+
+[dev-dependencies]
+sealedoff-hypervisor = { path = "../hypervisor", features = ["fake"] }
+# Itself, for the tests in tests/: with the development key store.
+sealedoff-engine = { path = ".", features = ["dev-keys"] }
+# The languages made up for tests.
+sealedoff-words = { path = "../words", features = ["try-languages"] }
+smoltcp = { version = "0.12", default-features = false, features = ["std", "medium-ethernet", "proto-ipv4", "socket-dhcpv4"] }
+tempfile = "3"

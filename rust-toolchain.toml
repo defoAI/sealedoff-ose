@@ -1,0 +1,13 @@
+# The Rust everything is built with, a release too. rustup fetches it by itself. To raise it:
+# change the channel here, run scripts/ci.sh, and build the Space image again.
+[toolchain]
+channel = "1.99.0"
+profile = "minimal"
+components = ["clippy", "rustfmt"]
+# The Mac; the programs inside a Space; and Linux, for which scripts/ci.sh lints the shared crates.
+targets = [
+  "aarch64-apple-darwin",
+  "aarch64-unknown-linux-musl",
+  "aarch64-unknown-linux-gnu",
+  "x86_64-unknown-linux-gnu",
+]

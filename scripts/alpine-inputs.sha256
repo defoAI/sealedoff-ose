@@ -1,0 +1,48 @@
+# Everything the image scripts take from Alpine, each file by its SHA-256: the release key
+# signs what is built from these, so nothing reads one that does not match.
+#   <sha256>  <path under .cache>  <where it comes from>
+# Written by scripts/pin-alpine.py, which takes a hash only from a file Alpine signed: the
+# minirootfs and the virt ISO (whose kernel and modules are the netboot files) by the release key's
+# GPG signature, the packages by the signed APKINDEX. To raise the version:
+#   python3 -I scripts/pin-alpine.py 3.24.4
+# The fonts (community, scripts/space-fonts.txt) alone: python3 -I scripts/pin-alpine.py --fonts
+849394914e6a93cc9bb17e901f445ce21fcd7e4528541d9496a74d6a6ccee319  alpine/vmlinuz-virt  https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/netboot-3.24.3/vmlinuz-virt
+5252eb841fdf753d75562c4993ef55859aef828922159a64a299f6ee73f53403  alpine/modloop-virt  https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/netboot-3.24.3/modloop-virt
+4d3f80afaebd447c5591a63a73bde380a149fe8b2d85488cafabb2ff97551f50  alpine/alpine-minirootfs-3.24.3-aarch64.tar.gz  https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/alpine-minirootfs-3.24.3-aarch64.tar.gz
+786ad1bca0938ebb59e52894102cc31e2e8ef7a940f97d0e0b97d7a0caa5790e  alpine-pkgs/font-dejavu-2.37-r6.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/font-dejavu-2.37-r6.apk
+e57d72baa8efe2fca9b17c652dec026cde3908a9eb923b794dece5087f829126  alpine-pkgs/libxkbcommon-static-1.13.1-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libxkbcommon-static-1.13.1-r0.apk
+a78c94324d215f874a6e6f29c3aa889f0755596ea952865f98ef64c06806a1c1  alpine-pkgs/xkeyboard-config-2.47-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/xkeyboard-config-2.47-r0.apk
+4bb22088147dd137cf4853f503951053ffe03348383158c7b54719f4a2f3d1fe  alpine-pkgs/font-noto-adlam-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-adlam-2026.12.01-r0.apk
+9aecf4e53e3cab2213a82584705d69dd447b52fdf2ebd3064f4a99b716af298f  alpine-pkgs/font-noto-arabic-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-arabic-2026.12.01-r0.apk
+6264e887f428e2946f290ecda3fbd967fa4b492a77f9888c34b9574990e7db16  alpine-pkgs/font-noto-armenian-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-armenian-2026.12.01-r0.apk
+718791c215df3a9c5235f810aa9213859b124597d4c22d65f75cc9554da061bf  alpine-pkgs/font-noto-bengali-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-bengali-2026.12.01-r0.apk
+2f97b70e0f57454e679023cd1607cd25f98f32b3c0cee59ba1be3cf34572b56f  alpine-pkgs/font-noto-canadian-aboriginal-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-canadian-aboriginal-2026.12.01-r0.apk
+66dc5f342da455d261b25b7c4052983af77cfc2254de5cf9434f347c21f6d375  alpine-pkgs/font-noto-cherokee-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-cherokee-2026.12.01-r0.apk
+734d8e63fabc307b05ca13ada9a379d0cd72d249f9b53dba5a967d6f32362886  alpine-pkgs/font-noto-cjk-0_git20220127-r1.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-cjk-0_git20220127-r1.apk
+34adb20e1321e48a548caac07423ac5e5b6d715f9c28b1ffa1fad943379af1b3  alpine-pkgs/font-noto-devanagari-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-devanagari-2026.12.01-r0.apk
+9eb649a7350ca23f8cc30526c1f1f72c834a6fdee4d6265a86a95613f02edb3e  alpine-pkgs/font-noto-emoji-2.051-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-emoji-2.051-r0.apk
+e3cd3b4336c642ba6771e3f4bf3374a691ee0c02b6e951ac95a5691d23b024f7  alpine-pkgs/font-noto-ethiopic-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-ethiopic-2026.12.01-r0.apk
+cabf8ee6d20c783de5580f24610e900d093e8d87497a20b13005c6552f97c9bb  alpine-pkgs/font-noto-georgian-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-georgian-2026.12.01-r0.apk
+9362596e8093a7c2e60c25dcc0cf863f5a5490860663d6c3e8a98af3118837b0  alpine-pkgs/font-noto-gujarati-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-gujarati-2026.12.01-r0.apk
+8efff626d13a8a74ef3f50aec0f706a6471eff95c4bd56f58aa65ece6af37545  alpine-pkgs/font-noto-gurmukhi-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-gurmukhi-2026.12.01-r0.apk
+b947b4f1f9d9d8988a5796cdea255dc3243091e266127169b7dbb5c2afcc5b06  alpine-pkgs/font-noto-hebrew-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-hebrew-2026.12.01-r0.apk
+b340562188a27dbdfe7c7e25c3528e10d3316f56d3aa738f7a991fe85345807a  alpine-pkgs/font-noto-javanese-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-javanese-2026.12.01-r0.apk
+a168aeddaba233e57a9cc7b1a7551402e96369a739027911bcf5471414879e82  alpine-pkgs/font-noto-kannada-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-kannada-2026.12.01-r0.apk
+6d5a06ff8000796b790b80247b6b592a3c2a8ae241f3f7ccab526d18d7eade88  alpine-pkgs/font-noto-khmer-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-khmer-2026.12.01-r0.apk
+936b792b548198a0489125db05b4f054c2f435a010536ede6541a443e08eb089  alpine-pkgs/font-noto-lao-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-lao-2026.12.01-r0.apk
+896817bedb9644f22fa128bcf4f2f29f5882709cf2585f1dafc74973347dfdf3  alpine-pkgs/font-noto-malayalam-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-malayalam-2026.12.01-r0.apk
+5e8cd1cd62a10db34bb3a4183937fee3f75db3f4e6c8033785fb2cfc79cefc52  alpine-pkgs/font-noto-math-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-math-2026.12.01-r0.apk
+a6e2b85b2ef36a1584314fdfae35c1100098a52728a12840ef740b324e509ed5  alpine-pkgs/font-noto-mongolian-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-mongolian-2026.12.01-r0.apk
+bd4267c54f650bd37d1d551d7e10fb81d21e59eea2201f6e3fff57e465fbd36e  alpine-pkgs/font-noto-myanmar-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-myanmar-2026.12.01-r0.apk
+2c7a156f19f770e40cd92fbfd72590c6504ea5c82544b552d7fa76f8c556e130  alpine-pkgs/font-noto-nko-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-nko-2026.12.01-r0.apk
+d79f0acf595408427bf0268b788c9f0b1f0f9a5148b0a3ca3563d3e3bf29878e  alpine-pkgs/font-noto-oriya-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-oriya-2026.12.01-r0.apk
+348d901f76bbfb4916856c1fb104a5468193ce465f62628cf9e5b1d47707f706  alpine-pkgs/font-noto-sinhala-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-sinhala-2026.12.01-r0.apk
+d568b5a2929097e04445e2d0fca3c83cb35acad62a5e48e617926da08656ee64  alpine-pkgs/font-noto-symbols-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-symbols-2026.12.01-r0.apk
+5128ee0648fb86509be1dde63ac7a4ff129da7669a43609ff9812562af582dfd  alpine-pkgs/font-noto-syriac-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-syriac-2026.12.01-r0.apk
+d6ce58d2e60e67716e7a8a8bb51d3915c4f87b744b7cbece66f9c8f0653f88fa  alpine-pkgs/font-noto-tamil-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-tamil-2026.12.01-r0.apk
+ac0aabda81e01ab4819bff457aa13fc780f05705070dcba617b2070a07278dc7  alpine-pkgs/font-noto-telugu-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-telugu-2026.12.01-r0.apk
+5db876a83021c13283934799d177c4eb25bc772a6d2a3398c41237f13374dd34  alpine-pkgs/font-noto-thaana-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-thaana-2026.12.01-r0.apk
+5931562df388bcca8dee1a4aaaa8c745864f21fa47fb81ec54d65ec19e6e98a8  alpine-pkgs/font-noto-thai-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-thai-2026.12.01-r0.apk
+af8d6e488c164dc7ac928e36cf8d7e6f93e4760bad6c8994971e4b39beb55ec3  alpine-pkgs/font-noto-tibetan-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-tibetan-2026.12.01-r0.apk
+70882e3df4dec25b100e904f50bd70bb2f17e6abfd6607d3677c85a6569312eb  alpine-pkgs/font-noto-tifinagh-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-tifinagh-2026.12.01-r0.apk
+ebbf6bf840fce2f2108f20ca90d68f394c388a474878b8876089c3e769002bbe  alpine-pkgs/font-noto-yi-2026.12.01-r0.apk  https://dl-cdn.alpinelinux.org/alpine/v3.24/community/aarch64/font-noto-yi-2026.12.01-r0.apk

@@ -1,0 +1,6 @@
+# The lines of words/en.js and words/lang/*.json that Files carries, by how their keys start.
+# build.rs builds them in; scripts/image-sources.sh counts them as a source of the image, so a word
+# changed here means a new image and any other word of the app does not.
+filesApp.
+files.incoming
+size.unit.

@@ -1,0 +1,27 @@
+[package]
+name = "sealedoff-devlog"
+description = "The development log: one timed file of everything the app and the engine do, compiled out of every build without the `on` feature."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Turned on by the app's and the dev CLI's `dev-log`, never by a release build.
+on = []
+
+[dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"
+
+# The whole process's stderr goes through the log: a process of its own.
+[[test]]
+name = "capture"
+harness = false
+required-features = ["on"]

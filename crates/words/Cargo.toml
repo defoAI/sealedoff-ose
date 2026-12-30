@@ -1,0 +1,17 @@
+[package]
+name = "sealedoff-words"
+description = "Every word SealedOff shows, in every language it speaks: the tables, which one the Mac asks for, and each language's rules for counts, lists, numbers and sizes."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# The made-up test languages and SEALEDOFF_LANG (the journeys and development only): a shipped
+# app has neither.
+try-languages = []
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

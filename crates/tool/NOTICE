@@ -1,0 +1,8 @@
+sealedoff: the maker's tool for Space files
+Copyright 2026 DefoAI UG (haftungsbeschränkt)
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+"SealedOff" and its mark are not licensed by it.
+
+The tool is built with crates/spacefile/src/endings.txt, which holds the rules of the Public Suffix
+List (https://publicsuffix.org), under the Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/).

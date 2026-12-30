@@ -1,0 +1,132 @@
+[package]
+name = "sealedoff-fuzz"
+version = "0.0.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+# A workspace of its own: it needs a nightly compiler, and nothing of it is shipped.
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+serde_json = "1"
+zeroize = "1"
+smoltcp = { version = "0.12", default-features = false, features = ["std", "medium-ethernet", "proto-ipv4", "socket-tcp", "socket-udp", "socket-dhcpv4"] }
+sealedoff-api = { path = "../crates/api" }
+sealedoff-control = { path = "../crates/control" }
+# The hooks let the target refuse every datagram, so that nothing leaves this Mac.
+sealedoff-netbroker = { path = "../crates/netbroker", features = ["test-hooks"] }
+sealedoff-git-gate = { path = "../crates/git-gate" }
+sealedoff-protocol = { path = "../crates/protocol" }
+sealedoff-spacefile = { path = "../crates/spacefile" }
+sealedoff-storage = { path = "../crates/storage" }
+sealedoff-window-core = { path = "../crates/window-core" }
+
+[[bin]]
+name = "guest_messages"
+path = "fuzz_targets/guest_messages.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "host_messages"
+path = "fuzz_targets/host_messages.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "disk"
+path = "fuzz_targets/disk.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "network"
+path = "fuzz_targets/network.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "names"
+path = "fuzz_targets/names.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "space_file"
+path = "fuzz_targets/space_file.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "space_card"
+path = "fuzz_targets/space_card.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "archive"
+path = "fuzz_targets/archive.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "vpn_file"
+path = "fuzz_targets/vpn_file.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "assistant"
+path = "fuzz_targets/assistant.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "app"
+path = "fuzz_targets/app.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "network_tcp"
+path = "fuzz_targets/network_tcp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "project"
+path = "fuzz_targets/project.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "git_request"
+path = "fuzz_targets/git_request.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "git_answer"
+path = "fuzz_targets/git_answer.rs"
+test = false
+doc = false
+bench = false

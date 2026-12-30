@@ -1,0 +1,7 @@
+# Changelog
+
+What is in each release, as the app tells it. The newest first.
+
+| Version | Date | Notes |
+| --- | --- | --- |
+| 0.7.0 | 2026-12-30 | [The first version](release/notes/0.7.0/en-GB.md) |

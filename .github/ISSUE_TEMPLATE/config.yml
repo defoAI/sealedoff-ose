@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A security problem
+    url: https://github.com/defoAI/sealedoff-ose/security/policy
+    about: How to tell us privately

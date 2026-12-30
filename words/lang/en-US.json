@@ -1,0 +1,18 @@
+{
+ "device.cannot.unplugged": "It is not plugged in anymore.",
+ "own.deleteBody": "Its files, logins, history and earlier copies are erased. Its name, color and apps go too. This can’t be undone.",
+ "own.removeTitle": "Remove {name}’s password?",
+ "own.removeButton": "Remove it",
+ "filesApp.date": "{month} {d}, {y}",
+ "ask.field.color": "Color",
+ "key.page.use": "To use it, open SealedOff, choose “Forgot it? Use your recovery key,” then type the nine groups or choose this file. Capitals, spaces and dashes don’t matter.",
+ "key.copied.body": "Paste it into your password manager now and name it “SealedOff recovery key.” The copy clears in 60 seconds. Don’t keep it only inside a Space: you may need it to open that Space.",
+ "ways.change.lead": "Your recovery key keeps working.",
+ "error.gone": "That Space isn’t there anymore.",
+ "error.ownFirst": "{space} has its own password: remove it first.",
+ "error.cancelled": "Canceled.",
+ "feed.own.removed": "{from}’s own password was removed.",
+ "feed.keys.recovery": "You made a new recovery key. The old one opens nothing anymore.",
+ "feed.keys.replaced": "You set a new master password with Touch ID. The old password and recovery key open nothing anymore.",
+ "forget.askBody": "From now on {name} starts clean every time. Its name, color, apps and protection stay. Its files, logins and history go each time it stops.\n\nIts earlier copies are deleted now. Anything you want to keep, move to another Space first. This can’t be undone."
+}

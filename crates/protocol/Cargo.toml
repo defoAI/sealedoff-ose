@@ -1,0 +1,22 @@
+[package]
+name = "sealedoff-protocol"
+description = "The one guest↔host control protocol (VM-3): versioned, length-prefixed, size-limited, validated, rate-limited."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+postcard = { version = "1", default-features = false, features = ["alloc"] }
+thiserror = "2"
+# One spelling for a name, and where it may be cut. Pure Rust, tables only.
+unicode-normalization = "0.1"
+unicode-segmentation = "1"
+# A VPN's private key and password are wiped when they are done with.
+zeroize = "1"
+
+[dev-dependencies]
+# Its copy of `project_ok` is held to this one's.
+sealedoff-spacefile = { path = "../spacefile" }

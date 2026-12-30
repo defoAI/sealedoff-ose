@@ -1,0 +1,11 @@
+[package]
+name = "sealedoff-policy"
+description = "Protection levels and crossings: what may move between Spaces and the Mac — allow, ask or block — and the plain-language line for the activity feed."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }

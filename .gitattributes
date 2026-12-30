@@ -1,0 +1,11 @@
+* text=auto eol=lf
+
+# Space files are compared byte for byte, the bad ones too.
+*.sealedoff binary
+
+# Made by a tool or a script (scripts/README.md), and too long to read: not shown in a diff, not counted as source.
+Cargo.lock linguist-generated
+crates/host/legal/third-party.txt linguist-generated
+crates/engine/src/easy.txt linguist-generated
+crates/spacefile/src/endings.txt linguist-generated
+scripts/licences/alpine.json linguist-generated
