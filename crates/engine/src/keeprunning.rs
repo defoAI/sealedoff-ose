@@ -263,7 +263,10 @@ impl SpaceManager {
                 match self.start_unlocked(id, Unlock::Held(key)) {
                     Ok(()) => true,
                     Err(e) => {
-                        crate::error::say(format_args!("{id}: could not be started again: {e}"));
+                        crate::error::say(format_args!(
+                            "{id}: could not be started again: {}",
+                            e.for_log()
+                        ));
                         false
                     }
                 }
@@ -290,7 +293,8 @@ impl SpaceManager {
                 Ok(true) => done.restarted.push(id),
                 Ok(false) => done.left_stopped.push(id),
                 Err(e) => crate::error::say(format_args!(
-                    "{id}: ended by itself and could not be stopped: {e}"
+                    "{id}: ended by itself and could not be stopped: {}",
+                    e.for_log()
                 )),
             }
         }

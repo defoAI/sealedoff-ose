@@ -453,7 +453,10 @@ async fn carry_out(app: &App, lines: Vec<PlanLine>, key: &'static str) -> Vec<St
                 let mut all = true;
                 for a in open {
                     if let Err(e) = open_staged(app, id.clone(), a).await {
-                        eprintln!("SealedOff: an app was not opened again after an update: {e}");
+                        eprintln!(
+                            "SealedOff: an app was not opened again after an update: {}",
+                            e.for_log()
+                        );
                         all = false;
                     }
                 }
@@ -462,7 +465,10 @@ async fn carry_out(app: &App, lines: Vec<PlanLine>, key: &'static str) -> Vec<St
                 }
             }
             Err(e) => {
-                eprintln!("SealedOff: a Space was not started again for its update: {e}");
+                eprintln!(
+                    "SealedOff: a Space was not started again for its update: {}",
+                    e.for_log()
+                );
                 unfinished.push(l.name);
             }
         }

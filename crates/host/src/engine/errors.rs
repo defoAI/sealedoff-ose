@@ -56,6 +56,16 @@ impl Refused {
             .unwrap_or_default()
     }
 
+    /// Returns the refusal for a log, which must not hold a name: a line is only its key.
+    pub(crate) fn for_log(&self) -> &str {
+        match self {
+            Refused::Busy => "busy",
+            Refused::Line(_) => self.key(),
+            Refused::Said(_) => "refused",
+            Refused::Other(why) => why,
+        }
+    }
+
     /// Returns one of the line's fields.
     pub(crate) fn field(&self, name: &str) -> Option<&serde_json::Value> {
         match self {
@@ -146,6 +156,12 @@ impl From<&str> for Refused {
 /// Returns a line that names an app, a Space, both or neither.
 pub(crate) fn keyed(key: &str, app: &str, space: &str) -> Refused {
     Refused::line(serde_json::json!({ "key": key, "app": app, "space": space }))
+}
+
+/// Returns the text of `e` for a log: an engine error without the names in it.
+pub(crate) fn for_log(e: &sealedoff_desktop_macos::Error) -> String {
+    e.downcast_ref::<EngineError>()
+        .map_or_else(|| e.to_string(), EngineError::for_log)
 }
 
 /// Turns an engine error into a refusal in the app's words.
@@ -261,7 +277,7 @@ pub(crate) fn explain(e: sealedoff_desktop_macos::Error) -> Refused {
         Some(EngineError::Vpn(why)) => plain(sealedoff_engine::vpnfile::refusal(why)),
         _ if e.is::<sealedoff_desktop_macos::OpeningAnother>() => plain("error.opening"),
         _ => {
-            eprintln!("SealedOff: {e}");
+            eprintln!("SealedOff: {}", for_log(&e));
             plain("error.other")
         }
     }

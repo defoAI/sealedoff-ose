@@ -640,7 +640,7 @@ impl SpaceManager {
             v if v == code(Ear::Open) && !self.listening.kept.opened => {
                 self.listening.kept.opened = true;
                 if let Err(e) = self.keep_microphone() {
-                    crate::error::say(format_args!("the microphone was not kept: {e}"));
+                    crate::error::say(format_args!("the microphone was not kept: {}", e.for_log()));
                 }
             }
             _ => {}

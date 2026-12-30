@@ -400,7 +400,7 @@ impl SpaceManager {
         // The change is saved. Now apply each setting to the running Space; from here on nothing
         // can fail the change.
         if let Err(e) = self.note_ended(ended) {
-            crate::error::say(format_args!("{id}: not in the log: {e}"));
+            crate::error::say(format_args!("{id}: not in the log: {}", e.for_log()));
         }
         if keeps_no_more {
             self.kept_no_more(id);
@@ -468,7 +468,8 @@ impl SpaceManager {
         if done.is_err() {
             if let Err(e) = self.delete(&id) {
                 crate::error::say(format_args!(
-                    "{id}: what was made of it was not taken away: {e}"
+                    "{id}: what was made of it was not taken away: {}",
+                    e.for_log()
                 ));
             }
         }

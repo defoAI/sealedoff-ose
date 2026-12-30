@@ -295,7 +295,10 @@ impl SpaceManager {
             Ok(setup) => {
                 self.vpn_in_memory.insert(id.to_string(), setup);
             }
-            Err(e) => crate::error::say(format_args!("{id}: its VPN file was not opened: {e}")),
+            Err(e) => crate::error::say(format_args!(
+                "{id}: its VPN file was not opened: {}",
+                e.for_log()
+            )),
         }
     }
 
@@ -318,7 +321,10 @@ impl SpaceManager {
         match opened {
             Ok(setup) => Ok(Some(setup)),
             Err(e) => {
-                crate::error::say(format_args!("{id}: its VPN file was not opened: {e}"));
+                crate::error::say(format_args!(
+                    "{id}: its VPN file was not opened: {}",
+                    e.for_log()
+                ));
                 Ok(None)
             }
         }

@@ -742,7 +742,8 @@ impl SpaceManager {
         if done.is_err() {
             if let Err(e) = self.delete(&id) {
                 crate::error::say(format_args!(
-                    "{id}: a Space added in part was not taken away: {e}"
+                    "{id}: a Space added in part was not taken away: {}",
+                    e.for_log()
                 ));
             }
         }
@@ -774,7 +775,8 @@ impl SpaceManager {
         if self.file_jobs.remove(id) && self.running.contains_key(id) {
             if let Err(e) = self.lock(id) {
                 crate::error::say(format_args!(
-                    "{id}: the VM for its files was not stopped: {e}"
+                    "{id}: the VM for its files was not stopped: {}",
+                    e.for_log()
                 ));
             }
         }
@@ -809,7 +811,8 @@ impl SpaceManager {
         let template = self.spaces.get(id).and_then(|r| r.template.clone());
         if let Err(e) = self.delete(id) {
             crate::error::say(format_args!(
-                "{id}: a Space added in part was not taken away: {e}"
+                "{id}: a Space added in part was not taken away: {}",
+                e.for_log()
             ));
             return;
         }
