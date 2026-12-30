@@ -68,6 +68,17 @@ else was looked at, and what follows.
 ## Commits
 
 One thing each. The first line says what is true with it (`fix: a build does not end when a file is gone`),
-starting with `feat`, `fix`, `docs`, `refactor`, `test`, `build`, `ci` or `chore`. The body says why. `main` is what is released.
+starting with `feat`, `fix`, `docs`, `refactor`, `test`, `build`, `ci` or `chore`. The body says why.
+
+## How a change gets to `main`
+
+`main` is what is released, and nobody pushes to it, the maintainers included:
+
+1. A branch, named for what it does (`fix/build-ends-early`), and a pull request.
+2. GitHub's checks pass, and every conversation is resolved. Whoever merges has run the whole gate, `scripts/ci.sh`, on a Mac.
+3. It is squashed into one signed commit. The pull request's title becomes the first line and its description the body, so both are
+   written as above.
+
+The history of `main` and the release tags can't be rewritten.
 
 How people treat each other here: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).

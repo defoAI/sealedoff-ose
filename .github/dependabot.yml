@@ -1,0 +1,16 @@
+# Keeps the pinned GitHub actions current: one pull request a week, checked like every other.
+# Crates are not here: GitHub's security updates bring the urgent ones, and a new version of a crate
+# also changes the third-party notices, which are made on a Mac.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]
