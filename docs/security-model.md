@@ -59,7 +59,7 @@ itself, in its own words and in its own window.
 | a Space is protected less: its internet, websites, Tor or VPN, copying, files, microphone, devices, how it opens and for how long | starts, stops or restarts a Space, or opens an app or website in one |
 | a Space, a template, a set-up, snapshots or old Audit log lines are deleted, or a Space's files are put back to an older copy | makes a new Space without files in it, or adds a Space file |
 | a Space or template gets another name | changes how a Space looks |
-| a Space's files go into a template, from a template into a Space, or into a file without a password | saves the Audit log or a list of connections to your Downloads |
+| a Space's files go into a template, from a template into a Space, into a clone of it, or into a file without a password | saves the Audit log or a list of connections to your Downloads |
 | files go from one place to another, where your settings say *Ask*, or a project comes from your Mac | sends files where your settings say *Allow*, or sends a picture without cleaning it first |
 | *Always allow*, an assistant working without asking, or assistants being let in | pauses updates or the Pi-hole for a while, shows a notification, or lets links open in the same Space instead of a new throwaway |
 | a Space's traffic is recorded, or its VPN file is replaced | installs an app or a kit, or changes which template a Space uses |

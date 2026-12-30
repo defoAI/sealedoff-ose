@@ -27,7 +27,7 @@
 use crate::view::SpaceView;
 use crate::{Desktop, Error};
 use sealedoff_engine::throwaways::Ended;
-use sealedoff_engine::EngineError;
+use sealedoff_engine::{EngineError, SpaceManager};
 use sealedoff_platform_macos::apps as windowhost;
 use sealedoff_protocol::HostMsg;
 use std::sync::atomic::Ordering;
@@ -183,12 +183,21 @@ impl Desktop {
     /// disk with the key it already had, so there is no second Touch ID. Its apps open again when
     /// the user opens them.
     pub fn restart(self: &Arc<Self>, id: &str) -> Result<Arc<SpaceView>, Error> {
+        self.restart_by(id, |eng| eng.restart(id))
+    }
+
+    /// Restarts Space `id` as [`Self::restart`] does, with `restart` in place of the engine's own.
+    pub fn restart_by(
+        self: &Arc<Self>,
+        id: &str,
+        restart: impl FnOnce(&mut SpaceManager) -> Result<(), EngineError>,
+    ) -> Result<Arc<SpaceView>, Error> {
         let v = self.space(id);
         self.close_view(id);
         if let Some(v) = v {
             self.settle(&[v], SHUT_DOWN);
         }
-        self.open_by(id, |eng| eng.restart(id))
+        self.open_by(id, restart)
     }
 
     /// Closes Space `id`'s windows and frees its display slot, before it starts again.

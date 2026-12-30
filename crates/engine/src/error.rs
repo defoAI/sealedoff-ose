@@ -247,6 +247,8 @@ pub enum EngineError {
     BeingSetUp(String),
     #[error("{0} cannot be saved as a template: {1:?}")]
     CannotBeTemplate(String, crate::templates::data::NotATemplate),
+    #[error("{0} cannot be cloned: {1:?}")]
+    CannotClone(String, crate::templates::data::NotCloned),
     #[error("a {0:?} Space takes no template's data")]
     TakesNoData(crate::kinds::Kind),
     #[error("not a package's name: {0}")]

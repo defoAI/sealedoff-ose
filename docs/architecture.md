@@ -162,7 +162,7 @@ The root `Cargo.toml` is one workspace.
 | `opening.rs`, `session.rs` | How a Space opens; the control session with its agent |
 | `getback.rs`, `easy.rs` | Another Mac's folder, the ways back in; passwords too easy to guess |
 | `disk.rs`, `snapshots.rs` | Disks served to one process; copies of a Space's home |
-| `templates/` | `model`, `stock`, `store` and `manage`: what a template is, those SealedOff brings, the record, what its owner does. `prepare`, `build`, `image` and `commit`: a build before, while and after it runs. `catalog`: the list of apps. `reach`: what a builder reaches. `due`: what waits for an update. `data`, with its `copy`: templates that hold a Space's data, and how it is copied |
+| `templates/` | `model`, `stock`, `store` and `manage`: what a template is, those SealedOff brings, the record, what its owner does. `prepare`, `build`, `image` and `commit`: a build before, while and after it runs. `catalog`: the list of apps. `reach`: what a builder reaches. `due`: what waits for an update. `data`, with its `copy` and `clone`: templates that hold a Space's data, how it is copied, and clones of a Space |
 | `kits.rs` | Kits |
 | `jobs.rs`, `jobs/`, `monitor.rs` | The line of work, with `plan` (what a job comes to at its turn) and `control` (what ends a running build from outside); what every VM uses, once a second |
 | `updates.rs` | When updates run, what waits for a yes |

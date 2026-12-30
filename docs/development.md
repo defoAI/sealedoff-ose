@@ -37,6 +37,7 @@ scripts/listen-test.sh             # the microphone's own app, with a tone for a
 scripts/guest-tests.sh             # the guest crates' own tests where they run: as root in a small VM with no window, the agent against what an app could try, typing end to end. Words of a test's name run only those
 scripts/home-test.sh               # a home grows on real VMs, and is killed while it does
 scripts/project-test.sh            # a project from the Mac on a real VM: Git finds it unchanged
+scripts/clone-test.sh              # a Space cloned on real VMs: each clone opens with the same files
 scripts/space-files-test.sh        # Space files on real VMs: the round trip, and every bad file refused
 python3 -I scripts/one-door.py     # every listener, program started and variable read is on the kept list
 ```
@@ -194,6 +195,7 @@ D="scripts/sealedoff-dev.sh --state /tmp/so --backend apple-vmm --kernel $I/Imag
 | `$D kit code dev`, `show code 60 --app sealedoff-kit-dev` | The Development kit, opened |
 | `$D persona "Night Owl" private tor bluesky`, `personas`, `persona-site night-owl bluesky` | A persona, every persona, the address a site opens |
 | `$D save-as-template code "My dev setup"`, `start-from my-dev-setup "Billing bug" owner/project` | A Space's data as a template, a Space from it |
+| `$D clone work "Work 2" [--apps-only\|--last-stop]` | Another Space like it, with its files or without |
 | `$D sound work on\|off`, `sound-check work`, `desktop work:firefox 6 --page-sound` | A Space's sound; a tone played in it and measured; a page that plays |
 | `$D memory-check work [seconds] [tasks]` | A Space run short of memory |
 | `$D mac create Studio`, `mac setup studio`, `mac open studio 60`, `mac latest`, `mac size studio 4 8192` | A Mac Space: the download is about 26 GB, kept in the state folder |

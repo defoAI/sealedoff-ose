@@ -30,6 +30,7 @@ repository's root themselves.
 | `ci.sh` | The whole gate; `--quick` leaves out everything on real VMs |
 | `home-test.sh` | The home of a Space grows and keeps its files, also when it is cut off, on real VMs |
 | `project-test.sh` | A project copied from the Mac into a Space and compared, on a real VM |
+| `clone-test.sh` | A Space cloned with its files and without, and each clone opened and compared, on real VMs |
 | `space-files-test.sh` | Space files packed, added, saved and refused, on real VMs |
 | `apps-test.sh` | Which app comes to the front, with real windows. Takes the front for some seconds |
 | `guest-tests.sh`, `guest-tests-vm.py` | The tests of what runs inside a Space, as root in a small VM: what an app could try against the agent, and typing. No window |

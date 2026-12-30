@@ -33,6 +33,8 @@ pub(super) enum Becomes {
     SetUp(String),
     /// The data of a new template made from a Space: the Space's id and the template's name.
     FromSpace(String, String),
+    /// A clone of a Space: its record, and the id of the Space it was made from.
+    Clone(Box<SpaceRecord>, String),
 }
 
 /// What a template that is to be changed begins with.
@@ -67,13 +69,15 @@ pub struct CopyJob {
     pub steps: Arc<Steps>,
     /// Set from outside to stop the copy.
     cancel: Arc<AtomicBool>,
+    /// A copy of the disk that is read instead of the disk itself. It is deleted with the job.
+    pub(super) still: Option<Part>,
 }
 
 /// The ending of a half-made copy's file name.
 pub(super) const PART: &str = ".part";
 
 /// The half-made file, which is deleted when this is dropped, unless it was moved into place.
-pub(super) struct Part(PathBuf);
+pub(super) struct Part(pub(super) PathBuf);
 
 impl Drop for Part {
     fn drop(&mut self) {
@@ -85,16 +89,16 @@ impl Drop for Part {
 /// What to record once a copy is complete.
 pub(super) struct Done {
     /// What the copy is to be recorded as.
-    becomes: Becomes,
+    pub(super) becomes: Becomes,
     /// Where the file goes once it is complete.
-    part_of: PathBuf,
+    pub(super) part_of: PathBuf,
     /// The id that the new Space or data gets.
-    id: String,
+    pub(super) id: String,
     /// What the copy is made from, which can't be used meanwhile: a Space, or a template that is
     /// being changed.
-    source: Option<String>,
+    pub(super) source: Option<String>,
     /// The template whose data is copied, if it is a template's.
-    template: Option<String>,
+    pub(super) template: Option<String>,
 }
 
 /// A copy that ran, for [`SpaceManager::finish_copy`] to record, whether it succeeded or not.
@@ -139,6 +143,7 @@ impl CopyJob {
             done,
             steps,
             cancel,
+            still,
         } = self;
         let mut copy = || -> Result<(String, u64), EngineError> {
             // Copy the sectors that were ever written, and hash them on the way.
@@ -168,6 +173,9 @@ impl CopyJob {
         timed.end(out.as_ref().err());
         // The new disk is closed before it is moved into place.
         drop(to);
+        // What was read is closed, and deleted if it was made for this copy.
+        drop(from);
+        drop(still);
         Copied {
             done,
             out: out.map(|(digest, sectors)| (part, key, digest, sectors)),
@@ -413,6 +421,18 @@ impl SpaceManager {
         )
     }
 
+    /// Fails if a copy of `bytes` doesn't fit on the Mac's disk with some room left.
+    pub(super) fn room_for(&self, bytes: u64) -> Result<(), EngineError> {
+        let need = bytes.saturating_add(self.copy_room);
+        match crate::free_bytes(self.dir()) {
+            Some(free) if free < need => Err(EngineError::NoRoom {
+                free_mb: free >> 20,
+                need_mb: need.div_ceil(1 << 20),
+            }),
+            _ => Ok(()),
+        }
+    }
+
     /// Returns a copy that is ready to run, from the disk `from`; `done` says what is recorded
     /// afterwards. Fails if the Mac's disk has too little room.
     pub(super) fn job(
@@ -421,16 +441,7 @@ impl SpaceManager {
         done: Done,
         expect: Option<Data>,
     ) -> Result<CopyJob, EngineError> {
-        // Check that the copy fits on the Mac's disk, with some room left.
-        let need = from.written_sectors() * SECTOR as u64 + self.copy_room;
-        if let Some(free) = crate::free_bytes(self.dir()) {
-            if free < need {
-                return Err(EngineError::NoRoom {
-                    free_mb: free >> 20,
-                    need_mb: need.div_ceil(1 << 20),
-                });
-            }
-        }
+        self.room_for(from.written_sectors() * SECTOR as u64)?;
         // Create the new disk, under a new key and a name that marks it as half made.
         let key = VolumeKey::generate()?;
         let mut path = done.part_of.clone().into_os_string();
@@ -441,7 +452,7 @@ impl SpaceManager {
         // Until the copy is recorded, nothing else gets its name or id, and nothing opens the disk
         // it is read from.
         let name = match &done.becomes {
-            Becomes::Space(r, None) => r.name.clone(),
+            Becomes::Space(r, None) | Becomes::Clone(r, _) => r.name.clone(),
             _ => String::new(),
         };
         self.copying.insert(done.id.clone(), name);
@@ -457,6 +468,7 @@ impl SpaceManager {
             done,
             steps: copy_steps(),
             cancel: Arc::default(),
+            still: None,
         })
     }
 
@@ -491,6 +503,10 @@ impl SpaceManager {
                 Becomes::Space(mut r, draft) => {
                     r.key_mark = key_mark;
                     self.record_space(*r, draft)
+                }
+                Becomes::Clone(mut r, of) => {
+                    r.key_mark = key_mark;
+                    self.record_clone(*r, &of)
                 }
                 Becomes::SetUp(draft) => self.record_set_up(&draft, data),
                 Becomes::FromSpace(space, name) => self.record_from_space(&space, &name, data),

@@ -200,7 +200,7 @@ pub(super) fn first_way(way: &str) -> Res<Internet> {
 
 /// Builds the template of each appliance that Space `id` goes through, if it was never built. The
 /// keeper would do this within 15 seconds, but the user is waiting now.
-pub(super) async fn prepare_appliances(app: &Shared<'_>, id: &str) -> Res<()> {
+pub(crate) async fn prepare_appliances(app: &Shared<'_>, id: &str) -> Res<()> {
     let id = id.to_string();
     for t in engine(app, move |m| Ok(appliances_missing(m, &id))).await? {
         crate::jobs::send(&app.handle, t, Task::Prepare, true);

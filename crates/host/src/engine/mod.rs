@@ -66,7 +66,7 @@ use crate::call::Commands;
 use crate::shell::Handle;
 use crate::util::blocking;
 pub(crate) use apps::{open_staged, open_staged_if};
-pub(crate) use create::{appliances_missing, parse_color};
+pub(crate) use create::{appliances_missing, parse_color, prepare_appliances};
 pub(crate) use errors::{explain, keyed, Refused, Res};
 pub(crate) use lifecycle::{busy, delete_now, open_by, restart_now, start, stop_all, Mark};
 pub(crate) use lifecycle::{unlock_own, unlock_with};
@@ -203,6 +203,8 @@ macro_rules! handlers {
             watching::space_now,
             watching::window_picture,
             watching::show_window,
+            crate::clone::clone_about,
+            crate::clone::clone_space,
             snapshots::snapshots,
             snapshots::take_snapshot,
             snapshots::restore_snapshot,

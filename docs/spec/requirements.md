@@ -19,6 +19,7 @@ shows, whose source is not here.
 | SP-10 | Throwaways: an app, a file from a Space or a link in a new numbered Space that starts like Incognito and is gone when its last window closes or the app quits; paused, not ended, by a lock; nothing about it recorded |
 | SP-11 | Anything that forgets is drawn dashed: window frame, tag, tile, card, pill |
 | SP-12 | Keep running (Advanced, a Space that opens with SealedOff and keeps its files): it starts when SealedOff starts, after one Touch ID; SealedOff opens at login and closing its window only hides it while one does (its icon is in the menu bar whenever it runs, UX-5); the Mac does not idle-sleep under it on power; a VM of it that ends unasked starts again, three times in ten minutes at most; Quit asks first, except at logout, restart or shut down |
+| SP-13 | Clone a Space, from its card, its page, *New Space* or the search: *Everything* copies its files, sign-ins and settings into a new Space under a key of its own, after the engine has asked; *Apps only* brings its apps and settings and an empty home. A running Space is cloned as it is now, for which it closes and starts again before the copy is made, or as it was when it last stopped, for which it stays open. A clone is never protected less than its Space, and gets no *Always allow*, no VPN file, no password, no device and no leave to use the microphone. An airgapped Space's clone is airgapped. Not for a Space that forgets, a persona or a Mac Space; one with a password of its own only without its files |
 
 ## Apps and windows
 

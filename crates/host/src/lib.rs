@@ -25,6 +25,7 @@
 //! - `engine/`: opens the engine, holds the app's state, and has most of the page's commands.
 //! - `spaces.rs`: what the page shows of every Space, as plain data.
 //! - `jobs.rs`: runs builds, installs and updates one after another.
+//! - `clone.rs`: another Space like one that is there, with or without its files.
 //! - `ready.rs`: templates that hold a Space's data, and the copying of that data.
 //! - `spacefile.rs`: adds a Space from a Space file, and saves one as a file.
 //! - `updates.rs`: the Updates page, and the restarts that put updates to use.
@@ -98,6 +99,8 @@ mod advanced;
 #[cfg(target_os = "macos")]
 mod alwayson;
 #[cfg(target_os = "macos")]
+mod clone;
+#[cfg(target_os = "macos")]
 mod control;
 #[cfg(target_os = "macos")]
 mod devices;
@@ -117,7 +120,6 @@ mod microphone;
 mod newer;
 mod notify;
 mod output;
-#[cfg(target_os = "macos")]
 mod ready;
 #[cfg(target_os = "macos")]
 mod secrets;
