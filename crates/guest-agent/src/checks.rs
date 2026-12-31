@@ -3,7 +3,7 @@
 
 //! The programs that the self-tests run in a Space.
 //!
-//! They belong to the developer's CLI (`sound-check`, `memory-check`, `desktop`) and are only in an
+//! They belong to the developer's CLI (`sound-check`, `memory-check`, `services`, `desktop`) and are only in an
 //! image built with the feature `checks`, which `scripts/build-space-image.sh --checks` turns on. A
 //! shipped image has none of them.
 //!
@@ -66,9 +66,39 @@ pub(crate) fn argv(id: &str) -> Option<Vec<String>> {
     Some(check.argv.iter().map(|s| s.to_string()).collect())
 }
 
+/// The "check" that runs a script a test brought into the home, as an app would run it.
+const SCRIPT_CHECK: &str = "dev.sealedoff.script-check";
+/// The script, which comes in as a project called `check`.
+const SCRIPT: &str = "/root/projects/check/run.sh";
+
+/// Runs the test's script as the Space's user, waits until it ends, and returns the end of what it
+/// printed.
+fn script() -> Done {
+    use crate::children::Start;
+    let mut cmd = std::process::Command::new("/bin/sh");
+    cmd.args(["-c", &format!("exec 2>&1; . {SCRIPT}")])
+        .env("PATH", crate::sys::PATH)
+        .env("DOCKER_HOST", "unix:///run/docker.sock")
+        .env("XDG_RUNTIME_DIR", "/run")
+        .current_dir("/root/projects/check");
+    crate::user::run_as_user(&mut cmd);
+    let out = cmd.run_for_output().map_err(|e| e.to_string())?;
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    // An answer holds a thousand characters, and the end says how it went.
+    let from = said.chars().count().saturating_sub(900);
+    let end: String = said.chars().skip(from).collect();
+    match out.status.success() {
+        true => Ok(format!("installed\n{end}")),
+        false => Err(format!("the script failed\n{end}")),
+    }
+}
+
 /// Installs what the check `id` needs. The packages last for this start only, because a Space's
 /// root disk is thrown away.
 pub(crate) fn install(id: &str) -> Done {
+    if id == SCRIPT_CHECK {
+        return script();
+    }
     let check = DEV_APPS
         .iter()
         .find(|a| a.id == id)

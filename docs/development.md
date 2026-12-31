@@ -46,6 +46,7 @@ python3 -I scripts/one-door.py     # every listener, program started and variabl
 Not in the gate, only by hand:
 
 ```bash
+scripts/services-test.sh           # tools, PostgreSQL and Docker in a Space on real VMs; needs the network, for images from Docker Hub
 scripts/apps-test.sh               # which app comes to the front and which must not, with real windows; takes the front for some seconds
 sudo scripts/g1-escape-test.sh     # a VM process of one Space against another's disk, one Mac user for each. Makes two hidden users and removes them: read it first
 ```
@@ -197,6 +198,8 @@ D="scripts/sealedoff-dev.sh --state /tmp/so --backend apple-vmm --kernel $I/Imag
 | `$D kit code claude`, `without-asking code on`, `go-back code` | The coding assistant, its switch, its snapshot |
 | `$D kit code dev`, `show code 60 --app sealedoff-kit-dev` | The Development kit, opened |
 | `$D persona "Night Owl" private tor bluesky`, `personas`, `persona-site night-owl bluesky` | A persona, every persona, the address a site opens |
+| `$D kit code docker`, `services code [--run] [--empty docker] [--cut]` | Docker or PostgreSQL in a Space: open it, see how they do, run `projects/check/run.sh` in it (image with `--checks`), close it or cut it off |
+| `$D tools code psql`, `tools code` | Find a package without a window; those a Space has. `template install <t> <package>` adds one |
 | `$D save-as-template code "My dev setup"`, `start-from my-dev-setup "Billing bug" owner/project` | A Space's data as a template, a Space from it |
 | `$D clone work "Work 2" [--apps-only\|--last-stop]` | Another Space like it, with its files or without |
 | `$D sound work on\|off`, `sound-check work`, `desktop work:firefox 6 --page-sound` | A Space's sound; a tone played in it and measured; a page that plays |

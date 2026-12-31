@@ -335,7 +335,7 @@ pub enum After {
 }
 
 /// Something going on in a Space that the user would want to know before it closes: it plays sound,
-/// hears the microphone, has a device, or is sending a file.
+/// hears the microphone, has a device, is sending a file, or runs containers or a database in use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Busy {
@@ -343,6 +343,8 @@ pub enum Busy {
     Microphone,
     Device,
     Sending,
+    /// A container runs in it, or a program is connected to its database.
+    Service,
 }
 
 /// What the plan has to know about one running Space.
@@ -784,6 +786,9 @@ impl SpaceManager {
         }
         if sending {
             busy.push(Busy::Sending);
+        }
+        if self.service_in_use(id) {
+            busy.push(Busy::Service);
         }
         // A Space that is offline, or that does not show the Mac's own address, is not opened again
         // by the plan.

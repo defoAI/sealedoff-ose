@@ -138,6 +138,10 @@ const COMMANDS: &[Subject] = &[
             ("kits", "every kit and where it is on"),
             ("kit <space> <kit>", "add one"),
             ("kit-remove <space> <kit>", "take one out"),
+            (
+                "tools <space> [words]",
+                "those it has, or those a search finds",
+            ),
         ],
     ),
     (
@@ -177,6 +181,10 @@ const COMMANDS: &[Subject] = &[
     (
         "Windows and checks on a real VM",
         &[
+            (
+                "services <space> [--run] [--empty docker|postgres] [--cut]",
+                "open it, wait for its services, run projects/check/run.sh in it, close it",
+            ),
             (
                 "show <space> [secs] [--app A] [--resize WxH] [--png FILE] [--self-test]",
                 "its windows on this Mac",

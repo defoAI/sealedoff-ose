@@ -23,6 +23,11 @@ use sealedoff_protocol::url_ok;
 use std::path::PathBuf;
 
 pub use sealedoff_protocol::guest::AGENT;
+/// Where Docker keeps images, containers and volumes, below the home.
+pub const DOCKER_DATA: &str = ".local/share/docker";
+/// Where PostgreSQL's data is, below the home: a folder for each major version.
+pub const POSTGRES_DATA: &str = ".local/share/sealedoff-postgres";
+
 /// The directory where the agent listens for the opener. The directory has mode 0711; the socket in
 /// it has mode 0600 and belongs to the user, because the Space's apps connect to it.
 pub const OPEN_DIR: &str = "/run/sealedoff";

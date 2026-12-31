@@ -17,6 +17,10 @@ SealedOff keeps Spaces apart. This page says where that ends, and what you can d
 ## Inside a Space
 
 - **Apps in one Space can reach each other.** Put things that shouldn't meet in different Spaces.
+- **Docker doesn't separate a container from its Space.** A container can be given all of the Space's files, and can start again
+  each time the Space opens. After something bad ran in one, *Empty Docker* is not enough: use a new Space, or clone the
+  apps only.
+- **Any program in a Space can use its PostgreSQL,** with any password.
 - **An open Space is open.** Its password protects it while it is closed. Whoever sits at your Mac while it is open sees what
   it shows.
 - **A bad file stays bad.** SealedOff doesn't scan files. Open what you don't trust in a throwaway.
@@ -90,7 +94,10 @@ SealedOff keeps Spaces apart. This page says where that ends, and what you can d
 
 - **Apps come from others.** Alpine Linux and each kit's makers sign theirs, and that is checked before they are installed.
   Whether an app is good is up to its maker.
-- **What you or an assistant install with npm or pip isn't checked by SealedOff.** It stays in that Space.
+- **What you or an assistant install with npm or pip, or as a Docker image, isn't checked by SealedOff.** It stays in that
+  Space.
+- **Docker Hub on a Space's list of websites lets files out too.** Anybody can have an account there, and anything in the Space
+  can send to it.
 - **An open Space keeps its older apps until it restarts.** Its window says so.
 - **SealedOff doesn't update itself.** It tells you when there is a new version. Install it soon.
 

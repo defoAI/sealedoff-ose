@@ -65,7 +65,32 @@ pub fn stalled(pressure: &str) -> f32 {
 
 /// The file a process writes "0" to, to join the group of the user's programs. Each program does so
 /// just before it starts.
-pub const JOIN: &std::ffi::CStr = c"/sys/fs/cgroup/programs/cgroup.procs";
+pub const JOIN: &str = "/sys/fs/cgroup/programs/cgroup.procs";
+
+/// The group of the services, below that of the programs. No limit is set on it: what is in it counts
+/// in the limit of the group above, and the kernel allows a group with programs in it to have others
+/// below as long as it hands no limit down.
+pub const SERVICES: &str = "/sys/fs/cgroup/programs/services";
+
+/// Returns the ids of the processes in the cgroup `group`, and in those below it.
+pub fn members(group: &std::path::Path) -> Vec<libc::pid_t> {
+    let mut all: Vec<libc::pid_t> = std::fs::read_to_string(group.join("cgroup.procs"))
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| l.parse().ok())
+        .collect();
+    for e in std::fs::read_dir(group).into_iter().flatten().flatten() {
+        if e.file_type().is_ok_and(|t| t.is_dir()) {
+            all.extend(members(&e.path()));
+        }
+    }
+    all
+}
+
+/// Returns the ids of the processes of all services.
+pub fn services() -> Vec<libc::pid_t> {
+    members(std::path::Path::new(SERVICES))
+}
 
 /// What is kept for the kernel and the agent, in kB, whatever the size of the VM.
 const KEPT: u64 = 256 * 1024;
@@ -276,7 +301,8 @@ mod here {
     pub fn make_group() {
         let made = fs::write(format!("{CGROUPS}/cgroup.subtree_control"), "+memory +pids")
             .and_then(|()| fs::create_dir_all(GROUP))
-            .and_then(|()| fs::write(format!("{GROUP}/pids.max"), MOST_TASKS));
+            .and_then(|()| fs::write(format!("{GROUP}/pids.max"), MOST_TASKS))
+            .and_then(|()| fs::create_dir_all(SERVICES));
         match (made, meminfo()) {
             (Ok(()), Some(l)) => set(most(l.total)),
             (Err(e), _) => eprintln!("sealedoff-agent: programs share no group: {e}"),
@@ -336,10 +362,12 @@ mod here {
         unsafe { libc::mlockall(libc::MCL_CURRENT) };
     }
 
-    /// Returns the id and name of the user's process that the kernel would close first.
+    /// Returns the id and name of the program that the kernel would close first: one of the user's, or
+    /// one in a container, whichever account it has there.
     fn greediest() -> Option<(libc::pid_t, String)> {
         crate::user::users_processes()
             .into_iter()
+            .chain(services())
             .filter_map(|p| {
                 let score: i64 = fs::read_to_string(format!("/proc/{p}/oom_score"))
                     .ok()?

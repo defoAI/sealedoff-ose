@@ -111,6 +111,15 @@ impl SpaceFiles {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// Returns the name in the file `planned`, by its hash, if it is the one in the place and brings
+    /// Docker. The user is asked about that before its Space is made.
+    pub(crate) fn brings_docker(&self, planned: &str) -> Option<String> {
+        let slot = self.slot();
+        let o = &slot.read.as_ref()?.opened;
+        let brings = o.sha256 == planned && o.card.apps.kits.iter().any(|k| k == "docker");
+        brings.then(|| o.card.name.clone())
+    }
+
     /// Puts a file in the place. Returns false, and changes nothing, if another file has it.
     fn put(&self, from: From, offer: Option<Offer>) -> bool {
         let mut s = self.slot();
@@ -328,6 +337,12 @@ pub async fn space_file_add(
     let Some(read) = read else {
         return Err(refused(&Refusal::file(Code::FileChanged)));
     };
+    // The engine has asked about Docker before this. The file could have changed since.
+    if app.space_files.brings_docker(&planned).is_some()
+        && !crate::control::sure::agreed(&crate::control::sure::docker_in(&planned))
+    {
+        return Err(Refused::other("not agreed to"));
+    }
     // The user's choices. An empty name leaves the one in the file.
     let choice = Choice {
         name: name.filter(|n| !n.trim().is_empty()),

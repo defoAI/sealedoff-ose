@@ -61,7 +61,10 @@ const MAX_OPEN_OFFERS: usize = 2;
 fn over_its_rate(limiter: &mut RateLimiter, msg: &GuestMsg) -> bool {
     let small = matches!(
         msg,
-        GuestMsg::Memory { .. } | GuestMsg::MemoryClosed { .. } | GuestMsg::SendFinished { .. }
+        GuestMsg::Memory { .. }
+            | GuestMsg::MemoryClosed { .. }
+            | GuestMsg::Services { .. }
+            | GuestMsg::SendFinished { .. }
     );
     small && !limiter.allow(msg)
 }
@@ -259,6 +262,9 @@ impl Desktop {
                                     held = hold;
                                 }
                             }
+                        }
+                        GuestMsg::Services { list } => {
+                            d.engine.lock().unwrap().services_said(&v.id, list);
                         }
                         GuestMsg::MemoryClosed { name } => {
                             d.engine.lock().unwrap().memory_closed(&v.id, &name);

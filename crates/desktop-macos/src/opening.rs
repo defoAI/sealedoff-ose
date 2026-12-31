@@ -188,7 +188,7 @@ impl Desktop {
         let watch = self.dial(id, port::AGENT).ok();
         // Take what is needed from the engine, and put the Space's view together. This is quick, so
         // the lock may be held.
-        let (view, watch, links, read_only, language) = {
+        let (view, watch, links, read_only, language, services) = {
             let eng = self.engine.lock().unwrap();
             let record = eng.space(id).cloned().ok_or("no such Space")?;
             events.set_read_timeout(Some(Duration::from_millis(200)))?;
@@ -238,11 +238,20 @@ impl Desktop {
                 record.links_to_throwaway,
                 (read_only, memory),
                 language,
+                eng.services_message(id),
             )
         };
         // The Space is told its language before its first app starts.
         if let Some(m) = language {
             view.session.lock().unwrap().send(&m)?;
+        }
+        // And what it runs in the background. A Space whose template is older than this app does not know
+        // the message, and has no such service either.
+        {
+            let mut session = view.session.lock().unwrap();
+            if session.can(sealedoff_protocol::ABILITY_SERVICES)? {
+                session.send(&services)?;
+            }
         }
         // The engine's lock is free again here, since this waits for the main thread, which may
         // itself be waiting for that lock in a paste.

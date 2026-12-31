@@ -111,6 +111,7 @@ const RULES: &[(&str, Rule)] = &[
             .then(|| n.about(&r.name, "sure.alone", "sure.alone.body", "sure.settings.ok")))
     }),
     ("add_kit", |n| n.add_kit()),
+    ("empty_service", |n| n.empty_service()),
     ("always_allow", |n| {
         n.always(
             &crate::spaces::endpoint(n.arg("from")?),
@@ -348,6 +349,7 @@ const RULES: &[(&str, Rule)] = &[
             .then(|| n.ask("sure.move", "sure.move.body", "sure.settings.ok", &[])))
     }),
     ("job_again", |n| n.again()),
+    ("space_file_add", |n| n.space_file_add()),
     ("space_file_save", |n| {
         let r = n.space()?;
         let open = n.arg::<bool>("withFiles")? && !n.arg::<bool>("lock")?;
@@ -419,6 +421,7 @@ const UNASKED: &[&str] = &[
     "icon",
     "job_next",
     "kits",
+    "find_tools",
     "library",
     "memory_read",
     "network",
@@ -488,8 +491,9 @@ const UNASKED: &[&str] = &[
     "duplicate_template",
     "new_template",
     "save_space_apps",
+    "add_tools",
+    "remove_tool",
     "set_up_mac",
-    "space_file_add",
     "take_snapshot",
     // Windows of the engine that ask themselves, the Mac's own panels, and lists saved to Downloads.
     "back_window",
@@ -637,6 +641,16 @@ pub(crate) fn clone_of(
     files: &Option<sealedoff_engine::ready::Files>,
 ) -> String {
     format!("clone of {id} called {:?} with {files:?}", name.trim())
+}
+
+/// What a yes to the Space file with this hash stands for, if it brings Docker.
+pub(crate) fn docker_in(planned: &str) -> String {
+    format!("docker from the file {planned}")
+}
+
+/// What a yes to deleting all that `service` kept in Space `id` stands for.
+pub(crate) fn emptying(id: &str, service: sealedoff_protocol::Service) -> String {
+    format!("empty {service:?} in {id}")
 }
 
 /// What a yes to send `id` stands for.
@@ -975,6 +989,35 @@ impl Now<'_> {
         )
     }
 
+    /// Asks before a Space file brings Docker. Any other makes a new Space that holds nothing yet, and what
+    /// it asks for is on the sheet.
+    fn space_file_add(&self) -> Res<Option<Question>> {
+        let planned: String = self.arg("planned")?;
+        let Some(name) = self.app.space_files.brings_docker(&planned) else {
+            return Ok(None);
+        };
+        let given = self.arg::<Option<String>>("name")?;
+        let name = given.filter(|n| !n.trim().is_empty()).unwrap_or(name);
+        let name = shown(&name);
+        let mut q = self.about(&name, "sure.docker", "sure.docker.body", "sure.docker.ok");
+        q.stands = Some(docker_in(&planned));
+        Ok(Some(q))
+    }
+
+    /// Asks before everything a service kept is deleted.
+    fn empty_service(&self) -> Res<Option<Question>> {
+        use sealedoff_protocol::Service;
+        let r = self.space()?;
+        let service: Service = self.arg("service")?;
+        let (title, body) = match service {
+            Service::Docker => ("sure.emptyDocker", "sure.emptyDocker.body"),
+            Service::Postgres => ("sure.emptyPostgres", "sure.emptyPostgres.body"),
+        };
+        let mut q = self.about(&r.name, title, body, "sure.empty.ok");
+        q.stands = Some(emptying(&r.id, service));
+        Ok(Some(q))
+    }
+
     /// Returns the question about a kit for Space `r`, or for a new one called `new`.
     fn kit_asks(
         &self,
@@ -1008,6 +1051,18 @@ impl Now<'_> {
         });
         // Working alone is asked for a new Space too: the user will put files in it later. One question
         // says both.
+        // Docker changes what the programs of a Space can do, and what they leave behind.
+        if kit == "docker" {
+            let mut q = self.about(name, "sure.docker", "sure.docker.body", "sure.docker.ok");
+            if let Some(o) = opens {
+                q.body = format!(
+                    "{}\n\n{o}\n\n{}",
+                    q.body,
+                    self.t.t("sure.docker.sites", &[("name", name)])
+                );
+            }
+            return Ok(Some(q));
+        }
         let mut q = match (alone, &opens) {
             (false, None) => return Ok(None),
             (true, _) => self.about(name, "sure.alone", "sure.alone.body", "sure.settings.ok"),

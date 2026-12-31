@@ -28,6 +28,7 @@
 //! - `project.rs`: a project that comes from the Mac whole.
 //! - `apps.rs`: installed apps, the catalog, packages.
 //! - `kits.rs`: the files and downloads of a kit.
+//! - `services.rs`: programs that run in the background, such as Docker.
 //! - `appliance.rs`: appliances, network rules, and the probes that check a network.
 //! - `validate.rs`: what each message may hold, in one place.
 //!
@@ -42,6 +43,7 @@ mod apps;
 mod files;
 mod kits;
 mod project;
+mod services;
 mod text;
 mod validate;
 mod window;
@@ -51,6 +53,7 @@ pub use apps::*;
 pub use files::*;
 pub use kits::*;
 pub use project::*;
+pub use services::*;
 pub use text::*;
 pub use validate::*;
 pub use window::*;
@@ -312,6 +315,21 @@ pub enum GuestMsg {
     /// passes over a name that it doesn't know.
     Abilities {
         known: Vec<String>,
+    },
+    /// On the watch connection: how the Space's services are doing. It is sent when that changes, and
+    /// when the connection is made. The Mac answers nothing.
+    Services {
+        list: Vec<ServiceInfo>,
+    },
+    /// Answers `ServiceEmpty`: whether everything the service kept is gone.
+    ServiceEmptied {
+        ok: bool,
+    },
+    /// From a builder: the next part of the list of packages that `FetchTools` asked for. The last
+    /// part ends it.
+    Tools {
+        entries: Vec<ToolEntry>,
+        last: bool,
     },
 }
 
@@ -713,4 +731,18 @@ pub enum HostMsg {
     /// Asks what the agent can do. Answered with `Abilities`. An agent before 0.7.0 does not know it,
     /// and is not asked.
     Abilities,
+    /// To a Space, before its first app starts: run these services from now on. It is sent once for
+    /// each start, and only to an agent with [`ABILITY_SERVICES`]. Nothing answers it; how they are
+    /// doing follows as `Services`.
+    Services {
+        run: Vec<Service>,
+    },
+    /// Stops this service, deletes everything it kept in the home, and starts it again. Answered
+    /// with `ServiceEmptied`.
+    ServiceEmpty {
+        service: Service,
+    },
+    /// To a builder, after `FetchCatalog`: list the repository's packages that have no window.
+    /// Answered with `Tools`, or with a `Notification` titled "catalog" that says why not.
+    FetchTools,
 }

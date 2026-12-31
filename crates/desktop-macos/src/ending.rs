@@ -38,6 +38,10 @@ use std::time::{Duration, Instant};
 /// seconds for the apps.
 const SHUT_DOWN: Duration = Duration::from_secs(8);
 
+/// The same limit for a Space with containers or a database, which get up to 8 seconds beside the apps
+/// (`END_WITHIN` in `crates/guest-agent/src/services.rs`).
+const SHUT_DOWN_SERVICES: Duration = Duration::from_secs(10);
+
 /// The same limit when the Mac locks or is about to sleep, which can't wait as long.
 const SHUT_DOWN_WITH_MAC: Duration = Duration::from_secs(5);
 
@@ -144,8 +148,17 @@ impl Desktop {
     /// Each Space is asked to end its apps, write out what is left and switch itself off, all at
     /// the same time. Without this, stopping a Space would be like pulling its plug, and Linux
     /// would lose the last half minute of what was written. A Space that is still running after
-    /// `limit` is stopped as it is. A Space that forgets has nothing to keep and is left out.
+    /// `limit` is stopped as it is. A Space that forgets has nothing to keep and is left out. One with
+    /// services gets [`SHUT_DOWN_SERVICES`], unless the Mac itself is waiting.
     fn settle(&self, spaces: &[Arc<SpaceView>], limit: Duration) {
+        let serves = |v: &Arc<SpaceView>| {
+            let engine = self.engine.lock().unwrap();
+            !engine.services(&v.id).is_empty()
+        };
+        let limit = match limit == SHUT_DOWN && spaces.iter().any(serves) {
+            true => SHUT_DOWN_SERVICES,
+            false => limit,
+        };
         let running = |id: &str| {
             self.engine.lock().unwrap().state(id) == sealedoff_hypervisor::VmState::Running
         };
@@ -168,13 +181,20 @@ impl Desktop {
                 }
                 Err(_) => true,
             });
-            asked.retain(|v| running(&v.id));
+            asked.retain(|v| {
+                let runs = running(&v.id);
+                if !runs {
+                    self.engine.lock().unwrap().ended_by_itself(&v.id, true);
+                }
+                runs
+            });
             if asked.is_empty() {
                 return;
             }
             std::thread::sleep(Duration::from_millis(50));
         }
         for v in asked {
+            self.engine.lock().unwrap().ended_by_itself(&v.id, false);
             sealedoff_devlog::event!(Warn, "space", &v.id, "did not power off in time: stopped");
         }
     }

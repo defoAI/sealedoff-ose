@@ -148,6 +148,7 @@ impl SpaceManager {
                 apps: t.current.apps.clone(),
                 recipe: t.recipe.clone(),
                 kits: t.kits.clone(),
+                tools: t.tools(),
                 needs_build: t.needs_build_now(&signed),
                 building: self.building.contains(&t.id),
                 updated_at: t.updated_at,
@@ -485,9 +486,11 @@ impl SpaceManager {
             .map(|a| a.package.clone())
             .collect();
         let recipe = self.template(&template)?.recipe.clone();
+        // A tool has no switch, so nobody turned it off.
+        let tools = self.template(&template)?.tools();
         let remove: Vec<String> = recipe
             .iter()
-            .filter(|p| !keep.contains(*p))
+            .filter(|p| !keep.contains(*p) && !tools.contains(p))
             .cloned()
             .collect();
         let id = self.duplicate_tools(&template, name)?;

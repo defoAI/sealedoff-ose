@@ -33,6 +33,8 @@ const APP_ENV: &[(&str, &str)] = &[
     ("PATH", PATH),
     ("MOZ_ENABLE_WAYLAND", "1"),
     ("GDK_BACKEND", "wayland"),
+    // Where Docker is, if this Space has it. Without it the variable changes nothing.
+    ("DOCKER_HOST", "unix:///run/docker.sock"),
     ("QT_QPA_PLATFORM", "wayland"),
     ("SAL_USE_VCLPLUGIN", "gtk3"),
     // Without this, Chromium opens with a welcome window, in which signing in to Google can end on

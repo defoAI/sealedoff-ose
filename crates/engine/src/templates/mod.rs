@@ -29,6 +29,7 @@
 //!   and the image it writes.
 //! - `reach.rs`: what a builder VM reaches on the internet.
 //! - `catalog.rs`: the list of apps that can be installed, fetched in a VM of its own.
+//! - `tools.rs`: packages without a window, found and added.
 //! - `data.rs`, `data/copy.rs`: templates that hold a Space's data.
 //! - `kit_tests.rs`: tests of kits from the request to the finished version.
 //!
@@ -51,6 +52,7 @@ mod prepare;
 mod reach;
 mod stock;
 mod store;
+mod tools;
 
 pub use build::{BuildJob, Built, BUILDER_CPUS, BUILDER_MB, BUILD_NEEDS, BUILD_STOPS_BELOW};
 pub use catalog::{Catalog, CatalogJob, CatalogProgress, CatalogStatus};
@@ -60,11 +62,12 @@ pub use model::{
 #[cfg(any(test, feature = "dev-keys"))]
 pub use reach::use_dev_mirror;
 pub use reach::REPOSITORIES;
-pub use sealedoff_protocol::{AppIcon, CatalogEntry, InstalledApp, DEV_MIRROR_NAME};
+pub use sealedoff_protocol::{AppIcon, CatalogEntry, InstalledApp, ToolEntry, DEV_MIRROR_NAME};
 pub use stock::{
     default_apps, is_appliance_template, is_dev_app, stock, stock_color, stock_symbol, Stock,
     APPLIANCE_STOCK, BASE, EMPTY_TEMPLATE, EVERYDAY_TEMPLATE, PASSWORDS_TEMPLATE, STOCK,
 };
+pub use tools::{tool_of, TOOL};
 
 pub(crate) use build::step;
 pub(crate) use model::MAX_CHANGES;

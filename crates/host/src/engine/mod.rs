@@ -59,6 +59,7 @@ mod sends;
 mod settings;
 mod snapshots;
 mod templates;
+mod tools;
 mod watching;
 mod window;
 
@@ -198,6 +199,10 @@ macro_rules! handlers {
             apps::switch_to,
             apps::set_app,
             templates::library,
+            tools::find_tools,
+            tools::add_tools,
+            tools::remove_tool,
+            tools::empty_service,
             templates::fetch_catalog,
             watching::running,
             watching::space_now,

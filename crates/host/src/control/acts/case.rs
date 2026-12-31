@@ -782,6 +782,10 @@ impl Case<'_> {
                 words::template_shown(m, t.as_deref().unwrap_or_default()),
             ),
         });
+        // Docker lets the Space's programs do more than an app does.
+        if kit == "docker" {
+            lines.push(named("ask.kit.docker", &r));
+        }
         let mut out = act(
             Some(&r),
             true,

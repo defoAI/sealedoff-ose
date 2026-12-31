@@ -15,7 +15,7 @@
 //! 3. The icons of those entries are decoded and sent.
 //!
 //! Where it fits:
-//! - Called by `agent.rs` for `ListApps` and `FetchCatalog`, which the engine sends to a builder
+//! - Called by `agent.rs` for `ListApps`, `FetchCatalog` and `FetchTools`, which the engine sends to a builder
 //!   VM.
 //! - `apps.rs` parses the catalog, `icons.rs` decodes the icons, and `mirror.rs` may put a
 //!   developer's cache in front.
@@ -59,6 +59,16 @@ fn release_arch() -> Result<(String, String), String> {
 /// Returns the names of the packages in the index that apk downloaded and checked.
 pub(crate) fn index_packages() -> Result<std::collections::HashSet<String>, String> {
     let mut packages = std::collections::HashSet::new();
+    for index in indexes()? {
+        packages.extend(crate::apps::index_packages(&index));
+    }
+    Ok(packages)
+}
+
+/// Returns the text of each repository's index that apk downloaded and checked. Fails when there is
+/// none.
+fn indexes() -> Result<Vec<String>, String> {
+    let mut all = Vec::new();
     for e in fs::read_dir("/var/cache/apk")
         .map_err(|e| format!("package index: {e}"))?
         .flatten()
@@ -68,13 +78,35 @@ pub(crate) fn index_packages() -> Result<std::collections::HashSet<String>, Stri
             let index = File::open(e.path())
                 .and_then(crate::apps::read_index_archive)
                 .map_err(|err| format!("{name}: {err}"))?;
-            packages.extend(crate::apps::index_packages(&index));
+            all.push(index);
         }
     }
-    if packages.is_empty() {
+    if all.is_empty() {
         return Err("no package index after apk update".into());
     }
-    Ok(packages)
+    Ok(all)
+}
+
+/// Sends the repository's packages that have no window, from the index that apk checked for the
+/// catalog just before.
+pub(crate) fn fetch_tools(out: &mut Out) -> bool {
+    let tools = match indexes() {
+        Ok(all) => crate::apps::tools(&all),
+        Err(e) => return no_catalog(out, &e),
+    };
+    for entries in sealedoff_protocol::ToolEntry::batches(tools) {
+        if !send(
+            out,
+            &GuestMsg::Tools {
+                entries,
+                last: false,
+            },
+        ) {
+            return false;
+        }
+    }
+    let (entries, last) = (Vec::new(), true);
+    send(out, &GuestMsg::Tools { entries, last })
 }
 
 /// Downloads `url` to `path` on a thread of its own. The thread returns true when the file arrived.

@@ -45,7 +45,10 @@ use std::time::Duration;
 /// The vsock port the agent listens on. The Mac's side uses the same number.
 const PORT: u32 = 1024;
 /// What this agent can do that not every agent can, for `Abilities`.
-const ABILITIES: &[&str] = &[sealedoff_protocol::ABILITY_PROJECT];
+const ABILITIES: &[&str] = &[
+    sealedoff_protocol::ABILITY_PROJECT,
+    sealedoff_protocol::ABILITY_SERVICES,
+];
 /// What the agent calls itself in its hello.
 const VERSION: &str = concat!("sealedoff-agent ", env!("CARGO_PKG_VERSION"));
 
@@ -271,6 +274,7 @@ fn handle(msg: HostMsg, out: &mut Out, session: &mut Session) -> bool {
         // Building a system image. These are for a builder VM.
         HostMsg::ListApps => catalog::list_apps(out),
         HostMsg::FetchCatalog => catalog::fetch_catalog(out),
+        HostMsg::FetchTools => catalog::fetch_tools(out),
         HostMsg::SystemChange { add, remove } => {
             let done = packages::change(out, &add, &remove);
             notify(out, "system", done)
@@ -290,6 +294,7 @@ fn handle(msg: HostMsg, out: &mut Out, session: &mut Session) -> bool {
         // arrive in one.
         HostMsg::Watch => {
             opener::watch(session.id, out);
+            crate::services::tell();
             true
         }
         HostMsg::FileRequest { request } => {
@@ -397,6 +402,16 @@ fn handle(msg: HostMsg, out: &mut Out, session: &mut Session) -> bool {
         HostMsg::Abilities => {
             let known = ABILITIES.iter().map(|a| a.to_string()).collect();
             send(out, &GuestMsg::Abilities { known })
+        }
+
+        // Programs that run in the background.
+        HostMsg::Services { run } => {
+            crate::services::run(&run);
+            true
+        }
+        HostMsg::ServiceEmpty { service } => {
+            let ok = with_heartbeat(out, || crate::services::empty(service));
+            send(out, &GuestMsg::ServiceEmptied { ok })
         }
 
         // A USB device that the Space's owner handed to it, arriving and leaving.
@@ -569,12 +584,22 @@ fn home_pull(out: &mut Out, session: &mut Session) -> bool {
 ///
 /// The Space's apps are closed first, so that they can save what they hold. What is already written
 /// is synced to the disk before that, in case an app takes longer to close than the host waits.
+/// Containers and databases are asked at the same time as the apps, and may take a little longer.
 fn shut_down() -> bool {
     appliance::stop();
     if crate::user::has_home() {
         crate::sys::sync();
         crate::sound::stop();
+        let since = std::time::Instant::now();
+        let asked = crate::services::ask_to_end();
         crate::user::end_apps();
+        crate::sys::sync();
+        if !crate::services::wait_for_end(since, asked) {
+            // Something was cut off. The Mac learns that from a Space that does not switch itself off in
+            // time: all is written, and the Mac stops it a moment later.
+            crate::sys::sync();
+            return false;
+        }
     }
     crate::sys::power_off();
     false

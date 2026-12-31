@@ -155,7 +155,7 @@ impl RateLimiter {
             GuestMsg::ClipboardOffer { .. } => Kind::Clipboard,
             GuestMsg::Notification { .. } => Kind::Notification,
             GuestMsg::Pong { .. } => Kind::Pong,
-            GuestMsg::Icons { .. } => Kind::Icons,
+            GuestMsg::Icons { .. } | GuestMsg::Tools { .. } => Kind::Icons,
             GuestMsg::OpenElsewhere { .. } | GuestMsg::SendOffer { .. } => Kind::Asks,
             GuestMsg::TextField { .. } => Kind::Typing,
             _ => Kind::Other,

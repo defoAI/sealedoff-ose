@@ -24,7 +24,7 @@
 //!   Alpine are in `pins.rs`.
 
 pub use crate::pins::{Fetch, Repo, ANTHROPIC, PIHOLE_FTL, PIHOLE_LIST, PIHOLE_SCHEMA, VSCODIUM};
-use sealedoff_protocol::KitFile;
+use sealedoff_protocol::{KitFile, Service};
 
 /// The entry a kit writes so that a Space can open it.
 pub struct Entry {
@@ -60,6 +60,9 @@ pub struct Kit {
     pub assistant: bool,
     /// Whether work with it needs much memory and many processors.
     pub builds: bool,
+    /// What it runs in the background for as long as the Space is open. Such a kit keeps data of its own
+    /// in the home.
+    pub service: Option<Service>,
 }
 
 /// Returns the app id of a kit's own entry, `sealedoff-kit-<id>`.
@@ -110,6 +113,10 @@ const CLAUDE_SETTINGS: &str = r#"{
 }
 "#;
 
+/// What Claude Code is told about the Space in every session, at the path Anthropic defines for Linux.
+/// Without it Claude tries `sudo` and `apk`, which can't work here.
+const CLAUDE_KNOWS: &str = include_str!("../kits/claude-knows.md");
+
 /// What Claude Code needs to sign in and to work: Anthropic's websites, and the two that check for
 /// a human.
 const CLAUDE_SITES: &[&str] = &[
@@ -124,15 +131,36 @@ const CLAUDE_SITES: &[&str] = &[
 /// GitHub's own website and the two that its pages and downloads come from. Its sign-in page doesn't work
 /// without them. A name covers its subdomains.
 const GITHUB_SITES: &[&str] = &["github.com", "githubassets.com", "githubusercontent.com"];
+/// Docker Hub: its service, its sign-in, and where its images come from.
+const DOCKER_SITES: &[&str] = &["docker.io", "docker.com"];
+/// The other registries that many projects take images from, and where those send a download on to.
+const REGISTRY_SITES: &[&str] = &[
+    "ghcr.io",
+    "pkg-containers.githubusercontent.com",
+    "public.ecr.aws",
+    "quay.io",
+    "mcr.microsoft.com",
+];
+/// Where images of Debian, Ubuntu and Alpine get packages while an image is built.
+const SYSTEM_SITES: &[&str] = &[
+    "deb.debian.org",
+    "security.debian.org",
+    "ports.ubuntu.com",
+    "archive.ubuntu.com",
+    "security.ubuntu.com",
+    "dl-cdn.alpinelinux.org",
+];
 /// Where npm and pip get packages.
 const PACKAGE_SITES: &[&str] = &["npmjs.org", "pypi.org", "pythonhosted.org"];
 
 /// Returns the websites called `name`: a kit's own, or one of the sets that the user can choose beside
-/// them, `github` and `packages`.
+/// them: `github`, `packages`, `registries` and `system`.
 pub fn sites_called(name: &str) -> Option<&'static [&'static str]> {
     match name {
         "github" => Some(GITHUB_SITES),
         "packages" => Some(PACKAGE_SITES),
+        "registries" => Some(REGISTRY_SITES),
+        "system" => Some(SYSTEM_SITES),
         kit => get(kit).map(|k| k.sites),
     }
 }
@@ -145,6 +173,7 @@ const CLAUDE_FILES: &[(&str, u32, &str)] = &[
         0o644,
         CLAUDE_SETTINGS,
     ),
+    ("/etc/claude-code/CLAUDE.md", 0o644, CLAUDE_KNOWS),
 ];
 
 /// Every kit there is.
@@ -165,6 +194,7 @@ pub const KITS: &[Kit] = &[
         own_template: false,
         assistant: false,
         builds: true,
+        service: None,
     },
     Kit {
         id: "web",
@@ -178,6 +208,7 @@ pub const KITS: &[Kit] = &[
         own_template: false,
         assistant: false,
         builds: true,
+        service: None,
     },
     Kit {
         id: "claude",
@@ -211,6 +242,7 @@ pub const KITS: &[Kit] = &[
         own_template: true,
         assistant: true,
         builds: true,
+        service: None,
     },
     Kit {
         id: "photos",
@@ -224,6 +256,7 @@ pub const KITS: &[Kit] = &[
         own_template: false,
         assistant: false,
         builds: false,
+        service: None,
     },
     // An editor and the coding assistant in one kit. VSCodium is fetched by curl in the builder,
     // and its server needs libstdc++. Claude Code is the same as in the kit `claude`.
@@ -265,6 +298,7 @@ pub const KITS: &[Kit] = &[
             ("/etc/sealedoff/kits/editor-start", 0o755, EDITOR_START),
             CLAUDE_FILES[0],
             CLAUDE_FILES[1],
+            CLAUDE_FILES[2],
         ],
         sites: &[
             CLAUDE_SITES[0],
@@ -280,6 +314,48 @@ pub const KITS: &[Kit] = &[
         own_template: true,
         assistant: true,
         builds: true,
+        service: None,
+    },
+    // Docker without root: the administrator inside a container is the Space's ordinary user outside
+    // it. `shadow-subids` and `slirp4netns` are what that needs beside Docker itself.
+    Kit {
+        id: "docker",
+        packages: &[
+            "docker",
+            "docker-cli-compose",
+            "docker-cli-buildx",
+            "docker-rootless-extras",
+            "iptables",
+            "shadow-subids",
+            "slirp4netns",
+            "foot",
+        ],
+        repo: None,
+        fetch: None,
+        entries: &[],
+        files: &[],
+        sites: DOCKER_SITES,
+        internet: true,
+        own_template: false,
+        assistant: false,
+        builds: true,
+        service: Some(Service::Docker),
+    },
+    // The version is part of the package's name, so no update changes it: data of one version can't be
+    // opened by another.
+    Kit {
+        id: "postgres",
+        packages: &["postgresql18", "postgresql18-client", "foot"],
+        repo: None,
+        fetch: None,
+        entries: &[],
+        files: &[],
+        sites: &[],
+        internet: false,
+        own_template: false,
+        assistant: false,
+        builds: false,
+        service: Some(Service::Postgres),
     },
 ];
 
@@ -395,6 +471,14 @@ pub fn fetches(kits: &[String]) -> Vec<&'static Fetch> {
     out
 }
 
+/// A set of websites that the user can add beside a kit's own, once the kit is there.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct MoreSites {
+    /// The name [`sites_called`] knows it by.
+    pub id: &'static str,
+    pub sites: &'static [&'static str],
+}
+
 /// A kit as the page *Kits* shows it.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct KitInfo {
@@ -402,9 +486,13 @@ pub struct KitInfo {
     /// What is in it, by package. The screen has the words for each.
     pub packages: Vec<String>,
     pub sites: Vec<&'static str>,
+    /// Other websites that work with it may need. Only Docker has some.
+    pub more: Vec<MoreSites>,
     pub internet: bool,
     pub own_template: bool,
     pub assistant: bool,
+    /// What it runs in the background, if anything.
+    pub service: Option<Service>,
     /// The app that opens it, if it has one of its own.
     pub entry: Option<String>,
     /// All of its entries, its own first.
@@ -424,6 +512,12 @@ pub enum Refusal {
     NoInternet,
     /// It is a throwaway, which is gone when its last window closes.
     Throwaway,
+    /// It starts clean every time, so what the kit's service keeps would be gone.
+    Forgets,
+    /// It is a persona, which is kept to one side of the user online.
+    Persona,
+    /// It is the Vault, which is kept for passwords.
+    Vault,
 }
 
 /// Why a kit cannot be added to a Space or changed in one.
@@ -456,9 +550,22 @@ impl crate::SpaceManager {
                     .map(|p| package_name(p).to_string())
                     .collect(),
                 sites: k.sites.to_vec(),
+                more: match k.service {
+                    Some(Service::Docker) => ["registries", "system", "packages"]
+                        .into_iter()
+                        .filter_map(|id| {
+                            Some(MoreSites {
+                                id,
+                                sites: sites_called(id)?,
+                            })
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                },
                 internet: k.internet,
                 own_template: k.own_template,
                 assistant: k.assistant,
+                service: k.service,
                 entry: k.entries.first().map(|e| entry_file_id(k.id, e)),
                 entries: k.entries.iter().map(|e| entry_file_id(k.id, e)).collect(),
                 fetch: k.fetch.map(|f| f.url),
@@ -489,6 +596,14 @@ impl crate::SpaceManager {
                 || r.protection.network == sealedoff_policy::Network::None)
         {
             Some(Refusal::NoInternet)
+        } else if k.service.is_none() {
+            None
+        } else if r.disposable {
+            Some(Refusal::Forgets)
+        } else if r.is_persona() || r.persona.is_some() {
+            Some(Refusal::Persona)
+        } else if r.kind == crate::kinds::Kind::Vault {
+            Some(Refusal::Vault)
         } else {
             None
         })

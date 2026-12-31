@@ -57,12 +57,12 @@ itself, in its own words and in its own window.
 | The engine asks you before | It does not ask before the app |
 | --- | --- |
 | a Space is protected less: its internet, websites, Tor or VPN, copying, files, microphone, devices, how it opens and for how long | starts, stops or restarts a Space, or opens an app or website in one |
-| a Space, a template, a set-up, snapshots or old Audit log lines are deleted, or a Space's files are put back to an older copy | makes a new Space without files in it, or adds a Space file |
+| a Space, a template, a set-up, snapshots, what Docker or PostgreSQL keeps, or old Audit log lines are deleted, or a Space's files are put back to an older copy | makes a new Space without files in it, or adds a Space file that doesn't bring Docker |
 | a Space or template gets another name | changes how a Space looks |
 | a Space's files go into a template, from a template into a Space, into a clone of it, or into a file without a password | saves the Audit log or a list of connections to your Downloads |
 | files go from one place to another, where your settings say *Ask*, or a project comes from your Mac | sends files where your settings say *Allow*, or sends a picture without cleaning it first |
-| *Always allow*, an assistant working without asking, or assistants being let in | pauses updates or the Pi-hole for a while, shows a notification, or lets links open in the same Space instead of a new throwaway |
-| a Space's traffic is recorded, or its VPN file is replaced | installs an app or a kit, or changes which template a Space uses |
+| *Always allow*, an assistant working without asking, assistants being let in, or Docker being added to a Space | pauses updates or the Pi-hole for a while, shows a notification, or lets links open in the same Space instead of a new throwaway |
+| a Space's traffic is recorded, or its VPN file is replaced | installs an app, a tool or a kit other than Docker, or changes which template a Space uses |
 
 A yes counts only if the question was in full view for a whole second, with no other program's window over it. After three
 times no the engine asks nothing for a minute.
@@ -120,6 +120,13 @@ times no the engine asks nothing for a minute.
 - **A few undocumented Apple interfaces**: for the sandbox, for noticing that the Mac locks, for names in the Dock, for two
   keys of Japanese keyboards, for text from right to left, for USB devices and for VoiceOver on the menu bar icon.
 
+### Programs inside a Linux Space
+
+- **None is root.** Apps, Docker and PostgreSQL run as one ordinary user, and an app can't gain rights by starting a program
+  that has more. Docker's own two helpers can: they give containers account numbers that belong to nobody else.
+- **A fixed kernel.** Which parts of Linux a Space loads is decided as it starts. After that not even root can load one.
+- **What a Space says about itself is shown, not trusted**: that a container runs, or that it closed properly.
+
 ### Why virtual machines and not containers
 
 Containers share one kernel, so one bug in it can open them all. Here each Space has its own.
@@ -156,6 +163,7 @@ them.
 | | **Walls and sandboxes** |
 | L-09 | Every VM process runs as you, not as a user of its own |
 | L-14 | The sandboxes of a Mac Space, of the windows and of the microphone allow more than those of a Linux Space |
+| L-32 | In a Space with Docker, its programs can use more of that Space's Linux: layered files, and networks of their own. A flaw there could make one of them root in its Space. Your Mac and other Spaces are behind the same wall as before |
 | L-15 | The app around the engine isn't open source. The engine asks you about [what matters most](#what-you-have-to-trust), not about everything the app does |
 | L-23 | After a Mac Space wasn't shut down properly, its boot settings go unchecked once, and Activity says so |
 | L-29 | A program on your Mac can draw windows of its own that look like SealedOff's questions |

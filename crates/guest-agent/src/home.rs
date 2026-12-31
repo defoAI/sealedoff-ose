@@ -25,8 +25,14 @@ use std::io::{Read, Write};
 use std::path::Path;
 use std::thread::JoinHandle;
 
-/// Names at the top of a home that are not files of its owner, and are not packed.
-const NOT_FILES: &[&str] = &["lost+found", ".cache"];
+/// What in a home is not a file of its owner, and is not packed. What Docker and PostgreSQL keep
+/// belongs to accounts that a Space file can't name, and would not open elsewhere.
+const NOT_FILES: &[&str] = &[
+    "lost+found",
+    ".cache",
+    crate::elsewhere::DOCKER_DATA,
+    crate::elsewhere::POSTGRES_DATA,
+];
 
 /// Returns the code to report when the work never began, or stopped before its end: the part could
 /// not be read.
@@ -162,6 +168,12 @@ mod tests {
         std::fs::create_dir(a.path().join(".cache")).unwrap();
         std::fs::write(a.path().join(".cache/big"), vec![0u8; 4096]).unwrap();
         std::fs::create_dir(a.path().join("lost+found")).unwrap();
+        for kept in [
+            crate::elsewhere::DOCKER_DATA,
+            crate::elsewhere::POSTGRES_DATA,
+        ] {
+            std::fs::create_dir_all(a.path().join(kept).join("in")).unwrap();
+        }
 
         let mut packing = Packing::begin(leak(a.path())).unwrap();
         let mut packed = Vec::new();
@@ -173,7 +185,7 @@ mod tests {
             packed.extend_from_slice(&piece);
         }
         let (code, entries, bytes, left_out) = packing.end();
-        assert_eq!((code.as_str(), entries, left_out), ("", 5, 0));
+        assert_eq!((code.as_str(), entries, left_out), ("", 7, 0));
 
         // The other home already has what a first start puts there: its own folder and its own
         // file.

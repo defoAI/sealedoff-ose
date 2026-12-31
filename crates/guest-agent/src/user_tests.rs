@@ -438,6 +438,58 @@ fn this_is_a_space_and_not_the_way_out_for_builders() {
     assert!(reads_roots() && !as_user(reads_roots).unwrap());
 }
 
+/// A program with setuid, as an app's package may bring one, gives an app nothing.
+///
+/// The program is a copy of these tests, which then runs only this one, and looks whether it is root.
+/// BusyBox won't do for it, because it gives such rights up by itself.
+#[test]
+fn a_setuid_program_runs_as_the_user() {
+    const NAME: &str = "user_tests::a_setuid_program_runs_as_the_user";
+    if std::env::var_os("SEALEDOFF_IS_ROOT").is_some() {
+        // SAFETY: takes nothing and cannot fail.
+        assert_eq!(unsafe { libc::geteuid() }, 0);
+        return;
+    }
+    let _space = Space::new();
+    let bin = Path::new("/srv/with-setuid");
+    fs::copy(std::env::current_exe().unwrap(), bin).unwrap();
+    fs::set_permissions(bin, fs::Permissions::from_mode(0o4755)).unwrap();
+    let is_root = |may_gain| {
+        let mut cmd = Command::new(bin);
+        cmd.args(["--exact", NAME]).env("SEALEDOFF_IS_ROOT", "1");
+        user::run_in_group(&mut cmd, Path::new(crate::memory::JOIN), may_gain);
+        cmd.output().unwrap().status.success()
+    };
+    assert!(is_root(true), "it does get root where nothing forbids it");
+    assert!(!is_root(false), "an app gets nothing from it");
+    fs::remove_file(bin).unwrap();
+}
+
+/// What a service leaves running is found in its group, counts as no app, and can all be ended at once.
+#[test]
+fn a_services_processes_are_apart_from_the_apps() {
+    let _space = Space::new();
+    let group = Path::new(crate::memory::SERVICES).join("test");
+    fs::create_dir_all(&group).unwrap();
+    let mut sleeper = Command::new("/bin/sh");
+    sleeper.args(["-c", "sleep 60 & sleep 60 & wait"]);
+    user::run_in_group(&mut sleeper, &group.join("cgroup.procs"), false);
+    let mut child = sleeper.spawn().unwrap();
+    let until = Instant::now() + Duration::from_secs(5);
+    while crate::memory::services().len() < 3 && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(crate::memory::services().len(), 3);
+    user::end_apps();
+    assert_eq!(
+        crate::memory::services().len(),
+        3,
+        "apps end, services do not"
+    );
+    fs::write(group.join("cgroup.kill"), "1").unwrap();
+    child.wait().unwrap();
+}
+
 #[test]
 fn an_app_is_the_user_and_nothing_more() {
     let _space = Space::new();

@@ -19,8 +19,8 @@
 //!   start an app, and by `language.rs`.
 
 use sealedoff_protocol::{
-    app_id_ok, package_ok, CatalogEntry, InstalledApp, Translated, CATALOG_LANGUAGES, MAX_APP_NAME,
-    MAX_SUMMARY,
+    app_id_ok, package_ok, tool_command_ok, CatalogEntry, InstalledApp, ToolEntry, Translated,
+    CATALOG_LANGUAGES, MAX_APP_NAME, MAX_SUMMARY, MAX_TOOL_COMMANDS,
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{BufRead, Read};
@@ -282,6 +282,61 @@ pub fn index_packages(index: &str) -> HashSet<String> {
         .filter_map(|l| l.strip_prefix("P:"))
         .map(str::to_string)
         .collect()
+}
+
+/// The endings of packages that are parts of another one: documentation, translations, and what an
+/// init system or a shell needs of it. Nobody asks for these by name.
+const PARTS: &[&str] = &[
+    "-doc",
+    "-dbg",
+    "-lang",
+    "-pyc",
+    "-openrc",
+    "-systemd",
+    "-udev",
+    "-bash-completion",
+    "-zsh-completion",
+    "-fish-completion",
+    "-vim",
+    "-static",
+];
+
+/// Returns the packages in these package indexes that a user may look for, sorted by name and each
+/// once: with its description, its commands, and the other names it goes by. A field that is not in
+/// its form is left out.
+pub fn tools(indexes: &[String]) -> Vec<ToolEntry> {
+    let mut all = std::collections::BTreeMap::new();
+    for package in indexes.iter().flat_map(|i| i.split("\n\n")) {
+        let field = |k: &str| package.lines().find_map(|l| l.strip_prefix(k));
+        let Some(name) = field("P:").filter(|n| package_ok(n)) else {
+            continue;
+        };
+        if PARTS.iter().any(|e| name.ends_with(e)) {
+            continue;
+        }
+        let mut commands: Vec<String> = Vec::new();
+        for provided in field("p:").unwrap_or_default().split(' ') {
+            let provided = provided.split('=').next().unwrap_or_default();
+            let c = provided.strip_prefix("cmd:").unwrap_or(provided);
+            // A library's file is nothing that a user types.
+            let good = !provided.contains(':') || provided.starts_with("cmd:");
+            if good && c != name && tool_command_ok(c) && !commands.iter().any(|x| x == c) {
+                commands.push(c.to_string());
+            }
+        }
+        commands.truncate(MAX_TOOL_COMMANDS);
+        let entry = ToolEntry {
+            name: name.to_string(),
+            summary: field("T:")
+                .and_then(|t| clean(t, MAX_SUMMARY))
+                .unwrap_or_default(),
+            commands,
+        };
+        if entry.ok() {
+            all.entry(entry.name.clone()).or_insert(entry);
+        }
+    }
+    all.into_values().collect()
 }
 
 /// Returns the `APKINDEX` text from an `APKINDEX.tar.gz` that apk has downloaded and checked. The
@@ -847,5 +902,18 @@ mod tests {
         let index = read_index_archive(&both[..]).unwrap();
         let p = index_packages(&index);
         assert!(p.contains("firefox") && p.contains("foot") && p.len() == 2);
+    }
+
+    #[test]
+    fn a_tool_is_found_by_its_commands_and_its_parts_are_left_out() {
+        let index = "P:postgresql18-client\nV:18.1-r0\nT:PostgreSQL client\n\
+            p:postgresql-client cmd:psql=18.1-r0 so:libx.so.1=1 cmd:pg_dump=18.1-r0\n\n\
+            P:postgresql18-doc\nT:Pages\n\nP:--root\nT:x\n\nP:libpq-dev\nT:Two\u{7} parts\n";
+        let got = tools(&[index.to_string(), index.to_string()]);
+        let names: Vec<&str> = got.iter().map(|t| t.name.as_str()).collect();
+        assert_eq!(names, ["libpq-dev", "postgresql18-client"]);
+        assert_eq!(got[1].commands, ["postgresql-client", "psql", "pg_dump"]);
+        assert_eq!(got[1].summary, "PostgreSQL client");
+        assert!(got.iter().all(ToolEntry::ok));
     }
 }

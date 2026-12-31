@@ -439,6 +439,8 @@ fn run(state: &Path, opts: &Opts, args: &[String]) -> Done {
         ),
         Some("kit") => templates::kit(m, args),
         Some("kit-remove") => templates::kit_remove(m, args),
+        Some("services") => guest::services(m, args),
+        Some("tools") => templates::tools(m, args),
         Some("save-as-template") => templates::save_as_template(m, args),
         Some("start-from") => templates::start_from(m, args),
         Some("clone") => templates::clone(m, args),

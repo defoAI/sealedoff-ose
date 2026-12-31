@@ -126,7 +126,7 @@ fn the_catalog_comes_with_icons_for_its_own_apps_only() {
     let (host, guest) = UnixStream::pair().unwrap();
     std::thread::spawn(move || agent(guest, 0));
     let mut s = Session::open(Box::new(host), 7).unwrap();
-    let (entries, icons) = s.fetch_catalog_with(100, |_| {}, |_| {}).unwrap();
+    let (entries, icons, _) = s.fetch_catalog_with(100, |_| {}, |_| {}).unwrap();
     assert_eq!(entries.len(), 2);
     let ids: Vec<&str> = icons.iter().map(|i| i.id.as_str()).collect();
     assert_eq!(ids, ["firefox", "foot"]);

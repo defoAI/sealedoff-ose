@@ -306,8 +306,8 @@ impl<W: Write> Write for Hashing<W> {
 /// bytes.
 ///
 /// No link is followed. A maker's programs must be plain files and folders. Among a Space's files a
-/// link is packed as a link, and what can't be packed is counted as left out. `skip` lists names at
-/// the top of the folder that are not the Space's own (`lost+found`).
+/// link is packed as a link, and what can't be packed is counted as left out. `skip` lists paths
+/// below the folder that are not the Space's own (`lost+found`).
 pub fn pack_dir<W: Write>(
     root: &Path,
     out: W,
@@ -341,7 +341,13 @@ fn pack_folder<W: Write>(
         return Err(as_io(refused(Code::TooDeep, p.kind, "")));
     }
     for name in at::names_in(dir)? {
-        if depth == 0 && skip.iter().any(|s| s.as_bytes() == name) {
+        let skipped = |s: &&str| match s.rsplit_once('/') {
+            Some((folder, last)) => {
+                folder.as_bytes() == prefix.as_slice() && last.as_bytes() == name
+            }
+            None => depth == 0 && s.as_bytes() == name,
+        };
+        if skip.iter().any(skipped) {
             continue;
         }
         let cname = CString::new(name.clone()).map_err(|_| io::Error::other("name"))?;

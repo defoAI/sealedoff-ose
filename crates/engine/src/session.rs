@@ -684,7 +684,53 @@ impl Session {
             }
             _ => None,
         })??;
-        Ok((all, icons))
+        Ok((all, icons, Vec::new()))
+    }
+
+    /// Returns the repository's packages without a window, `max` at most. The builder must have fetched
+    /// the catalog before.
+    pub fn fetch_tools(
+        &mut self,
+        max: usize,
+    ) -> Result<Vec<sealedoff_protocol::ToolEntry>, EngineError> {
+        self.send(&HostMsg::FetchTools)?;
+        let mut all = Vec::new();
+        self.wait_for(LONG_ANSWER, |m| match m {
+            GuestMsg::Tools { entries, last } => match capped(&mut all, entries, max) {
+                Err(e) => Some(Err(e)),
+                Ok(()) => last.then_some(Ok(())),
+            },
+            GuestMsg::Notification { title, body } if title == ABOUT_CATALOG => {
+                Some(Err(EngineError::Build(body)))
+            }
+            _ => None,
+        })??;
+        Ok(all)
+    }
+
+    /// Runs the script that a test brought into the home, and returns what it printed. Only an image
+    /// built for the self-tests can do that.
+    pub fn run_check_script(&mut self) -> Result<String, EngineError> {
+        self.send(&HostMsg::Install {
+            app_id: "dev.sealedoff.script-check".into(),
+        })?;
+        self.wait_for(LONG_ANSWER, |m| match m {
+            GuestMsg::Notification { title, body } if title == "install" => Some(body),
+            _ => None,
+        })
+    }
+
+    /// Has the agent delete everything `service` kept, and start it again. Returns whether all of it is
+    /// gone.
+    pub fn service_empty(
+        &mut self,
+        service: sealedoff_protocol::Service,
+    ) -> Result<bool, EngineError> {
+        self.send(&HostMsg::ServiceEmpty { service })?;
+        self.wait_for(LONG_ANSWER, |m| match m {
+            GuestMsg::ServiceEmptied { ok } => Some(ok),
+            _ => None,
+        })
     }
 
     /// Waits for the builder's answer to a change, which is either done or what went wrong in its

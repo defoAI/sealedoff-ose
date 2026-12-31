@@ -19,6 +19,8 @@ languages is in [`words/lang/GLOSSARY.md`](../words/lang/GLOSSARY.md).
 | **template** | A set of apps Spaces are built on. *Stock* ones come with SealedOff | system, *Light* |
 | **template that holds data**, **set-up** | A template with a whole copy of a Space's files in it; the VM it is prepared in | |
 | **kit** | A ready set of apps and tools added to one Space in one step | |
+| **tool** | A package without a window, such as a command or a library. It belongs to a template | |
+| **service** | What a Space runs in the background: Docker or PostgreSQL | |
 | **base** | The signed Alpine image every template is built on | |
 | **root**, **home** | A Space's two disks: the system, thrown away at every start, and its files, kept | |
 | **builder** | The VM a template is built in | |
