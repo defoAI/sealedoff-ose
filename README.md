@@ -56,6 +56,9 @@ The recovery key gets you back in if you forget the master password. Keep it awa
 
 Then: [a Space for your bank](https://sealedoff.app/help/getting-started/) · [Questions and answers](https://sealedoff.app/faq/)
 
+No software makes a computer safe from everything, and this one doesn't either:
+[what to know before you rely on it](docs/security-limits.md).
+
 ## An AI agent in a Space
 
 On your Mac, an agent such as Claude Code runs commands as you, next to all your files and sign-ins. In a Space it has that
@@ -67,18 +70,6 @@ Space's files, and not your Mac's.
 
 It has the whole internet unless you hold the Space to a list of websites, and it can send out everything in its Space, your
 GitHub sign-in too. So keep one project in each Space. [Every step, and what to know](docs/assistants.md#an-agent-inside-a-space).
-
-## Before you rely on it
-
-No software makes a computer safe from everything. This one doesn't either.
-
-- **If your Mac itself is taken over, so are your Spaces.**
-- **It keeps Spaces apart. It doesn't check what is inside one.** A bad file is still bad in its Space.
-- **It doesn't make you anonymous.** Tor hides your address, not who you are when you sign in.
-- **What you allow gets through.** Read each question before you say yes.
-- **A flaw in Apple's virtualisation or in our code can break the wall.**
-
-[What to know, and what you can do about it](docs/security-limits.md) · [Every known limit](docs/security-model.md#known-limits)
 
 ---
 
