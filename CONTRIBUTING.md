@@ -16,7 +16,7 @@ The rest of this page is for whoever works on the source.
 
 ## Build it
 
-What you need and the commands are in the [README](README.md#build). What you build has Spaces of its own, apart
+What you need and the commands are in the [README](README.md#run-it-from-this-repository). What you build has Spaces of its own, apart
 from an installed SealedOff. A test on a real VM needs a real Mac: a Mac inside a virtual machine cannot start one.
 
 More, with what to do when something fails: [docs/development.md](docs/development.md). What each script does:
