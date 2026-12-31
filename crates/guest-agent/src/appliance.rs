@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Runs an appliance: a small VM with no windows that stands between a Space and the internet, as
-//! Pi-hole, Tor or a VPN.
+//! a firewall, Pi-hole, Tor or a VPN.
 //!
 //! The engine says which one this VM is with `ApplianceStart`. From then on the network frames of
 //! the Space, or of the appliance before this one, arrive on the vsock port `APPLIANCE_PORT`.
@@ -16,6 +16,8 @@
 //! - **Pi-hole**: connections are made directly from this VM. Names are answered by Pi-hole's own
 //!   resolver, which says that the name of an ad or a tracker does not exist.
 //! - **VPN**: connections are made directly from this VM, whose only way out is the VPN's tunnel.
+//! - **Firewall**: connections are made directly from this VM, but only those that every firewall of
+//!   the Space allows. Until the engine has sent their lists, nothing is let out.
 //! - **Relay**: connections are made directly from this VM. It is used to test chains of
 //!   appliances.
 //! - **TestVpnServer**: the VPN server that the self-tests connect to, only in an image with the
@@ -30,7 +32,7 @@
 //!    ([`serve_frames`]).
 //! 2. [`state`] tells the engine whether the service is ready; [`exit_check`] and [`hold`] let it
 //!    test that traffic leaves through the service and no other way.
-//! 3. [`set_rules`], [`block`], [`allow`], [`pause`], [`close`] and [`new_path`] change what a
+//! 3. [`set_rules`], [`firewalls`], [`block`], [`allow`], [`pause`], [`close`] and [`new_path`] change what a
 //!    running appliance does.
 //! 4. [`stop`] ends the service before the VM powers off, and keeps Tor's entry guards.
 //!
@@ -44,6 +46,7 @@
 use crate::children::{Held, Start};
 use crate::exit::{self, clean};
 use crate::sys::{locked, signal, unix_now, VsockListener};
+use sealedoff_firewall::List;
 use sealedoff_netbroker::dns::Filter;
 use sealedoff_netbroker::names::{SocksConnector, VirtualNames, VirtualResolver};
 use sealedoff_netbroker::{Broker, Counters, DirectConnector, Policy, PolicySwitch};
@@ -89,7 +92,8 @@ struct Appliance {
     switch: Option<PolicySwitch>,
     /// What all the brokers together carried, refused and looked up.
     counters: Arc<Counters>,
-    /// Whether Tor is suspended for a check. The other services note that themselves.
+    /// Whether Tor or the firewall is suspended for a check. The other services note that
+    /// themselves.
     held: bool,
     /// Why the service did not start. Empty when it did.
     detail: String,
@@ -103,8 +107,29 @@ struct Appliance {
     servers: Vec<std::net::Ipv4Addr>,
     /// The names the user blocked for the Space. Every broker this appliance starts is given them.
     blocked: Vec<String>,
+    /// Firewall only: the lists of the Space's firewalls. `None` until the engine has sent them.
+    firewalls: Option<Vec<List>>,
     /// The processes of the local VPN test server.
     children: Vec<Held>,
+}
+
+impl Appliance {
+    /// Returns the lists that every connection is judged by now. A firewall that has none yet, or
+    /// is held for a check, lets nothing out.
+    fn lists(&self) -> Vec<List> {
+        match (self.role, &self.firewalls) {
+            (ApplianceRole::Firewall, Some(lists)) if !self.held => lists.clone(),
+            (ApplianceRole::Firewall, _) => vec![List::nothing()],
+            _ => Vec::new(),
+        }
+    }
+
+    /// Gives the running broker the lists that hold now.
+    fn judge_again(&self) {
+        if let Some(s) = &self.switch {
+            s.firewalls(self.lists());
+        }
+    }
 }
 
 /// This VM's appliance. `None` until [`start`] was called, and always in an ordinary Space.
@@ -156,6 +181,7 @@ pub fn start(
             filter: Arc::new(Filter::default()),
             servers: Vec::new(),
             blocked: Vec::new(),
+            firewalls: None,
             children: Vec::new(),
         };
         match (role, &vpn) {
@@ -239,6 +265,15 @@ pub fn block(names: Vec<String>) {
         if let Some(s) = &a.switch {
             s.block(names);
         }
+    }
+}
+
+/// Gives a firewall the lists of the Space's firewalls. They hold at once, and connections that they
+/// no longer allow are reset.
+pub fn firewalls(lists: Vec<List>) {
+    if let Some(a) = locked(&APPLIANCE).as_mut() {
+        a.firewalls = Some(lists);
+        a.judge_again();
     }
 }
 
@@ -528,6 +563,7 @@ fn serve_frames() {
             };
             broker.set_counters(a.counters.clone());
             broker.set_blocked(a.blocked.clone());
+            broker.set_firewalls(a.lists());
             broker.close_addresses(a.servers.clone());
             // When another appliance comes after this one, it may be a Tor gateway. Connections to
             // the made-up addresses that gateway handed out are then passed on, because only the
@@ -682,6 +718,12 @@ pub fn state() -> ApplianceState {
     };
     let (ready, progress, detail) = match a.role {
         ApplianceRole::Relay => (true, 100, "relay".to_string()),
+        // The detail tells the engine which lists are in force.
+        ApplianceRole::Firewall => match &a.firewalls {
+            Some(_) if a.held => (false, 100, "held still for a check".into()),
+            Some(lists) => (true, 100, sealedoff_firewall::print(lists)),
+            None => (false, 0, "no lists yet".into()),
+        },
         ApplianceRole::TestVpnServer => (
             a.detail.is_empty(),
             100,
@@ -780,7 +822,7 @@ pub fn exit_check() -> (bool, String) {
 }
 
 /// Suspends the service, so that nothing can leave (Tor or Pi-hole is stopped, a VPN's tunnel is
-/// taken down), or lets it run again. The engine uses this to check that nothing leaves another
+/// taken down, a firewall lets nothing out), or lets it run again. The engine uses this to check that nothing leaves another
 /// way.
 pub fn hold(hold: bool) -> ApplianceState {
     {
@@ -796,6 +838,10 @@ pub fn hold(hold: bool) -> ApplianceState {
                 let sig = if hold { libc::SIGSTOP } else { libc::SIGCONT };
                 signal(t.id() as i32, sig);
                 a.held = hold;
+            }
+            if a.role == ApplianceRole::Firewall {
+                a.held = hold;
+                a.judge_again();
             }
         }
     }

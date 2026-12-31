@@ -94,10 +94,18 @@ pub(crate) fn keep_protection(t: &mut SpaceRecord, s: &SpaceRecord) {
             t.blocked.push(b.clone());
         }
     }
+    // It goes through the firewalls of both.
+    for f in &s.firewalls {
+        if !t.firewalls.contains(f) {
+            t.firewalls.push(f.clone());
+        }
+    }
     t.internet = stricter_way(&t.internet, &s.internet);
     // A network broker holds only so many blocked names and would let the rest through, so with
-    // more names there is no internet at all.
-    if t.blocked.len() > sealedoff_netbroker::MAX_BLOCKED && t.internet != Internet::Airgapped {
+    // more names there is no internet at all. The same holds for its firewalls.
+    let too_many = t.blocked.len() > sealedoff_netbroker::MAX_BLOCKED
+        || t.firewalls.len() > crate::firewalls::MAX_IN_PATH;
+    if too_many && t.internet != Internet::Airgapped {
         t.internet = Internet::Off;
     }
     if !t.internet.appliances().contains(&ApplianceKind::Vpn) {
@@ -219,7 +227,7 @@ impl SpaceManager {
         let d = Kind::Incognito.defaults();
         let chain = incognito
             .as_ref()
-            .map(|r| r.internet.appliances().len())
+            .map(|r| r.chain().len())
             .unwrap_or(d.internet.appliances().len()) as u64;
         let (_, memory_mb) = crate::size::automatic(crate::size::Need::Small, self.host);
         let need_mb = memory_mb + chain * crate::appliances::APPLIANCE_MEMORY_MB;
@@ -297,6 +305,7 @@ impl SpaceManager {
             // What Incognito blocks, and what its Pi-hole lets through. What the source Space's
             // Pi-hole lets through is never taken over.
             blocked: r.blocked.clone(),
+            firewalls: r.firewalls.clone(),
             pihole_allowed: r.pihole_allowed.clone(),
             // What the user chose for Incognito.
             size: r.size,
@@ -318,6 +327,8 @@ impl SpaceManager {
         // Its lines in the feed are removed too.
         self.forget_feed(id);
         self.listening_ends_for(id);
+        // Nothing of what it did on the network is kept either.
+        self.clear_capture(id);
         // A device handed to it goes back before the VM stops (DV-7).
         self.device_back(id, crate::devices::Left::SpaceStopped);
         let stopped = match self.running.remove(id) {

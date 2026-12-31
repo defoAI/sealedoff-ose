@@ -57,6 +57,7 @@ const NOT_WORDS = {
   'Nothing was begun for the Spaces you may see': 'told to an assistant, in English always',
   'Personas and throwaways are never shown': 'told to an assistant, in English always',
   'The websites on this Space’s list': 'told to an assistant, in English always',
+  'The rules of this firewall': 'told to an assistant, in English always',
   'Tell the person': 'told to an assistant, in English always',
   'Hand it to ask': 'told to an assistant, in English always',
   'USB ': 'macOS’s own names for a device’s parts',

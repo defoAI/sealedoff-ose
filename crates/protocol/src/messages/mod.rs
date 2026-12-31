@@ -745,4 +745,9 @@ pub enum HostMsg {
     /// To a builder, after `FetchCatalog`: list the repository's packages that have no window.
     /// Answered with `Tools`, or with a `Notification` titled "catalog" that says why not.
     FetchTools,
+    /// To a firewall: the lists of the firewalls that the Space goes through. All of them have to
+    /// allow a connection. They replace the ones before. Nothing answers it.
+    ApplianceFirewalls {
+        lists: Vec<sealedoff_firewall::List>,
+    },
 }

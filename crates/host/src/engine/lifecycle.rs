@@ -142,7 +142,7 @@ pub(super) async fn overview(app: Shared<'_>) -> Res<spaces::Overview> {
         }
         // A Space's window frame says how it reaches the internet now: checking, through Tor, or
         // offline. Only a frame that changed is redrawn.
-        for s in o.spaces.iter().filter(|s| s.open && s.internet != "normal") {
+        for s in o.spaces.iter().filter(|s| s.open) {
             d.restyle(&s.id);
         }
         o

@@ -96,6 +96,10 @@ pub struct SpaceRecord {
     /// Names the Space never reaches, with their subdomains ("Block … in …").
     #[serde(default)]
     pub blocked: Vec<String>,
+    /// The ids of the firewalls it goes through. All of them have to allow a connection, so their
+    /// order says nothing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub firewalls: Vec<String>,
     /// Names, with their subdomains, that its Pi-hole lets through although a blocklist holds them.
     #[serde(default)]
     pub pihole_allowed: Vec<String>,
@@ -206,6 +210,7 @@ impl SpaceRecord {
             throwaway: false,
             opened_for: None,
             blocked: Vec::new(),
+            firewalls: Vec::new(),
             pihole_allowed: Vec::new(),
             keys_bound: true,
             key_mark: None,
@@ -227,6 +232,17 @@ impl SpaceRecord {
             origin: None,
             by_assistant: None,
         }
+    }
+
+    /// Returns the appliances between the Space and the internet, nearest the Space first: one for
+    /// its firewalls, if it has any, then those of its way to the internet.
+    pub fn chain(&self) -> Vec<appliances::ApplianceKind> {
+        let firewall = match self.internet {
+            appliances::Internet::Off | appliances::Internet::Airgapped => None,
+            _ => (!self.firewalls.is_empty()).then_some(appliances::ApplianceKind::Firewall),
+        };
+        let more = self.internet.appliances().iter().copied();
+        firewall.into_iter().chain(more).collect()
     }
 
     /// Checks whether this is a persona: a Space of the kind Social.
@@ -322,6 +338,8 @@ impl SpaceRecord {
         r.pihole_allowed.retain(|n| now.pihole_allowed.contains(n));
         let more = now.blocked.iter().filter(|n| !self.blocked.contains(n));
         r.blocked.extend(more.cloned());
+        let more = now.firewalls.iter().filter(|f| !self.firewalls.contains(f));
+        r.firewalls.extend(more.cloned());
         if now.internet == appliances::Internet::Off && !self.airgapped() {
             r.internet = appliances::Internet::Off;
         }

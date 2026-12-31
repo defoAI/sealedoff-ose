@@ -14,6 +14,8 @@ test-hooks = []
 
 [dependencies]
 sealedoff-devlog = { path = "../devlog" }
+# What the firewalls of a Space let out, judged here for every connection and lookup.
+sealedoff-firewall = { path = "../firewall" }
 # The Mac's own interface addresses (getifaddrs), refused like the LAN.
 libc = "0.2"
 smoltcp = { version = "0.12", default-features = false, features = ["std", "medium-ethernet", "proto-ipv4", "socket-tcp", "socket-udp", "socket-dhcpv4"] }
@@ -22,6 +24,7 @@ heapless = "0.8"
 getrandom = "0.3"
 
 [dev-dependencies]
+serde_json = "1"
 sealedoff-netbroker = { path = ".", features = ["test-hooks"] }
 tempfile = "3"
 

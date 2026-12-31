@@ -31,6 +31,7 @@
 //! - `filter.rs`: which kinds of frame the engine passes to a Space's appliances.
 //! - `frames.rs`: Ethernet frames over a byte stream.
 //! - `names.rs`: made-up addresses and the SOCKS proxy, for Tor.
+//! - `seen.rs`: what a frame is about, for whoever only watches.
 //! - `stand_ins.rs`: a VPN server on this Mac, for tests.
 //!
 //! Where it fits:
@@ -52,6 +53,7 @@ pub mod filter;
 pub mod frames;
 pub mod names;
 mod packets;
+mod seen;
 #[cfg(feature = "test-hooks")]
 pub mod stand_ins;
 
@@ -69,6 +71,7 @@ pub use counters::{
     clean_host_name, on_list, Counters, FlowView, KEEP_CLOSED, MAX_BLOCKED, MAX_CLOSED,
     RECENT_REFUSED,
 };
+pub use seen::{seen, Seen};
 
 use smoltcp::wire::EthernetAddress;
 use std::net::{Ipv4Addr, SocketAddrV4};
@@ -102,7 +105,7 @@ pub const MAX_RX_QUEUE: usize = 1024;
 /// How many frames are read from a VM before its broker runs again, so that a VM that sends without
 /// pause can't keep its broker from running.
 pub const MAX_FRAMES_PER_PASS: usize = 256;
-/// The most names an allowlist remembers for one address.
+/// The most names an allowlist or a firewall remembers for one address.
 pub const MAX_NAMES_PER_ADDRESS: usize = 16;
 /// The most addresses an allowlist remembers. When there is no room, the address whose last answer
 /// is oldest is forgotten, so random subdomains of an allowed name can't use up memory.

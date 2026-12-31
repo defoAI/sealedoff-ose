@@ -38,6 +38,7 @@ typed.
 | airgapped | Dauerhaft offline | Isolé du réseau | Aislado de la red | Isolato dalla rete | Isolado da internet | Permanent offline | オフライン専用 | 오프라인 전용 | 永久离线 | 隔絕網路 | معزولة عن الشبكة |
 | sealed | Versiegelt | Scellé | Sellado | Sigillato | Lacrado | Verzegeld | 封印済み | 봉인됨 | 已封存 | 已密封 | مختومة |
 | Appliances | Zwischenstationen | Intermédiaires | Intermediarios | Intermediari | Auxiliares | Tussenstations | アプライアンス | 인터넷 도우미 | 联网助手 | 中介站 | الوسطاء |
+| firewall | Firewall (die) | pare-feu | firewall | firewall | firewall | firewall (de) | ファイアウォール | 방화벽 | 防火墙 | 防火牆 | جدار الحماية |
 | Crossings | Übergänge | Passages | Traspasos | Passaggi | Passagens | Overdrachten | 行き来 | 오가는 항목 | 进出 | 進出 | عمليات العبور |
 | Keep running | Weiterlaufen lassen | Garder en marche | Mantener en marcha | Tieni in esecuzione | Manter em execução | Houd actief | 起動したままにする | 계속 실행 | 保持运行 | 持續執行 | الاستمرار في العمل |
 | Social | Social | Social | Social | Social | Social | Sociaal | ソーシャル | 소셜 | 社交 | 社群 | التواصل |

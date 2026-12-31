@@ -47,6 +47,10 @@ pub enum Kind {
     File,
     /// Answers to a Space file's questions, by the id of each question.
     Answers,
+    /// Where a firewall's rule applies: a website, an address, a range or `any`; or its ports.
+    Place,
+    /// A whole firewall, as an object, in the form in which `show firewall` gives it.
+    Firewall,
 }
 
 /// A field that a change or a request to look at something takes.
@@ -161,6 +165,49 @@ const APPS: Field = f(
     Kind::Ids,
     "packages, by the `package` that show apps gives",
 );
+/// The firewall that a change or a request is about.
+const FIREWALL: Field = f(
+    "firewall",
+    Kind::Id,
+    "the firewall, by its id from show firewalls",
+);
+/// The firewalls that a Space is put behind or taken out of.
+const FIREWALLS: Field = f(
+    "firewalls",
+    Kind::Ids,
+    "firewalls, by their ids from show firewalls",
+);
+/// The kinds of traffic that a firewall can turn on or off as a whole.
+pub const TRAFFIC: &[&str] = &["web", "mail", "code", "files", "desktops"];
+/// What can be said of a firewall as a whole.
+const FIREWALL_FIELDS: [Field; 5] = [
+    f(
+        "start",
+        Kind::Choice(&["block", "allow"]),
+        "what happens to a connection that no rule fits; block if left out",
+    ),
+    f(
+        "traffic",
+        Kind::Ids,
+        "the kinds of traffic that may go out, all others may not: web, mail, code, files, \
+        desktops; web means every website there is",
+    ),
+    f(
+        "allow",
+        Kind::Websites,
+        "its whole list of websites that are always allowed, on every port",
+    ),
+    f(
+        "block",
+        Kind::Websites,
+        "its whole list of websites that are always blocked",
+    ),
+    f(
+        "rules",
+        Kind::Firewall,
+        "a whole firewall instead, as `whole` of show firewall gives it; with no other field",
+    ),
+];
 /// Whether to turn something on or off.
 const ON: Field = f("on", Kind::YesNo, "yes or no");
 
@@ -257,6 +304,10 @@ pub const WINDOW_VALUES: &[(&str, &str, &str)] = &[
     ("microphone", "allow", "allow-always"),
     ("unlock", "own-password", "set-password"),
 ];
+
+/// When a change of a firewall needs a yes.
+const FIREWALL_YES: &str = "when it lets out anything that was stopped, gives it another name, \
+    or a Space that is running goes through it";
 
 /// Every change that an assistant can ask for.
 pub const CHANGES: &[Change] = &[
@@ -389,6 +440,111 @@ pub const CHANGES: &[Change] = &[
         name: "unblock-websites",
         does: "Stop blocking websites in a Space.",
         needs: &[SPACE, WEBSITES],
+        takes: &[],
+        settings: false,
+        yes: Yes::Always,
+        alone: false,
+    },
+    Change {
+        name: "make-firewall",
+        does: "Make a firewall: rules for what may go out. No Space goes through it until \
+        add-firewalls. Without fields it lets nothing out.",
+        needs: &[f("name", Kind::Name, "what to call it")],
+        takes: &FIREWALL_FIELDS,
+        settings: false,
+        yes: Yes::Never,
+        alone: false,
+    },
+    Change {
+        name: "set-firewall",
+        does: "Change a firewall for every Space that goes through it. What is left out stays.",
+        needs: &[FIREWALL],
+        takes: &[
+            f("name", Kind::Name, "a new name; its id stays"),
+            FIREWALL_FIELDS[0],
+            FIREWALL_FIELDS[1],
+            FIREWALL_FIELDS[2],
+            FIREWALL_FIELDS[3],
+            FIREWALL_FIELDS[4],
+        ],
+        settings: false,
+        yes: Yes::When(FIREWALL_YES),
+        alone: false,
+    },
+    Change {
+        name: "add-rule",
+        does: "Add a rule to a firewall. The first rule that fits a connection decides, and \
+        rules come before the lists of websites and the kinds of traffic.",
+        needs: &[
+            FIREWALL,
+            f(
+                "action",
+                Kind::Choice(&["block", "allow"]),
+                "what it does with what fits it",
+            ),
+            f(
+                "to",
+                Kind::Place,
+                "example.org and everything under it, *.example.org for only what is under it, \
+                203.0.113.40, 203.0.113.0/24, or any",
+            ),
+        ],
+        takes: &[
+            f(
+                "ports",
+                Kind::Place,
+                "such as 443, 80, 443 or 8000-8100; every port if left out",
+            ),
+            f(
+                "place",
+                Kind::Id,
+                "its number in the list; the first place if left out",
+            ),
+            f("note", Kind::Words, "why it is there"),
+        ],
+        settings: false,
+        yes: Yes::When(FIREWALL_YES),
+        alone: false,
+    },
+    Change {
+        name: "remove-rule",
+        does: "Take a rule out of a firewall.",
+        needs: &[
+            FIREWALL,
+            f(
+                "rule",
+                Kind::Id,
+                "the rule, by its id from show firewall, which is not its number",
+            ),
+        ],
+        takes: &[],
+        settings: false,
+        yes: Yes::When(FIREWALL_YES),
+        alone: false,
+    },
+    Change {
+        name: "delete-firewall",
+        does: "Delete a firewall for good, and take it out of every Space.",
+        needs: &[FIREWALL],
+        takes: &[],
+        settings: false,
+        yes: Yes::Always,
+        alone: true,
+    },
+    Change {
+        name: "add-firewalls",
+        does: "Put a Space behind firewalls, besides those it has. Every one of them has to \
+        allow a connection.",
+        needs: &[SPACE, FIREWALLS],
+        takes: &[],
+        settings: false,
+        yes: Yes::When("when the Space is running"),
+        alone: false,
+    },
+    Change {
+        name: "remove-firewalls",
+        does: "Take firewalls out of a Space's path.",
+        needs: &[SPACE, FIREWALLS],
         takes: &[],
         settings: false,
         yes: Yes::Always,
@@ -597,6 +753,27 @@ pub const SHOWS: &[Show] = &[
         ],
     },
     Show {
+        what: "firewalls",
+        does: "every firewall, and the Spaces you may see that go through it",
+        needs: &[],
+    },
+    Show {
+        what: "firewall",
+        does: "one firewall: its rules in the order they are judged, and `whole`, which \
+        set-firewall takes back as `rules`",
+        needs: &[FIREWALL],
+    },
+    Show {
+        what: "try",
+        does: "whether a connection of a Space would go out, by its settings and its \
+        firewalls, and what decides; nothing is sent",
+        needs: &[
+            SPACE,
+            f("to", Kind::Place, "a website or an address"),
+            f("port", Kind::Place, "the port, 443 for a website"),
+        ],
+    },
+    Show {
         what: "snapshots",
         does: "a Space's snapshots",
         needs: &[SPACE],
@@ -714,6 +891,16 @@ pub const WINDOW_ONLY: &[(&[&str], &str, &str)] = &[
         "Settings; never ask the person to tell you one",
     ),
     (
+        &[
+            "start-capture",
+            "stop-capture",
+            "show-capture",
+            "capture-traffic",
+        ],
+        "recording what a Space sends and gets",
+        "SealedOff's own window; the person reads it, not you",
+    ),
+    (
         &["quit", "agree-to-terms"],
         "quitting SealedOff and agreeing to its terms",
         "SealedOff's own window",
@@ -729,9 +916,10 @@ pub const MAX_WEBSITES: usize = 20;
 pub const MAX_NAME: usize = 40;
 
 /// Returns everything on which the tool and the app must agree, each under its name in this file.
-fn agreed() -> [(&'static str, String); 12] {
+fn agreed() -> [(&'static str, String); 13] {
     [
         ("KINDS", format!("{KINDS:?}")),
+        ("TRAFFIC", format!("{TRAFFIC:?}")),
         ("SETTINGS", format!("{SETTINGS:?}")),
         ("NO_IS_STRICTER", format!("{NO_IS_STRICTER:?}")),
         ("ALSO_CALLED", format!("{ALSO_CALLED:?}")),

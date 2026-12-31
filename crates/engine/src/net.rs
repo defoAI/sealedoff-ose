@@ -129,6 +129,8 @@ pub struct NetHandle {
     pub dropped: Arc<Dropped>,
     /// The packet record of this link, while one is running.
     pub recorder: Arc<std::sync::Mutex<Option<Arc<crate::packets::Recorder>>>>,
+    /// Follows what the Space does on this link, for captures and for what was stopped last.
+    pub watch: Arc<std::sync::Mutex<crate::capture::Watch>>,
     /// Whether the connection to the chain broke. Nothing leaves any more then, and the guard must
     /// close the gate and show it.
     pub broken: Arc<std::sync::atomic::AtomicBool>,
@@ -204,6 +206,7 @@ pub fn start(
         counters: Arc::new(Counters::default()),
         dropped: Arc::new(Dropped::default()),
         recorder: Default::default(),
+        watch: Default::default(),
         broken: Default::default(),
     };
     let h = handle.clone();
@@ -336,11 +339,17 @@ impl Link {
         }
     }
 
+    /// Returns what follows this link. A panic elsewhere while it was held does not end the link.
+    fn watch(&self) -> std::sync::MutexGuard<'_, crate::capture::Watch> {
+        self.h.watch.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     /// Sends one frame to the VM.
     fn give(&self, frame: &[u8]) -> Result<(), Gone> {
         if let Some(r) = &self.rec {
             r.frame(frame);
         }
+        self.watch().got(frame);
         match self.link.send(frame) {
             Ok(_) => Ok(()),
             // If the buffer is full, the frame is dropped, and TCP sends it again. Any other error
@@ -370,6 +379,7 @@ impl Link {
             if let Some(r) = &self.rec {
                 r.frame(frame);
             }
+            self.watch().sent(frame);
             match &mut self.up {
                 Upstream::Broker(b) => b.push_frame(frame.to_vec()),
                 // An address alone lets the VM reach nothing. Without an answer it would give up

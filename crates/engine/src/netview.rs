@@ -128,7 +128,7 @@ impl SpaceManager {
         match &run.chain {
             // The first appliance makes the connections; its guard has its list.
             Some(chain) => {
-                out.via = r.internet.appliances().first().map(|k| k.key());
+                out.via = r.chain().first().map(|k| k.key());
                 let (flows, circuits) = chain.flows();
                 // The names were checked when they arrived, and are cleaned again here because they
                 // are shown.

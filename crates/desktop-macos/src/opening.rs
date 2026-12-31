@@ -207,7 +207,11 @@ impl Desktop {
             };
             let view = Arc::new(SpaceView {
                 id: id.to_string(),
-                frame: Mutex::new(Frame::of(&record).with_net(&eng.network_status(id))),
+                frame: Mutex::new(
+                    Frame::of(&record)
+                        .with_net(&eng.network_status(id))
+                        .with_capture(eng.captured(id)),
+                ),
                 launched: Mutex::default(),
                 launches: Default::default(),
                 faces: Mutex::default(),
@@ -286,6 +290,7 @@ impl Desktop {
         let r = eng.space(id).cloned().ok_or("no such Space")?;
         let look = Frame::of(&r)
             .with_net(&eng.network_status(id))
+            .with_capture(eng.captured(id))
             .mac_look(&self.strings, true);
         eng.show_mac(id, &look)?;
         Ok(())

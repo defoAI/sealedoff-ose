@@ -1252,6 +1252,7 @@ dependencies = [
  "sealedoff-sound-macos",
  "sealedoff-spacefile",
  "sealedoff-window-core",
+ "serde",
  "serde_json",
  "sha2",
  "x25519-dalek",
@@ -1315,6 +1316,7 @@ dependencies = [
  "libc",
  "sealedoff-devlog",
  "sealedoff-engine",
+ "sealedoff-firewall",
  "sealedoff-hypervisor",
  "sealedoff-image",
  "sealedoff-keyring",
@@ -1334,6 +1336,14 @@ dependencies = [
  "unicode-script",
  "unicode-security",
  "zeroize",
+]
+
+[[package]]
+name = "sealedoff-firewall"
+version = "0.9.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1368,6 +1378,7 @@ dependencies = [
  "libc",
  "png",
  "quick-xml",
+ "sealedoff-firewall",
  "sealedoff-netbroker",
  "sealedoff-protocol",
  "sealedoff-spacefile",
@@ -1559,7 +1570,9 @@ dependencies = [
  "heapless",
  "libc",
  "sealedoff-devlog",
+ "sealedoff-firewall",
  "sealedoff-netbroker",
+ "serde_json",
  "smoltcp",
  "tempfile",
 ]
@@ -1601,6 +1614,7 @@ name = "sealedoff-protocol"
 version = "0.9.0"
 dependencies = [
  "postcard",
+ "sealedoff-firewall",
  "sealedoff-spacefile",
  "serde",
  "thiserror",

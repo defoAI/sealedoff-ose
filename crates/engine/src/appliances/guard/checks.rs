@@ -9,12 +9,15 @@
 //! service confirmed, a Pi-hole whose list the Space's own rules hide.
 //!
 //! How it works, for the appliances a chain has:
-//! 1. Tor's clock is right and Tor is ready; the Pi-hole is ready; the VPN's tunnel is up; Tor's
+//! 1. A firewall is given a list for the time of the checks, which allows the names they ask for and
+//!    nothing else; a name that is not on it must be refused. The user's own lists follow at the
+//!    end, before the gate opens.
+//! 2. Tor's clock is right and Tor is ready; the Pi-hole is ready; the VPN's tunnel is up; Tor's
 //!    exit is a Tor exit.
-//! 2. Names are answered by the gateway, and Pi-hole stops a name on its list.
-//! 3. A website is reached, and only through the chain; the address it sees is the VPN's.
-//! 4. What the Space sends around the gateway is dropped.
-//! 5. With an appliance held still, nothing leaves.
+//! 3. Names are answered by the gateway, and Pi-hole stops a name on its list.
+//! 4. A website is reached, and only through the chain; the address it sees is the VPN's.
+//! 5. What the Space sends around the gateway is dropped.
+//! 6. With an appliance held still, nothing leaves.
 //!
 //! Where it fits:
 //! - The guard in `guard.rs` calls `check_all` at the start, after a failure, and for *Test again*.
@@ -23,6 +26,7 @@
 
 use super::*;
 use crate::now;
+use sealedoff_firewall::{Action, Line, List, Ports};
 use sealedoff_netbroker::on_list as under;
 
 /// The Mac's clock and a gateway's may differ by this many seconds (Tor itself tolerates far more).
@@ -36,6 +40,8 @@ const READY_WAIT: Duration = secs(90);
 /// How many seconds a website may take to answer through the chain. Tor may have to build a circuit
 /// for it.
 const SITE_SECS: u8 = 45;
+/// A name that nobody can register, for the check that a firewall refuses what it does not allow.
+const REFUSED_HOST: &str = "firewall-check.sealedoff.invalid";
 /// How many seconds to wait for a website that must not answer. A connection that is possible is
 /// made well within that time.
 const NO_SITE_SECS: u8 = 8;
@@ -109,6 +115,15 @@ impl Guard {
     fn checks(&mut self) -> Result<(), Fail> {
         // First, whether each appliance is ready.
         let (tor, vpn, pihole) = (self.tor_index(), self.vpn_index(), self.pihole_index());
+        let firewall = self.firewall_index();
+        if let Some(f) = firewall {
+            self.check_firewall(f)?;
+        }
+        if self.kinds == [ApplianceKind::Firewall] {
+            self.check_leaks()?;
+            self.check_closed(0, None)?;
+            return self.judge_by_the_user_s(0);
+        }
         if let Some(t) = tor {
             self.check_clock(t)?;
             self.check_tor(t)?;
@@ -139,7 +154,7 @@ impl Guard {
         if let Some(i) = tor.or(vpn).or(pihole) {
             self.check_closed(i, site.as_deref())?;
         }
-        Ok(())
+        firewall.map_or(Ok(()), |f| self.judge_by_the_user_s(f))
     }
 
     /// Returns whether the Space's own rules let it reach `name`.
@@ -158,6 +173,72 @@ impl Guard {
             NetRules::Allowlist(list) if !self.may_reach(CHECK_HOST) => list.first().cloned(),
             _ => Some(CHECK_HOST.into()),
         }
+    }
+
+    /// Gives the firewall `lists`, and waits until it says that it judges by them.
+    fn judge_by(&mut self, f: usize, lists: Vec<List>) -> Result<(), Fail> {
+        let wrong = |e: String| Fail::wrong("firewall", e);
+        let print = sealedoff_firewall::print(&lists);
+        let s = self
+            .sessions
+            .get_mut(f)
+            .ok_or_else(|| Fail::wrong("firewall", "it is not connected"))?;
+        s.send(&HostMsg::ApplianceFirewalls { lists })
+            .map_err(|e| wrong(e.to_string()))?;
+        let st = self.status_of(f).map_err(wrong)?;
+        match st.ready && st.detail == print {
+            true => Ok(()),
+            false => Err(wrong(format!("it did not take its lists: {}", st.detail))),
+        }
+    }
+
+    /// Gives the firewall the lists of the user's firewalls. This is the last thing before the gate
+    /// opens.
+    fn judge_by_the_user_s(&mut self, f: usize) -> Result<(), Fail> {
+        self.judge_by(f, self.w.firewalls.clone())
+    }
+
+    /// Checks that the firewall is there and decides. During the checks it lets through only the
+    /// names that they use, whatever the user's firewalls say; a name that is not among them must be
+    /// refused by the firewall itself, and must not be looked up.
+    fn check_firewall(&mut self, f: usize) -> Result<(), Fail> {
+        let wrong = |e: String| Fail::wrong("firewall", e);
+        self.step("firewall", CheckState::Running, "");
+        let needed = self
+            .site_to_try()
+            .into_iter()
+            .chain([CHECK_HOST.to_string(), STOPPED_HOST.to_string()]);
+        let list = List {
+            // A name on the Space's own list was checked when it was put there.
+            lines: needed
+                .filter_map(|n| n.parse().ok())
+                .map(|to| Line {
+                    action: Action::Allow,
+                    to,
+                    ports: Ports::ANY,
+                })
+                .collect(),
+            start: Action::Block,
+        };
+        self.judge_by(f, vec![list])?;
+        let before = self.status_of(f).map_err(wrong)?;
+        let (found, addr) = self
+            .resolve(REFUSED_HOST)
+            .map_err(|e| Fail::slow("firewall", e))?;
+        let after = self.status_of(f).map_err(wrong)?;
+        if found {
+            return Err(wrong(format!("{REFUSED_HOST} answered {addr}")));
+        }
+        if after.refused <= before.refused {
+            return Err(wrong("it did not see the question".into()));
+        }
+        let n = self.w.firewalls.len();
+        self.step(
+            "firewall",
+            CheckState::Passed,
+            format!("{n} in the path; {REFUSED_HOST} refused"),
+        );
+        Ok(())
     }
 
     /// Checks the Tor gateway's clock. Tor does not work with a clock that is far off, and without
@@ -428,6 +509,7 @@ impl Guard {
         let what = match self.kinds[i] {
             ApplianceKind::Tor => "Tor",
             ApplianceKind::PiHole => "Pi-hole",
+            ApplianceKind::Firewall => "the firewall",
             _ => "the VPN",
         };
         self.step("closed", CheckState::Running, "");

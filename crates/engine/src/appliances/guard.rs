@@ -131,6 +131,8 @@ enum GuardCmd {
     NewPath,
     /// Let these names through. Sent to the Pi-hole.
     Allow(Vec<String>),
+    /// Judge by these firewalls. Sent to the firewall.
+    Firewalls(Vec<sealedoff_firewall::List>),
     PauseFilter(u32),
 }
 
@@ -198,6 +200,11 @@ impl Chain {
     /// Sets the names that the Pi-hole lets through.
     pub fn allow(&self, names: Vec<String>) {
         let _ = self.guard.send(GuardCmd::Allow(names));
+    }
+
+    /// Sets the firewalls that every connection of the Space is judged by.
+    pub fn firewalls(&self, lists: Vec<sealedoff_firewall::List>) {
+        let _ = self.guard.send(GuardCmd::Firewalls(lists));
     }
 
     /// Lets the Pi-hole pass everything for `secs` seconds; 0 ends the pause.
@@ -276,6 +283,8 @@ pub(crate) struct Wiring {
     pub blocked: Vec<String>,
     /// The names its Pi-hole lets through.
     pub allowed: Vec<String>,
+    /// The lists of its firewalls.
+    pub firewalls: Vec<sealedoff_firewall::List>,
 }
 
 /// Starts the guard for a chain whose VMs are running. The guard's thread connects the appliances
@@ -501,6 +510,13 @@ impl Guard {
     /// Returns the place of the Pi-hole in the chain, if it has one.
     fn pihole_index(&self) -> Option<usize> {
         self.kinds.iter().position(|k| *k == ApplianceKind::PiHole)
+    }
+
+    /// Returns the place of the firewall in the chain, if it has one.
+    fn firewall_index(&self) -> Option<usize> {
+        self.kinds
+            .iter()
+            .position(|k| *k == ApplianceKind::Firewall)
     }
 
     /// Asks the Pi-hole what it stopped, for the screen.
@@ -831,6 +847,13 @@ impl Guard {
                     self.w.allowed = names.clone();
                     let pihole = self.pihole_index();
                     broken |= self.change(pihole, HostMsg::ApplianceAllow { names }, paused);
+                }
+                Ok(GuardCmd::Firewalls(lists)) => {
+                    self.w.firewalls = lists.clone();
+                    // While the chain is broken its gate is shut, and the checks give the firewall
+                    // the lists that hold by then.
+                    let i = self.firewall_index().filter(|_| !broken);
+                    broken |= self.change(i, HostMsg::ApplianceFirewalls { lists }, paused);
                 }
                 Ok(GuardCmd::PauseFilter(secs)) => {
                     if let Some(s) = self.pihole_index().and_then(|p| self.sessions.get_mut(p)) {

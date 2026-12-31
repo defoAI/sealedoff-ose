@@ -38,6 +38,8 @@ pub enum Given {
     List(Vec<String>),
     YesNo(bool),
     Answers(BTreeMap<String, String>),
+    /// A whole firewall. Only its form as an object was looked at; the app reads the rest.
+    Firewall(Value),
 }
 
 /// A change that passed the check. It has every field it needs, and no field the table does not
@@ -81,6 +83,13 @@ impl Asked {
             _ => BTreeMap::new(),
         }
     }
+    /// Returns the whole firewall given for field `f`.
+    pub fn firewall(&self, f: &str) -> Option<&Value> {
+        match self.given.get(f) {
+            Some(Given::Firewall(v)) => Some(v),
+            _ => None,
+        }
+    }
     /// Returns whether field `f` was given.
     pub fn has(&self, f: &str) -> bool {
         self.given.contains_key(f)
@@ -103,6 +112,11 @@ pub struct Shown {
     pub website: Option<String>,
     /// The part of a name to look for.
     pub find: Option<String>,
+    /// The firewall, by its id.
+    pub firewall: Option<String>,
+    /// Where a connection is tried to, and its port, as they were written.
+    pub to: Option<String>,
+    pub port: Option<String>,
 }
 
 /// Returns the name in `known` that `said` was probably meant to be, or `None` if none is close.
@@ -261,6 +275,11 @@ fn value(f: &Field, v: &Value) -> Result<Given, Refusal> {
             .map(Given::Text)
             .ok_or_else(|| Refusal::from(Code::NameNotUsable).field(f.name)),
         Kind::Words => said(MAX_NAME).map(Given::Text).ok_or_else(no),
+        Kind::Place => said(253).map(Given::Text).ok_or_else(no),
+        Kind::Firewall => v
+            .as_object()
+            .map(|_| Given::Firewall(v.clone()))
+            .ok_or_else(no),
         Kind::Website => said(253)
             .map(Given::Text)
             .ok_or_else(|| not_a_website(f, v.as_str())),
@@ -402,14 +421,26 @@ fn one(o: &Map<String, Value>, bad: &mut Vec<Refusal>) -> Option<Asked> {
     if change.name == "set-space" && asked.has("erase_each_time") && asked.given.len() > 2 {
         bad.push(Refusal::from(Code::NotTogether).field("erase_each_time"));
     }
+    // A whole firewall leaves nothing for another field to say.
+    if asked.has("rules") {
+        for f in ["start", "traffic", "allow", "block"] {
+            if asked.has(f) {
+                bad.push(Refusal::from(Code::NotTogether).field(f));
+            }
+        }
+    }
     // A change that would change nothing was probably meant to hold a field.
     let says_nothing = match change.name {
         "set-space" => asked.given.len() < 2,
+        "set-firewall" => asked.given.len() < 2,
         "set-settings" => asked.given.is_empty(),
         _ => false,
     };
     if says_nothing && bad.len() == before {
-        let rest = change.fields().map(|f| f.name).filter(|n| *n != "space");
+        let rest = change
+            .fields()
+            .map(|f| f.name)
+            .filter(|n| !matches!(*n, "space" | "firewall"));
         bad.push(Refusal::from(Code::Missing).choose(rest));
     }
     (bad.len() == before).then_some(asked)
@@ -441,7 +472,8 @@ pub fn changes(v: &Value) -> Result<Vec<Asked>, Vec<Refusal>> {
     // The limit for websites holds for the whole list, because one question shows them all.
     let websites: usize = out
         .iter()
-        .filter_map(|a| a.list("websites"))
+        .flat_map(|a| ["websites", "allow", "block"].map(|f| a.list(f)))
+        .flatten()
         .map(<[_]>::len)
         .sum();
     if websites > MAX_WEBSITES {
@@ -460,7 +492,7 @@ pub fn changes(v: &Value) -> Result<Vec<Asked>, Vec<Refusal>> {
     // changed by it.
     let mut seen = std::collections::BTreeSet::new();
     for (i, a) in out.iter().enumerate() {
-        for f in ["space", "template"] {
+        for f in ["space", "template", "firewall"] {
             if a.change.name == "make-space" {
                 continue;
             }
@@ -533,6 +565,9 @@ pub fn show(v: &Value) -> Result<Shown, Vec<Refusal>> {
             space: got.remove("space"),
             website: got.remove("website"),
             find: got.remove("find"),
+            firewall: got.remove("firewall"),
+            to: got.remove("to"),
+            port: got.remove("port"),
         }),
         false => Err(bad),
     }

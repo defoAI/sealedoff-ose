@@ -88,6 +88,16 @@ impl Broker {
                     for ip in &ips {
                         *self.names_of.answered(*ip) = name.clone();
                     }
+                    // The last name asked for is always kept, so that a name that was just looked
+                    // up is the one its connection is judged by.
+                    for ip in &ips {
+                        let names = self.judged_by.answered(*ip);
+                        names.retain(|n| *n != name);
+                        if names.len() >= MAX_NAMES_PER_ADDRESS {
+                            names.remove(0);
+                        }
+                        names.push(name.clone());
+                    }
                 }
                 self.counters.names.fetch_add(1, Ordering::Relaxed);
                 // A name whose addresses were all removed gets NXDOMAIN, as every refused name

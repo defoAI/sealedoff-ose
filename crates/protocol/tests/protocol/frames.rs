@@ -464,4 +464,5 @@ const HOST_MESSAGES: &[&str] = &[
     "Services",
     "ServiceEmpty",
     "FetchTools",
+    "ApplianceFirewalls",
 ];

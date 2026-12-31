@@ -66,6 +66,8 @@ pub struct Frame {
     /// The Space is a persona. Its tag reads "{name} · Social" and its symbol is a round badge with
     /// its initial, so that two personas of one colour can still be told apart.
     pub persona: bool,
+    /// What the Space sends and gets is being captured now. The tag says so, in every window.
+    pub captured: bool,
 }
 
 /// Returns the SF Symbol of a persona: a round badge with the first letter or digit of its name, or
@@ -137,6 +139,7 @@ impl Frame {
             net: None,
             own: r.own.is_some(),
             persona: r.is_persona(),
+            captured: false,
         }
     }
 
@@ -171,8 +174,27 @@ impl Frame {
                 NetState::Preparing | NetState::Checking => Some("piholeChecking"),
                 _ => Some("piholeFailed"),
             },
+            // The same holds for a firewall.
+            (state, false, false)
+                if st
+                    .appliances
+                    .iter()
+                    .any(|a| a.kind == ApplianceKind::Firewall) =>
+            {
+                match state {
+                    NetState::On => None,
+                    NetState::Preparing | NetState::Checking => Some("firewallChecking"),
+                    _ => Some("firewallFailed"),
+                }
+            }
             _ => Some("chain"),
         };
+        self
+    }
+
+    /// Returns the frame with whether what the Space sends and gets is being captured now.
+    pub fn with_capture(mut self, on: bool) -> Frame {
+        self.captured = on;
         self
     }
 
@@ -217,9 +239,13 @@ impl Frame {
         } else {
             name
         };
-        match self.net {
+        let tag = match self.net {
             Some(k) => strings.t(&format!("tag.net.{k}"), &[("tag", &tag)]),
             None => tag,
+        };
+        match self.captured {
+            true => strings.t("tag.captured", &[("tag", &tag)]),
+            false => tag,
         }
     }
 }
@@ -241,6 +267,7 @@ mod tests {
             net: None,
             own: false,
             persona,
+            captured: false,
         };
         let social = strings.t("tag.persona", &[("name", "Night Owl")]);
         assert_ne!(social, "Night Owl");
@@ -251,6 +278,12 @@ mod tests {
         assert_eq!(frame(" émile", true).mark(), "person.crop.circle.fill");
         assert_eq!(frame("", true).mark(), "person.crop.circle.fill");
         assert_eq!(frame("Work", false).tag(&strings), "Work");
+        // A capture is said beside everything else, and by nothing that comes from the Space.
+        let plain = frame("Work", false);
+        let captured = strings.t("tag.captured", &[("tag", "Work")]);
+        assert_ne!(captured, "Work");
+        assert_eq!(plain.clone().with_capture(true).tag(&strings), captured);
+        assert_eq!(plain.with_capture(false).tag(&strings), "Work");
         assert_eq!(frame("Work", false).mark(), sf_symbol(Symbol::People));
         let mut tor = frame("Night Owl", true);
         tor.net = Some("tor");
@@ -272,6 +305,7 @@ mod tests {
                 net: None,
                 own: false,
                 persona: false,
+                captured: false,
             }
             .with_net(&NetStatus::plain(st))
             .net
@@ -288,6 +322,8 @@ mod tests {
             "chain",
             "piholeChecking",
             "piholeFailed",
+            "firewallChecking",
+            "firewallFailed",
         ] {
             assert!(strings.has(&format!("tag.net.{k}")), "{k}");
         }

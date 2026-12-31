@@ -179,6 +179,65 @@ const COMMANDS: &[Subject] = &[
         ],
     ),
     (
+        "Firewalls; --json for a script, --if-version N to change only what was looked at",
+        &[
+            ("firewalls", "every firewall, and the Spaces that use it"),
+            (
+                "firewall show|copy|rename|delete <firewall> [name]",
+                "one firewall: its rules in order",
+            ),
+            (
+                "firewall new <name> [allow|block]",
+                "make one; it blocks what is not allowed",
+            ),
+            (
+                "firewall start <firewall> allow|block",
+                "what happens to what fits no rule",
+            ),
+            (
+                "firewall traffic <firewall> web,mail,code,files,desktops on|off",
+                "whole kinds of traffic",
+            ),
+            (
+                "firewall site <firewall> allow|block|forget <website>",
+                "a website or an address, on every port",
+            ),
+            (
+                "firewall rule add <firewall> allow|block <to|any> [ports] [--at N] [--note TEXT]",
+                "a rule of your own, at the top",
+            ),
+            (
+                "firewall rule set|move|on|off|delete <firewall> <rule> …",
+                "change one, by its id",
+            ),
+            (
+                "firewall use|leave <firewall> <space>",
+                "which Spaces go through it",
+            ),
+            (
+                "firewall export|apply <firewall> <file> [--check]",
+                "a whole firewall as a file; what would differ",
+            ),
+            ("firewall import <file>", "make one from such a file"),
+            (
+                "firewall try <firewall> <to> [port]",
+                "what it would do; nothing is sent",
+            ),
+            (
+                "try <space> <to> [port]",
+                "the same for a Space: its settings and firewalls",
+            ),
+            (
+                "capture <space> [secs] [stopped] [headers] [file] [fetch=a.example]",
+                "open it, and what it sends and gets",
+            ),
+            (
+                "firewall-verify <space>",
+                "on a real VM: what a try says is what happens",
+            ),
+        ],
+    ),
+    (
         "Windows and checks on a real VM",
         &[
             (

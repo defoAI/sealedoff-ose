@@ -19,6 +19,7 @@
 //! - Called by `../door.rs`. The question's window is the one an assistant's request is shown in.
 //! - What makes a Space less protected is decided by `would_loosen` in the engine.
 
+use super::firewalls;
 use super::with_engine;
 use super::words::{self, Val};
 use crate::call::Args;
@@ -27,9 +28,10 @@ use sealedoff_desktop_macos::projects::AgainView;
 use sealedoff_desktop_macos::Strings;
 use sealedoff_engine::appliances::{ApplianceKind, Internet};
 use sealedoff_engine::assistants::{Said, Wanted};
+use sealedoff_engine::firewalls::{Firewall, Wrong};
 use sealedoff_engine::microphone::Microphone;
 use sealedoff_engine::opening::Period;
-use sealedoff_engine::{SpaceManager, SpaceRecord};
+use sealedoff_engine::{EngineError, SpaceManager, SpaceRecord};
 use sealedoff_policy::{Endpoint, Unlock};
 use serde::de::DeserializeOwned;
 use std::sync::Mutex;
@@ -91,6 +93,44 @@ const RULES: &[(&str, Rule)] = &[
         let r = n.space()?;
         Ok((n.on()? && !r.keep_running)
             .then(|| n.about(&r.name, "keep.askTitle", "keep.askBody", "keep.askOk")))
+    }),
+    ("change_firewall", |n| n.change_firewall()),
+    ("delete_firewall", |n| {
+        let id: String = n.arg("id")?;
+        let f = n.m.firewall(&id).map_err(|e| explain(e.into()))?;
+        let name = f.firewall.name.clone();
+        let mut q = n.about(
+            &name,
+            "sure.fw.delete",
+            "sure.fw.delete.body",
+            "sure.fw.delete.ok",
+        );
+        let users = firewalls::users(n.m, &id);
+        q.body = joined([words::body(n.t, users.iter()), q.body]);
+        Ok(Some(q))
+    }),
+    ("set_firewalls", |n| n.set_firewalls()),
+    ("start_capture", |n| {
+        let r = n.space()?;
+        Ok(Some(n.about(
+            &r.name,
+            "sure.capture",
+            "sure.capture.body",
+            "netv.recordOk",
+        )))
+    }),
+    ("save_capture", |n| {
+        let r = n.space()?;
+        let body = match n.arg::<bool>("headersOnly")? {
+            true => "sure.capture.saveHeads",
+            false => "sure.capture.saveAll",
+        };
+        Ok(Some(n.about(
+            &r.name,
+            "sure.capture.save",
+            body,
+            "template.save",
+        )))
     }),
     ("set_forgets", |n| {
         let r = n.space()?;
@@ -412,6 +452,12 @@ const RULES: &[(&str, Rule)] = &[
 const UNASKED: &[&str] = &[
     // Looking.
     "all_snapshots",
+    "captures",
+    "firewalls",
+    "read_rule",
+    "read_site",
+    "stopped_last",
+    "try_connection",
     "assistants",
     "audit",
     "claims",
@@ -489,6 +535,8 @@ const UNASKED: &[&str] = &[
     "create_mac",
     "create_persona",
     "duplicate_template",
+    // A new firewall stops nothing and opens nothing until a Space goes through it.
+    "make_firewall",
     "new_template",
     "save_space_apps",
     "add_tools",
@@ -508,6 +556,9 @@ const UNASKED: &[&str] = &[
     "space_file_choose",
     "space_file_unlock",
     "stop_record",
+    // A capture is in memory only: stopping it keeps it, and clearing it takes nothing else away.
+    "clear_capture",
+    "stop_capture",
     "unlock_window",
     "vpn_choose",
     "vpn_forget",
@@ -696,6 +747,12 @@ pub(crate) fn answered(yes: bool) {
     }
 }
 
+/// Joins the parts of a question's text that are not empty.
+fn joined(parts: [String; 2]) -> String {
+    let full: Vec<String> = parts.into_iter().filter(|p| !p.is_empty()).collect();
+    full.join("\n\n")
+}
+
 /// Returns a name that the app sent as one short line, so that it can't add lines to a question.
 fn shown(name: &str) -> String {
     let one: String = name
@@ -839,6 +896,70 @@ impl Now<'_> {
             (false, false, _) => return Ok(Some(general)),
         };
         Ok(Some(self.about(&r.name, title, body, yes)))
+    }
+
+    /// Asks before a firewall lets out something that it stopped, or gets another name.
+    fn change_firewall(&self) -> Res<Option<Question>> {
+        let id: String = self.arg("id")?;
+        let new: Firewall = self.arg("firewall")?;
+        let kept = self.m.firewall(&id).map_err(|e| explain(e.into()))?;
+        // The command is refused if the firewall is another one by then. So what is compared here
+        // is what will be changed.
+        if self.arg::<u64>("version")? != kept.version {
+            return Err(explain(EngineError::from(Wrong::Changed).into()));
+        }
+        let was = &kept.firewall;
+        let opens = firewalls::opens(self.m, &id, &new);
+        // The name is how the user knows a firewall in every other question. That of one that no
+        // Space goes through is in none.
+        let used = !self.m.uses_firewall(&id).is_empty();
+        if !opens && (new.name == was.name || !used) {
+            return Ok(None);
+        }
+        // A name that can't be used is refused by the engine, with its reason, and has no question.
+        if new.check().is_err() {
+            return Ok(None);
+        }
+        let mut safe = new.clone();
+        safe.name = shown(&new.name);
+        let title = match opens {
+            true => "sure.fw.opens",
+            false => "sure.rename",
+        };
+        let mut q = self.about(&was.name, title, title, "sure.settings.ok");
+        let lines = firewalls::differs(&was.name, Some(was), &safe);
+        let users = firewalls::users(self.m, &id);
+        q.body = joined([
+            words::body(self.t, lines.iter()),
+            words::body(self.t, users.iter()),
+        ]);
+        Ok(Some(q))
+    }
+
+    /// Asks before a Space goes through fewer firewalls, if it can reach more then.
+    fn set_firewalls(&self) -> Res<Option<Question>> {
+        let r = self.space()?;
+        let new: Vec<String> = self.arg("firewalls")?;
+        if !firewalls::path_opens(self.m, r, &new) {
+            return Ok(None);
+        }
+        let gone: Vec<String> = r
+            .firewalls
+            .iter()
+            .filter(|f| !new.contains(f))
+            .cloned()
+            .collect();
+        let mut q = self.about(
+            &r.name,
+            "sure.settings",
+            "sure.settings",
+            "sure.settings.ok",
+        );
+        let line = words::line("ask.fw.leaves")
+            .is("name", &r.name)
+            .with("firewalls", firewalls::names(self.m, &gone));
+        q.body = words::body(self.t, std::iter::once(&line));
+        Ok(Some(q))
     }
 
     /// Asks before the VPN's file is erased.

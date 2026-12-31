@@ -24,7 +24,10 @@ languages is in [`words/lang/GLOSSARY.md`](../words/lang/GLOSSARY.md).
 | **base** | The signed Alpine image every template is built on | |
 | **root**, **home** | A Space's two disks: the system, thrown away at every start, and its files, kept | |
 | **builder** | The VM a template is built in | |
-| **appliance** | A small VM with no windows between a Space and the internet: Pi-hole, Tor or a VPN | net qube, gateway, relay |
+| **appliance** | A small VM with no windows between a Space and the internet: a firewall, Pi-hole, Tor or a VPN | net qube, gateway, relay |
+| **firewall** | A named list of rules for what the Spaces behind it may connect to | policy, ACL |
+| **starting point** | What a firewall does with a connection that no rule fits: allow or block | default policy |
+| **capture** | What a Space sends and gets, kept because the user asked for it, for a time | sniff, trace |
 | **path**, **chain** | A Space's appliances in order | |
 | **gate** | What holds a Space's traffic back until every network check has passed | |
 | **broker** | The network stack in the engine (and in appliances) that ends a VM's connections and makes them again | |

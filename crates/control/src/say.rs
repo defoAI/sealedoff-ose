@@ -26,9 +26,11 @@ fn values(k: Kind) -> String {
         Kind::Choice(all) => all.join(", "),
         Kind::YesNo => "true, false".into(),
         Kind::Websites | Kind::Ids => "a list".into(),
-        Kind::Answers => "an object".into(),
+        Kind::Answers | Kind::Firewall => "an object".into(),
         Kind::File => "a whole path".into(),
-        Kind::Name | Kind::Words | Kind::Space | Kind::Id | Kind::Website => "text".into(),
+        Kind::Name | Kind::Words | Kind::Space | Kind::Id | Kind::Website | Kind::Place => {
+            "text".into()
+        }
     }
 }
 
@@ -41,9 +43,14 @@ fn schema_of(f: &Field) -> Value {
             json!({"type": "array", "items": {"type": "string"}, "maxItems": crate::table::MAX_WEBSITES})
         }
         Kind::Answers => json!({"type": "object", "additionalProperties": {"type": "string"}}),
-        Kind::Name | Kind::Words | Kind::Space | Kind::Id | Kind::Website | Kind::File => {
-            json!({"type": "string"})
-        }
+        Kind::Firewall => json!({"type": "object"}),
+        Kind::Name
+        | Kind::Words
+        | Kind::Space
+        | Kind::Id
+        | Kind::Website
+        | Kind::Place
+        | Kind::File => json!({"type": "string"}),
     };
     if let Some(o) = v.as_object_mut() {
         o.insert("description".into(), f.does.into());

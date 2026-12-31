@@ -307,6 +307,7 @@ impl Validate for HostMsg {
                 names.len() <= MAX_RULE_NAMES && names.iter().all(|n| host_name_ok(n)),
                 "blocked names",
             ),
+            HostMsg::ApplianceFirewalls { lists } => check(firewalls_ok(lists), "firewalls"),
             HostMsg::NetProbe { probe } => {
                 let time = |secs: &u8| check((1..=60).contains(secs), "probe time");
                 match probe {

@@ -152,6 +152,7 @@ impl SpaceManager {
         let Some(mut r) = self.running.remove(id) else {
             return Ok(());
         };
+        self.end_capture(id, crate::capture::Ended::SpaceStopped);
         // A Mac Space is first asked to shut down by itself, so that its disk is left clean. If it
         // doesn't in time, it is stopped anyway.
         let cut_short = r.mac
@@ -221,6 +222,7 @@ impl SpaceManager {
     pub fn lock_all(&mut self) -> Result<(), EngineError> {
         let ids = self.running_ids();
         let first = self.close(&ids, Closing::Asked);
+        self.clear_captures();
         self.end_session();
         first.map_or(Ok(()), Err)
     }
@@ -340,6 +342,7 @@ impl SpaceManager {
         }
         self.forget_own_files(id)?;
         self.device_rules_forget(id);
+        self.clear_capture(id);
         // The disks can't be read any more, so a file that can't be deleted is only logged.
         for file in [
             self.top_path(id),

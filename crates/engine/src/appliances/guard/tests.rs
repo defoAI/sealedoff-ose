@@ -47,6 +47,20 @@ struct Faults {
     ads_go_elsewhere: bool,
     /// A VPN chain: the check service does not answer through it.
     no_check_service: bool,
+    /// A firewall answers for a name that it should refuse.
+    firewall_lets_all: bool,
+    /// A firewall does not take the lists it is given.
+    firewall_keeps_lists: bool,
+}
+
+/// The one firewall of the user's in these tests.
+fn the_user_s() -> sealedoff_firewall::List {
+    let mut f = sealedoff_firewall::Firewall::new("x", sealedoff_firewall::Action::Block);
+    f.set_site(
+        "bank.example".parse().unwrap(),
+        Some(sealedoff_firewall::Action::Allow),
+    );
+    f.list()
 }
 
 /// What the fake appliances and the fake Space share: their faults, and counts of what they did.
@@ -66,13 +80,25 @@ struct World {
     held: AtomicBool,
     /// The gateways hang up whenever they are asked something, as if their agents had died.
     gone: AtomicBool,
-    /// How many names the gateway has answered.
+    /// How many names the gateway has answered, and how many a firewall refused.
     lookups: AtomicU64,
+    refused: AtomicU64,
+    /// The lists that a firewall was given, one after the other.
+    lists: Mutex<Vec<Vec<sealedoff_firewall::List>>>,
     /// How many connections the gateway has carried.
     carried: AtomicU64,
     space_net: NetHandle,
     /// What the Mac's broker counts for the last appliance.
     last: Arc<Counters>,
+}
+
+impl World {
+    /// Returns whether the firewall refuses to look `name` up, by the lists it has now.
+    fn refuses(&self, name: &str) -> bool {
+        let all = self.lists.lock().unwrap();
+        let now = all.last().map(Vec::as_slice).unwrap_or_default();
+        !now.iter().all(|l| l.may_look_up(name))
+    }
 }
 
 /// Plays an agent on socket `s`: that of a gateway of `kind`, or the Space's own for `None`.
@@ -96,8 +122,11 @@ fn agent(mut s: UnixStream, w: Arc<World>, kind: Option<ApplianceKind>) {
             time: now(),
             lookups: w.lookups.load(Ordering::SeqCst),
             carried: w.carried.load(Ordering::SeqCst),
-            refused: 0,
-            detail: String::new(),
+            refused: w.refused.load(Ordering::SeqCst),
+            detail: match w.lists.lock().unwrap().last() {
+                Some(l) if kind == Some(ApplianceKind::Firewall) => sealedoff_firewall::print(l),
+                _ => String::new(),
+            },
         })
     };
     loop {
@@ -120,6 +149,13 @@ fn agent(mut s: UnixStream, w: Arc<World>, kind: Option<ApplianceKind>) {
                 HostMsg::Hold { hold } if gateway => {
                     w.held.store(hold, Ordering::SeqCst);
                     Some(state(&w))
+                }
+                HostMsg::ApplianceFirewalls { lists } => {
+                    let mut all = w.lists.lock().unwrap();
+                    if !(w.f.firewall_keeps_lists && !all.is_empty()) {
+                        all.push(lists);
+                    }
+                    None
                 }
                 HostMsg::ExitCheck if gateway => Some(GuestMsg::ExitChecked {
                     is_tor: !w.f.not_tor && kind == Some(ApplianceKind::Tor),
@@ -153,6 +189,14 @@ fn agent(mut s: UnixStream, w: Arc<World>, kind: Option<ApplianceKind>) {
                         if !w.f.ignores_list
                             && w.list.as_ref().is_some_and(|l| !l.contains(&name)) =>
                     {
+                        GuestMsg::Probed {
+                            ok: false,
+                            detail: "no address for that name".into(),
+                        }
+                    }
+                    // The firewall looks up only what a list of its own could allow.
+                    Probe::Resolve { name } if !w.f.firewall_lets_all && w.refuses(&name) => {
+                        w.refused.fetch_add(1, Ordering::SeqCst);
                         GuestMsg::Probed {
                             ok: false,
                             detail: "no address for that name".into(),
@@ -288,6 +332,8 @@ impl Rig {
             held: AtomicBool::new(false),
             gone: AtomicBool::new(false),
             lookups: AtomicU64::new(0),
+            refused: AtomicU64::new(0),
+            lists: Mutex::new(Vec::new()),
             carried: AtomicU64::new(0),
             space_net: space_net.clone(),
             last: last.clone(),
@@ -318,6 +364,7 @@ impl Rig {
             vpn: None,
             blocked: Vec::new(),
             allowed: Vec::new(),
+            firewalls: vec![the_user_s()],
             rules: match &list {
                 Some(l) => NetRules::Allowlist(l.clone()),
                 None => NetRules::Direct,
@@ -769,6 +816,7 @@ fn a_guard_that_outlives_its_chain_leaves_the_link_alone() {
             vpn: None,
             blocked: Vec::new(),
             allowed: Vec::new(),
+            firewalls: vec![the_user_s()],
         },
         kinds: vec![ApplianceKind::Tor],
         status: rig.status.clone(),
@@ -785,4 +833,103 @@ fn a_guard_that_outlives_its_chain_leaves_the_link_alone() {
     g.fail(Fail::slow("path", "no answer"));
     assert_eq!(rig.space_net.gate(), Gate::Open);
     assert_eq!(rig.status.lock().unwrap().state, NetState::On);
+}
+
+/// Returns a rig whose checks are over.
+fn checked(f: Faults, kinds: &[ApplianceKind]) -> Rig {
+    let rig = Rig::start(f, None, kinds);
+    let until = Instant::now() + Duration::from_secs(20);
+    while !matches!(rig.state(), NetState::On | NetState::Failed) && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    rig
+}
+
+/// The user's firewall allows only their bank. The checks still pass, no website is asked, and the
+/// user's lists are in force before the gate opens.
+#[test]
+fn a_firewall_alone_is_checked_without_asking_a_website() {
+    let rig = checked(Faults::default(), &[ApplianceKind::Firewall]);
+    let st = rig.status.lock().unwrap().clone();
+    assert_eq!(st.state, NetState::On, "{st:#?}");
+    assert!(st.steps.iter().all(|s| s.state == CheckState::Passed));
+    let keys: Vec<_> = st.steps.iter().map(|s| s.key).collect();
+    assert_eq!(keys, ["start", "firewall", "leaks", "closed"]);
+    assert_eq!(
+        rig.w.runs.load(Ordering::SeqCst),
+        0,
+        "no name was looked up"
+    );
+    let given = rig.w.lists.lock().unwrap().clone();
+    assert_eq!(given.last(), Some(&vec![the_user_s()]));
+    assert!(
+        !given[0].iter().all(|l| l.may_look_up("bank.example")),
+        "during the checks the Space's apps reach nothing of the user's"
+    );
+    rig.chain.stop();
+}
+
+#[test]
+fn a_firewall_in_front_of_tor_lets_the_checks_through_and_then_only_the_user_s() {
+    let rig = checked(
+        Faults::default(),
+        &[ApplianceKind::Firewall, ApplianceKind::Tor],
+    );
+    let st = rig.status.lock().unwrap().clone();
+    assert_eq!(st.state, NetState::On, "{st:#?}");
+    assert_eq!(rig.space_net.gate(), Gate::Open);
+    let last = rig.w.lists.lock().unwrap().last().cloned();
+    assert_eq!(last, Some(vec![the_user_s()]));
+    rig.chain.stop();
+}
+
+#[test]
+fn a_firewall_that_does_not_decide_keeps_the_space_offline() {
+    for set in [
+        (|f: &mut Faults| f.firewall_lets_all = true) as fn(&mut Faults),
+        |f| f.firewall_keeps_lists = true,
+    ] {
+        let mut f = Faults::default();
+        set(&mut f);
+        let rig = checked(f, &[ApplianceKind::Firewall]);
+        let st = rig.status.lock().unwrap().clone();
+        assert_eq!(failed_at(&st), Some("firewall"), "{st:#?}");
+        assert_eq!(rig.space_net.gate(), Gate::Closed);
+        rig.chain.stop();
+    }
+    let f = Faults {
+        reaches_when_held: true,
+        ..Faults::default()
+    };
+    let rig = checked(f, &[ApplianceKind::Firewall]);
+    assert_eq!(failed_at(&rig.status.lock().unwrap()), Some("closed"));
+    rig.chain.stop();
+}
+
+/// A change reaches a running firewall at once, and *Test again* ends with the lists as they are
+/// then.
+#[test]
+fn a_changed_firewall_is_given_to_the_running_one() {
+    let rig = checked(Faults::default(), &[ApplianceKind::Firewall]);
+    let new = vec![sealedoff_firewall::List::nothing()];
+    rig.chain.firewalls(new.clone());
+    let has = |want: &Vec<sealedoff_firewall::List>| {
+        let until = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < until {
+            if rig.w.lists.lock().unwrap().last() == Some(want) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        false
+    };
+    assert!(has(&new));
+    let before = rig.w.lists.lock().unwrap().len();
+    rig.chain.recheck();
+    let until = Instant::now() + Duration::from_secs(10);
+    while rig.w.lists.lock().unwrap().len() < before + 2 && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(has(&new) && rig.comes_to(NetState::On));
+    rig.chain.stop();
 }

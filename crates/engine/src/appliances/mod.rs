@@ -3,8 +3,8 @@
 
 //! Appliances: small virtual machines without windows that stand between a Space and the internet.
 //!
-//! An appliance is a Pi-hole, Tor or a VPN. A Space's record can name several; together they are
-//! its *chain*, listed nearest the Space first. A program inside the Space cannot go around them,
+//! An appliance is a firewall, a Pi-hole, Tor or a VPN. A Space's record can name several; together
+//! they are its *chain*, listed nearest the Space first. A program inside the Space cannot go around them,
 //! because the Space's network link leads to the first appliance and nowhere else:
 //!
 //! ```text
@@ -61,7 +61,7 @@ pub const STOPPED_HOST: &str = "ad.doubleclick.net";
 /// name is known to every build, because an older build may have left this template in a record.
 pub const VPN_TEST_TEMPLATE: &str = "vpn-test-server";
 /// The most appliances that one chain may have.
-pub const MAX_CHAIN: usize = 4;
+pub const MAX_CHAIN: usize = 5;
 /// The number of processors of one appliance VM.
 pub const APPLIANCE_CPUS: u32 = 1;
 /// The memory of one appliance VM, in MB. Tor's client needs well under this.
@@ -91,15 +91,20 @@ pub enum ApplianceKind {
     /// The Space's traffic leaves only through a VPN tunnel (WireGuard or OpenVPN). Always last
     /// in a chain: its own traffic is UDP to its servers, which only the Mac carries.
     Vpn,
+    /// Lets out only what every firewall of the Space allows. Always first in a chain, where names
+    /// and real addresses can still be seen. It is not named in a record's [`Internet`]: a Space has
+    /// it when its record names firewalls ([`crate::SpaceRecord::chain`]).
+    Firewall,
 }
 
 impl ApplianceKind {
     /// Every kind of appliance.
-    pub const ALL: [ApplianceKind; 4] = [
+    pub const ALL: [ApplianceKind; 5] = [
         ApplianceKind::Tor,
         ApplianceKind::Relay,
         ApplianceKind::PiHole,
         ApplianceKind::Vpn,
+        ApplianceKind::Firewall,
     ];
 
     /// Returns the name of the kind in records, VM names and the app's strings.
@@ -109,6 +114,7 @@ impl ApplianceKind {
             ApplianceKind::Relay => "relay",
             ApplianceKind::PiHole => "pihole",
             ApplianceKind::Vpn => "vpn",
+            ApplianceKind::Firewall => "firewall",
         }
     }
 
@@ -119,6 +125,7 @@ impl ApplianceKind {
             "relay" => Some(ApplianceKind::Relay),
             "pihole" => Some(ApplianceKind::PiHole),
             "vpn" => Some(ApplianceKind::Vpn),
+            "firewall" => Some(ApplianceKind::Firewall),
             _ => None,
         }
     }
@@ -127,7 +134,8 @@ impl ApplianceKind {
     pub fn template(self) -> &'static str {
         match self {
             ApplianceKind::Tor => TOR_TEMPLATE,
-            ApplianceKind::Relay => "empty",
+            // Both are only the agent, which every template has.
+            ApplianceKind::Relay | ApplianceKind::Firewall => "empty",
             ApplianceKind::PiHole => PIHOLE_TEMPLATE,
             ApplianceKind::Vpn => VPN_TEMPLATE,
         }
@@ -149,6 +157,7 @@ impl ApplianceKind {
             ApplianceKind::Relay => ApplianceRole::Relay,
             ApplianceKind::PiHole => ApplianceRole::PiHole,
             ApplianceKind::Vpn => ApplianceRole::Vpn,
+            ApplianceKind::Firewall => ApplianceRole::Firewall,
         }
     }
 
@@ -158,7 +167,9 @@ impl ApplianceKind {
         match self {
             // Tor needs addresses only (relays); a name lookup from it would be a leak.
             ApplianceKind::Tor => Policy::Addresses,
-            ApplianceKind::Relay | ApplianceKind::PiHole => Policy::Direct,
+            ApplianceKind::Relay | ApplianceKind::PiHole | ApplianceKind::Firewall => {
+                Policy::Direct
+            }
             // Only the VPN's servers. The guard fills them in from the VPN's file when the chain
             // starts.
             ApplianceKind::Vpn => Policy::Endpoints(Vec::new()),
@@ -214,6 +225,8 @@ pub enum BadChain {
     Twice,
     #[error("Pi-hole goes before Tor: after it there are no names to check")]
     PiHoleAfterTor,
+    #[error("a Space gets its firewalls by their names, and they always come first")]
+    Firewall,
 }
 
 impl Internet {
@@ -248,6 +261,9 @@ impl Internet {
         let mut seen = std::collections::HashSet::new();
         if !k.iter().all(|x| seen.insert(*x)) {
             return Err(BadChain::Twice.into());
+        }
+        if k.contains(&ApplianceKind::Firewall) {
+            return Err(BadChain::Firewall.into());
         }
         // A VPN's tunnel is UDP to its servers: only the Mac carries that, so it goes last
         // ("Tor, then the VPN"; never a VPN through Tor, which carries no UDP).
@@ -371,10 +387,19 @@ pub struct Stopped {
 }
 
 /// Returns the keys of the checks that a chain of `kinds` runs, in the order the screen lists them.
+///
+/// A chain of a firewall alone asks no website: there is nothing to show about the way out, which is
+/// the Mac's own, and a Space that may reach only one place should not make the Mac ask another.
 pub fn step_keys(kinds: &[ApplianceKind]) -> Vec<&'static str> {
+    if kinds == [ApplianceKind::Firewall] {
+        return vec!["start", "firewall", "leaks", "closed"];
+    }
     let tor = kinds.contains(&ApplianceKind::Tor);
     let vpn = kinds.contains(&ApplianceKind::Vpn);
     let mut k = vec!["start"];
+    if kinds.contains(&ApplianceKind::Firewall) {
+        k.push("firewall");
+    }
     if kinds.contains(&ApplianceKind::PiHole) {
         k.push("pihole");
     }
@@ -392,7 +417,7 @@ pub fn step_keys(kinds: &[ApplianceKind]) -> Vec<&'static str> {
         k.push("exit");
     }
     k.push("leaks");
-    if tor || vpn || kinds.contains(&ApplianceKind::PiHole) {
+    if kinds.iter().any(|k| *k != ApplianceKind::Relay) {
         k.push("closed");
     }
     k

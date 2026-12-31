@@ -45,6 +45,7 @@
 #![allow(clippy::result_large_err)]
 
 mod acts;
+mod firewalls;
 mod serve;
 pub(crate) mod sure;
 mod views;

@@ -171,6 +171,11 @@ pub struct SpaceManager {
     pub(crate) clipboard: crossings::Clipboard,
     /// The *Always allow* rules (`rules.json`).
     pub(crate) rules: sealedoff_policy::Rules,
+    /// The captures of Spaces, running or ended, by Space. They are in memory only.
+    pub(crate) captures:
+        BTreeMap<String, std::sync::Arc<std::sync::Mutex<crate::capture::Capture>>>,
+    /// The firewalls (`firewalls.json`), by id.
+    pub(crate) firewalls: BTreeMap<String, crate::firewalls::Kept>,
     /// Spaces that forget and have ended, until the app takes them from here.
     pub(crate) ended: Vec<throwaways::EndedSpace>,
     /// Returns how much memory is free now. Tests set their own.
@@ -278,6 +283,8 @@ impl SpaceManager {
             accounts: accounts::running_as_root(),
             keyring: None,
             clipboard: crossings::Clipboard::default(),
+            captures: BTreeMap::new(),
+            firewalls: BTreeMap::new(),
             rules: Default::default(),
             dir: dir.to_path_buf(),
             base,

@@ -176,6 +176,10 @@ and updates through Tor (UP-21, UP-22, UP-24, UP-25).
 | NW-6 | **Airgapped**: chosen when a Space is made and never changed; its VM never has a network device; the engine refuses every change of its internet or settings. The first run makes the Vault so (KeePassXC) |
 | NW-7 | A Space's blocked websites (and their subdomains) are kept on its record and refused by its broker, or its first appliance, at names and for open connections |
 | NW-9 | **Pi-hole** in a Space's path: ads and trackers stopped by name for every app in it, checked before anything goes out, offline when it stops; a website let through per Space, a pause that ends by itself; no web page, no log |
+| NW-10 | **Firewalls**: a named list of rules by name (with what is under it), IPv4 address or range, and port; the first rule that fits decides, then the starting point (allow or block). One serves any number of Spaces; a Space goes through up to 8, and all have to allow a connection for the same name. Judged in an appliance VM nearest the Space, before Pi-hole, Tor and a VPN; a change holds at once and cuts what it no longer allows |
+| NW-11 | A name is looked up only if a rule could allow it on some port. A firewall never allows what NW-1, NW-2, NW-3 or NW-7 refuse |
+| NW-12 | Firewalls are one sealed record. If its seal does not hold, each keeps what it blocks and loses what it allows; a Space whose firewall is gone stays offline. What can't be read, a rule for everything and a public suffix are refused with the reason. A change that lets out anything that was stopped, worked out from the rules before and after, needs the user's yes |
+| NW-13 | A **capture** of what one Space sends and gets, made on the Mac's side of its link: started by the user for a time of at most an hour, shown on the frame of the Space's windows, in memory only (64 MB) until it is saved, gone when it is cleared, when all Spaces are locked and at quit. Each connection says whether it was let out, or which firewall and rule stopped it. An assistant can neither start nor read one |
 
 ## Keys and locking
 
