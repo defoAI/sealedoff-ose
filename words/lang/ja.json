@@ -467,6 +467,7 @@
  "running.doing.windows.one": "{busy}、1個のウインドウを表示中",
  "running.doing.windows.many": "{busy}、{n}個のウインドウを表示中",
  "running.net.open": "オンライン · すべてのWebサイト",
+ "running.net.firewall": "オンライン · ファイアウォール経由",
  "running.net.strict": "リストにあるWebサイトのみ",
  "running.net.strictBlocked.many": "リストにあるWebサイトのみ · {n}件をブロック",
  "running.net.offline": "インターネットなし",

@@ -467,6 +467,7 @@
  "running.doing.windows.one": "{busy}, 윈도우 1개 열림",
  "running.doing.windows.many": "{busy}, 윈도우 {n}개 열림",
  "running.net.open": "온라인 · 모든 웹사이트",
+ "running.net.firewall": "온라인 · 방화벽을 거침",
  "running.net.strict": "목록에 있는 웹사이트만",
  "running.net.strictBlocked.many": "목록에 있는 웹사이트만 · {n}개 차단됨",
  "running.net.offline": "인터넷 없음",

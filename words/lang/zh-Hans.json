@@ -467,6 +467,7 @@
  "running.doing.windows.one": "{busy}，已打开 1 个窗口",
  "running.doing.windows.many": "{busy}，已打开 {n} 个窗口",
  "running.net.open": "在线 · 任何网站",
+ "running.net.firewall": "在线 · 经过防火墙",
  "running.net.strict": "仅限列表中的网站",
  "running.net.strictBlocked.many": "仅限列表中的网站 · 已阻止 {n} 个",
  "running.net.offline": "不联网",

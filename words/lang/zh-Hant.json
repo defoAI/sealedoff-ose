@@ -467,6 +467,7 @@
  "running.doing.windows.one": "{busy}，已打開 1 個視窗",
  "running.doing.windows.many": "{busy}，已打開 {n} 個視窗",
  "running.net.open": "已連線 · 任何網站",
+ "running.net.firewall": "已連線 · 經過防火牆",
  "running.net.strict": "僅限清單上的網站",
  "running.net.strictBlocked.many": "僅限清單上的網站 · 已封鎖 {n} 個",
  "running.net.offline": "無網際網路",

@@ -114,11 +114,11 @@ pub fn sure(title: &str, body: &str) -> Option<bool> {
 }
 
 /// Returns the questions that the engine asked since the last call. With `no`, the next one is
-/// answered with a no.
+/// answered with a no, however often this is called before it comes.
 #[command]
 pub fn test_sure(no: bool) -> Vec<String> {
     let mut s = SURE.lock().unwrap();
-    s.1 = no;
+    s.1 |= no;
     std::mem::take(&mut s.0)
 }
 

@@ -482,6 +482,7 @@
  "running.doing.windows.one": "{busy}, 1 ventana abierta",
  "running.doing.windows.many": "{busy}, {n} ventanas abiertas",
  "running.net.open": "Conectado · cualquier sitio web",
+ "running.net.firewall": "Conectado · a través de un firewall",
  "running.net.strict": "Solo los sitios web de su lista",
  "running.net.strictBlocked.one": "Solo los sitios web de su lista · 1 bloqueado",
  "running.net.strictBlocked.many": "Solo los sitios web de su lista · {n} bloqueados",

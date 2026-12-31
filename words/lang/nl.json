@@ -482,6 +482,7 @@
  "running.doing.windows.one": "{busy}, 1 venster open",
  "running.doing.windows.many": "{busy}, {n} vensters open",
  "running.net.open": "Online · elke website",
+ "running.net.firewall": "Online · via een firewall",
  "running.net.strict": "Alleen de websites op de lijst",
  "running.net.strictBlocked.one": "Alleen de websites op de lijst · 1 geblokkeerd",
  "running.net.strictBlocked.many": "Alleen de websites op de lijst · {n} geblokkeerd",

@@ -546,6 +546,7 @@
  "running.doing.windows.lots": "{busy}، {n} نافذة مفتوحة",
  "running.doing.windows.many": "{busy}، {n} نافذة مفتوحة",
  "running.net.open": "متصلة · أي موقع ويب",
+ "running.net.firewall": "متصلة · عبر جدار حماية",
  "running.net.strict": "مواقع الويب في قائمتها فقط",
  "running.net.strictBlocked.zero": "مواقع الويب في قائمتها فقط · المحظور: {n}",
  "running.net.strictBlocked.one": "مواقع الويب في قائمتها فقط · المحظور: {n}",

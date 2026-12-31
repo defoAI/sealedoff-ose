@@ -555,6 +555,7 @@
     'running.doing.windows.one': '{busy}, 1 window open',
     'running.doing.windows.many': '{busy}, {n} windows open',
     'running.net.open': 'Online · any website',
+    'running.net.firewall': 'Online · through a firewall',
     'running.net.strict': 'Only the websites on its list',
     'running.net.strictBlocked.one': 'Only the websites on its list · 1 blocked',
     'running.net.strictBlocked.many': 'Only the websites on its list · {n} blocked',
