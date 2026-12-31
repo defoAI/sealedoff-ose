@@ -88,7 +88,7 @@ pub(crate) fn say_closed(name: String) {
 }
 
 /// Sends `msg` on the connection that asked for this Space's requests, if there is one.
-fn to_watcher(msg: &GuestMsg) {
+pub(crate) fn to_watcher(msg: &GuestMsg) {
     let out = openings().watcher.as_ref().map(|(_, o)| o.clone());
     if let Some(mut out) = out {
         send(&mut out, msg);

@@ -124,6 +124,21 @@ pub fn kit_remove(m: &mut SpaceManager, args: Args) -> Done {
     Ok(())
 }
 
+/// Prints the packages without a window that a Space's template has, or those that a search finds:
+/// `tools <space> [words]`.
+pub fn tools(m: &mut SpaceManager, args: Args) -> Done {
+    let id = args.word(1).ok_or("tools <space> [words]")?;
+    let words = args.rest(2).join(" ");
+    if words.is_empty() {
+        println!("{}", m.tools_of(id).join(" "));
+        return Ok(());
+    }
+    for t in m.find_tools(&words) {
+        println!("{:<32} {} [{}]", t.name, t.summary, t.commands.join(" "));
+    }
+    Ok(())
+}
+
 /// Makes a template that holds a copy of a Space's data: `save-as-template <space> <name>`. The
 /// Space must be stopped.
 pub fn save_as_template(m: &mut SpaceManager, args: Args) -> Done {

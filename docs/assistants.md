@@ -43,8 +43,11 @@ Good to know:
 - **You can go back.** SealedOff keeps a copy of the Space's files before Claude works without asking.
 - **Give each project a Space of its own,** and sign in there again. A template made from a Space that held a project passes
   that project on. *Clone* with *Apps only* makes the next one with the same apps and settings, and nothing of the project.
-- **Claude can't install system tools,** because no app in a Space is an administrator. Add them to the Space in SealedOff.
-- **There is no Docker in a Space,** and a server in it can be opened only in the Space's own browser.
+- **Claude can't install system tools,** because no app in a Space is an administrator. It tells you what it needs, such as
+  `libpq-dev`. Paste that into *Add an app* and restart the Space.
+- **Docker and PostgreSQL are kits too.** Add them to the same Space. `docker compose up` works without `sudo`, only with
+  images made for Arm, and no container is an administrator of the Space.
+- **A server in a Space can be opened only in the Space's own browser.** Your Mac's browser can't reach it.
 
 ## An assistant that manages your Spaces
 

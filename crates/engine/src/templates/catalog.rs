@@ -26,7 +26,7 @@ use crate::session::Session;
 use crate::{disk, file_rw, kits, EngineError, RunFiles, SpaceManager};
 use sealedoff_hypervisor::{Device, Hypervisor, VmSpec};
 use sealedoff_policy::Level;
-use sealedoff_protocol::{AppIcon, CatalogEntry};
+use sealedoff_protocol::{AppIcon, CatalogEntry, ToolEntry};
 use sealedoff_storage::{BaseImage, Layered, VolumeKey};
 use serde::Serialize;
 use std::fs::{self, File};
@@ -34,8 +34,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// A fetched catalog: its entries, and the apps' icons as checked pixels.
-pub type Catalog = (Vec<CatalogEntry>, Vec<AppIcon>);
+/// A fetched catalog: its entries, the apps' icons as checked pixels, and the packages without a window.
+pub type Catalog = (Vec<CatalogEntry>, Vec<AppIcon>, Vec<ToolEntry>);
 
 /// The most entries a catalog may hold (Alpine v3.24 had 702 desktop apps on 2026-11-08).
 const MAX_CATALOG: usize = 5000;
@@ -179,6 +179,10 @@ impl CatalogJob {
                         steps.progress(step::ICONS, p.icons.len() as u64, 0);
                     },
                 );
+                // The list of packages without a window comes from the index that is there already.
+                let got = got.and_then(|(apps, icons, _)| {
+                    Ok((apps, icons, s.fetch_tools(super::tools::MAX_TOOLS)?))
+                });
                 if got.is_ok() {
                     steps.finish(step::ICONS);
                 }
@@ -278,7 +282,9 @@ impl SpaceManager {
         result: Result<Catalog, EngineError>,
     ) -> Result<(), EngineError> {
         let out = match result {
-            Ok((catalog, icons)) => self.store_catalog(catalog, &icons),
+            Ok((catalog, icons, tools)) => self
+                .store_catalog(catalog, &icons)
+                .and_then(|()| self.store_tools(tools)),
             Err(e) => Err(e),
         };
         *self.catalog_fetch.lock().unwrap() = CatalogProgress::default();
@@ -317,6 +323,7 @@ impl SpaceManager {
     pub fn catalog_due(&self, max_age: u64) -> bool {
         !self.catalog_fetch.lock().unwrap().running
             && (!self.catalog_file().exists()
+                || !self.has_tools()
                 || self
                     .templates
                     .catalog_at
@@ -369,6 +376,9 @@ impl SpaceManager {
     /// Returns the package that provides `app` in template `id`: looked up in the template's apps,
     /// then in the catalog.
     pub fn package_of(&self, id: &str, app: &str) -> Option<String> {
+        if let Some(tool) = super::tools::tool_of(app) {
+            return Some(tool.to_string());
+        }
         self.template_apps(id)
             .into_iter()
             .find(|a| a.id == app)
@@ -460,7 +470,7 @@ mod tests {
         };
         let px = |v: u8| vec![v; sealedoff_protocol::ICON_BYTES];
         let fetch = |m: &mut SpaceManager, icons: Vec<AppIcon>| {
-            m.commit_catalog(Ok((vec![entry("gimp"), entry("firefox")], icons)))
+            m.commit_catalog(Ok((vec![entry("gimp"), entry("firefox")], icons, vec![])))
                 .unwrap();
         };
         // One good icon, and one of the wrong size.

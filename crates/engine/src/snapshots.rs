@@ -90,6 +90,10 @@ pub struct Snapshot {
     pub restored_to: Option<u64>,
     /// Bytes its file takes on disk (allocated; clones share unchanged blocks).
     pub bytes: u64,
+    /// Whether the Space had ended its programs by itself before it was taken. `None` when that is not
+    /// known, as in an older record. It is the Space's word, and says something about lost data only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clean: Option<bool>,
 }
 
 /// Which rule keeps a snapshot, for the screen: the user pinned it, it is from the last hours, or
@@ -280,6 +284,7 @@ impl SpaceManager {
             pinned: false,
             restored_to,
             bytes: allocated(&dest),
+            clean: self.ended_clean.get(id).copied(),
         };
         list.push(snap.clone());
         self.save_snapshots(id, &list)?;
@@ -408,6 +413,7 @@ mod tests {
             pinned: false,
             restored_to: None,
             bytes: 0,
+            clean: None,
         }
     }
 

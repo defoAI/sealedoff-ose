@@ -97,7 +97,7 @@ and updates through Tor (UP-21, UP-22, UP-24, UP-25).
 | UP-9 | An update that is cut off or refused leaves a working SealedOff: the two apps change places in one step |
 | UP-10 | An update of SealedOff, and one that was refused, are lines in the Audit log. A newer version that can't be fetched, or that this Mac or its place can't take, is said on the page |
 | UP-11 | Fetching, checking and building never close anything |
-| UP-12 | A Space with a window open is never closed for an update without its owner's yes; one with none, and nothing happening in it, starts again on its new apps by itself when the Mac is left alone |
+| UP-12 | A Space with a window open is never closed for an update without its owner's yes; one with none, and nothing happening in it, no container and no database in use either, starts again on its new apps by itself when the Mac is left alone |
 | UP-13 | *Finish updating* asks once in a sheet the Mac draws, with a tick for each Space that closes, closes each once, and opens again what was open. *Tonight* does it when the Mac is locked or left alone on power |
 | UP-14 | What was open is held in memory and never written; a Space that goes through Tor or a VPN, has no internet or forgets is never opened by the plan |
 | UP-15 | The page never says *up to date* while a check is too old, an update is undone, a Space with windows is on older apps, or updates are off or paused; it says which, by name |
@@ -218,7 +218,7 @@ and updates through Tor (UP-21, UP-22, UP-24, UP-25).
 
 | ID | Requirement |
 | --- | --- |
-| KT-1 | Kits: a page of ready sets of apps and tools (Python, Web development, Coding assistant, Development, Photos & drawing), each added to a Space in one step, installed once in its template and turned on in that Space only, with the build's real steps on screen and Remove that works after any update |
+| KT-1 | Kits: a page of ready sets of apps and tools (Python, Web development, Coding assistant, Development, Docker, PostgreSQL, Photos & drawing), each added to a Space in one step, installed once in its template and turned on in that Space only, with the build's real steps on screen and Remove that works after any update |
 | KT-2 | The list of kits is part of the signed app; a kit is part of its template's record and is applied at every build (first, change, update, new base, Reset, duplicate) |
 | KT-3 | A kit may bring a package from a second repository whose key the engine holds by its hash, tagged so only that package comes from it, or a download held by its size and hash; such a kit reaches only the Spaces that chose it, each on a template of its own; the builder reaches that repository's exact host only for such a template. Starting a Space from a template that holds data (TP-18) is choosing the kits in it |
 | KT-4 | A kit offers the exact websites it needs to a Locked down Space as named switches that say what they open, GitHub as another; it is not offered to a Space that can never go online if it needs to, nor to a Mac Space or a throwaway |
@@ -226,6 +226,12 @@ and updates through Tor (UP-21, UP-22, UP-24, UP-25).
 | KT-6 | Working without asking: one switch per Space in its sealed record, handed to the kit when it opens; on to start with in a Space made for the kit, off in one that was there before; a snapshot as such a Space starts, and *Go back to before Claude started* restores it. Not in a Space from a template that holds data, where its owner's set-up decides (TP-26) |
 | KT-7 | A kit added or taken out, a kit's websites added, and the switch turned on or off are lines in the activity feed and the Audit log |
 | KT-8 | Development: VSCodium (VS Code built from its open code, from VSCodium's release, the file held by its size and SHA-256 in the signed app) and the coding assistant, opened as *VSCodium* and *Claude Code*; the editor runs inside the Space, in a window of its own, with Claude in its terminal; extensions from Open VSX |
+| KT-9 | Tools: Alpine's packages without a window (commands, libraries, `-dev` packages) are found in *Add an app* by name, command or a pasted list, and installed by the builder. A tool belongs to the template: before it is added the user sees which other Spaces get it, and can give this one a template of its own. A running Space says that it has to start again |
+| KT-10 | A service (Docker, PostgreSQL) runs in the background of a Space whose own record and whose template both have its kit. It starts with the Space, is started again if it ends, and after three failures is left alone, with the reason on the Space's page. Not in a Space that forgets, a persona, the Vault, a throwaway or a Mac Space |
+| KT-11 | What a service keeps is in the Space's home: snapshots, *Go back*, a clone with everything and a template with data hold it too; a clone of the apps and a Space file don't. *Empty* deletes it, after a question of the engine's |
+| KT-12 | Docker runs without root. A container's administrator is the Space's ordinary user outside it, so what it writes into a project is the user's to change and delete. What another account of a container writes is not: a container deletes it. The kernel modules it needs are loaded only in a Space that runs it |
+| KT-13 | PostgreSQL listens inside the Space only. An update never changes its major version, and it doesn't start on data that another version made |
+| KT-14 | When a Space stops, containers and databases are asked to end with its apps. A container that hasn't after 5 seconds is ended, as Docker does it; a service that hasn't after 8 is cut off, or after 5 when the Mac locks or sleeps. If one was cut off, that is a line in the activity feed, and the snapshot is marked |
 
 ## Social
 
@@ -359,7 +365,7 @@ The numbers missing here belong to parts not built yet. The bytes are in [space-
 | VM-1 | One VM process (`sealedoff-vmm`) per VM, under a sandbox profile and the hardened runtime, holding no keys: it reaches only its own disk sockets (served to it alone, under a secret name per start), network link and vsock; a VM process that stops answering is killed and its Space locked. Only the lookup of the newest macOS, which makes no VM, runs outside the sandbox. The VM's processors and devices run in Apple's own per-VM process |
 | VM-2 | A minimal device set: virtio console, entropy, vsock, balloon, block, network, and for Spaces with windows display, input and sound. No legacy hardware, no shared folders, no GPU, and no USB but the one socket of a Space whose owner allows devices (DV-2). An airgapped Space has no network and no sound device. A Mac Space's devices are in  |
 | VM-3 | One versioned protocol over vsock: every message size-limited, validated and rate-limited, its decoder tested in the gate with random and altered messages; the Mac never trusts a guest's names, colours or titles |
-| VM-4 | Apps in a Space run as an ordinary user (uid 1000), never root; the home is that user's, handed over once if it was made for root; the agent, builders and appliances stay root |
+| VM-4 | Apps in a Space, Docker and PostgreSQL among them, run as an ordinary user (uid 1000), never root, and an app can't gain rights from a program that has more; once a Space has started, no module can be loaded into its kernel; the home is that user's, handed over once if it was made for root; the agent, builders and appliances stay root |
 
 ## Everyday
 

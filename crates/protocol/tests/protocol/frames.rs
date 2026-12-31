@@ -385,6 +385,9 @@ const GUEST_MESSAGES: &[&str] = &[
     "Updated",
     "ProjectEnded",
     "Abilities",
+    "Services",
+    "ServiceEmptied",
+    "Tools",
 ];
 
 /// The messages of the Mac, in the order of their numbers.
@@ -458,4 +461,7 @@ const HOST_MESSAGES: &[&str] = &[
     "ProjectBytes",
     "ProjectDone",
     "Abilities",
+    "Services",
+    "ServiceEmpty",
+    "FetchTools",
 ];

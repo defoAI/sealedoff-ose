@@ -141,7 +141,7 @@ The root `Cargo.toml` is one workspace.
 
 | Crate | What it is |
 | --- | --- |
-| `guest-agent` | Root's one process of ours: starts apps, moves files, builds templates, runs Tor, VPN and Pi-hole gateways, makes the network checks' probes |
+| `guest-agent` | Root's one process of ours: starts apps, moves files, builds templates, runs Docker and PostgreSQL as the user, runs Tor, VPN and Pi-hole gateways, makes the network checks' probes |
 | `guest-compositor` | Wayland windows into the display memory; menus, text input |
 | `guest-files` | Files, the app in every Space |
 | `guest-check` | A test window that counts keys and clicks, for the self-tests |
@@ -162,8 +162,8 @@ The root `Cargo.toml` is one workspace.
 | `opening.rs`, `session.rs` | How a Space opens; the control session with its agent |
 | `getback.rs`, `easy.rs` | Another Mac's folder, the ways back in; passwords too easy to guess |
 | `disk.rs`, `snapshots.rs` | Disks served to one process; copies of a Space's home |
-| `templates/` | `model`, `stock`, `store` and `manage`: what a template is, those SealedOff brings, the record, what its owner does. `prepare`, `build`, `image` and `commit`: a build before, while and after it runs. `catalog`: the list of apps. `reach`: what a builder reaches. `due`: what waits for an update. `data`, with its `copy` and `clone`: templates that hold a Space's data, how it is copied, and clones of a Space |
-| `kits.rs` | Kits |
+| `templates/` | `model`, `stock`, `store` and `manage`: what a template is, those SealedOff brings, the record, what its owner does. `prepare`, `build`, `image` and `commit`: a build before, while and after it runs. `catalog`: the list of apps. `tools`: packages without a window. `reach`: what a builder reaches. `due`: what waits for an update. `data`, with its `copy` and `clone`: templates that hold a Space's data, how it is copied, and clones of a Space |
+| `kits.rs`, `services.rs` | Kits; what a Space runs in the background, and what it says about it |
 | `jobs.rs`, `jobs/`, `monitor.rs` | The line of work, with `plan` (what a job comes to at its turn) and `control` (what ends a running build from outside); what every VM uses, once a second |
 | `updates.rs` | When updates run, what waits for a yes, and what was seen of SealedOff's own versions |
 | `crossings.rs`, `files.rs`, `to_mac.rs`, `pictures.rs` | Copies, sends, the Mac's clipboard, a picture cleaned of place and time |

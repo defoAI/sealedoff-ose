@@ -134,6 +134,13 @@ impl SpaceManager {
         Ok(())
     }
 
+    /// Notes whether Space `id`, which was asked to end its programs, had done so in time.
+    pub fn ended_by_itself(&mut self, id: &str, clean: bool) {
+        if let Some(r) = self.running.get_mut(id) {
+            r.clean = Some(clean);
+        }
+    }
+
     /// Ends Space `id`'s VM, if it runs, closes its disks and drops its key.
     fn stop_vm(
         &mut self,
@@ -157,6 +164,12 @@ impl SpaceManager {
         if cut_short {
             say(format_args!("{id}: did not shut down in time: stopped"));
         }
+        match r.clean {
+            Some(clean) => self.ended_clean.insert(id.into(), clean),
+            None => self.ended_clean.remove(id),
+        };
+        // A container or a database that was cut off is worth a line, since it may have lost something.
+        let cut_short = cut_short || r.clean == Some(false) && !r.services.is_empty();
         let stopped = self.end_run(id, &mut r, false, |step| timed.step(step));
         // The root layer was for this run alone, and its key is gone with the run.
         remove_said(&self.root_path(id));

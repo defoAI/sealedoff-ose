@@ -237,6 +237,8 @@ impl SpaceManager {
                 socket: spec.devices.contains(&Device::Usb),
                 held: Some(held),
                 speaks,
+                clean: None,
+                services: Vec::new(),
                 _watch: watch,
             },
         );

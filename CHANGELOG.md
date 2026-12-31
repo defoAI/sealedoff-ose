@@ -4,6 +4,7 @@ What is in each release, as the app tells it. The newest first.
 
 | Version | Date | Notes |
 | --- | --- | --- |
+| 0.9.0 | 2026-12-31 | [Tools, Docker and PostgreSQL in a Space](release/notes/0.9.0/en-GB.md) |
 | 0.8.1 | 2026-12-31 | [SealedOff keeps itself up to date](release/notes/0.8.1/en-GB.md) |
 | 0.8.0 | 2026-12-30 | [Clone a Space](release/notes/0.8.0/en-GB.md) |
 | 0.7.0 | 2026-12-30 | [The first version](release/notes/0.7.0/en-GB.md) |

@@ -69,6 +69,97 @@ pub fn memory_check(m: &mut SpaceManager, args: Args) -> Done {
     Ok(())
 }
 
+/// Opens a Space with services, and waits until each runs or has said why not: `services <space> [--run]
+/// [--empty docker|postgres] [--cut]`.
+///
+/// Prints how they are doing and after how long. `--run` then runs the script `projects/check/run.sh` of
+/// its home and prints what it said, and `--empty` deletes what a service kept. At the end the Space is
+/// closed as the app closes one or, with `--cut`, stopped as if the power went.
+pub fn services(m: &mut SpaceManager, args: Args) -> Done {
+    use sealedoff_protocol::{encode, Decoder, Service, ServiceState};
+    use std::time::{Duration, Instant};
+    let id = args.space()?.to_string();
+    let words = args.rest(2);
+    let has = |w: &str| words.iter().any(|x| x == w);
+    let empty = words
+        .iter()
+        .position(|w| w == "--empty")
+        .map(|i| match words.get(i + 1).map(String::as_str) {
+            Some("docker") => Ok(Service::Docker),
+            Some("postgres") => Ok(Service::Postgres),
+            _ => Err("--empty docker|postgres"),
+        })
+        .transpose()?;
+    m.start(&id)?;
+    let began = Instant::now();
+    let mut session = session(m, &id)?;
+    let mut events = std::os::unix::net::UnixStream::from(m.connect_fd(&id, CONTROL_PORT)?);
+    events.set_read_timeout(Some(Duration::from_millis(200)))?;
+    events.write_all(&encode(&HostMsg::HelloAck { session: 2 })?)?;
+    events.write_all(&encode(&HostMsg::Watch)?)?;
+    let count = m.services_of(&id).len();
+    if session.can(sealedoff_protocol::ABILITY_SERVICES)? {
+        session.send(&m.services_message(&id))?;
+    }
+    // Reads what the Space says about them, until `done` or a minute and a half have passed.
+    let mut decoder = Decoder::<GuestMsg>::new();
+    let mut follow = |m: &mut SpaceManager, done: &dyn Fn(&SpaceManager) -> bool| -> Done {
+        let until = Instant::now() + Duration::from_secs(90);
+        let mut buf = [0u8; 4096];
+        while !done(m) {
+            if Instant::now() > until {
+                return Err("the services did not get there in time".into());
+            }
+            match events.read(&mut buf) {
+                Ok(0) => return Err("the Space closed the connection".into()),
+                Ok(n) => decoder.push(&buf[..n]),
+                Err(_) => continue,
+            }
+            while let Some(msg) = decoder.next_msg()? {
+                if let GuestMsg::Services { list } = msg {
+                    if m.services_said(&id, list) {
+                        println!(
+                            "{:5.1} s: {:?}",
+                            began.elapsed().as_secs_f64(),
+                            m.services(&id)
+                        );
+                    }
+                }
+            }
+        }
+        Ok(())
+    };
+    let settled = |m: &SpaceManager| {
+        let all = m.services(&id);
+        all.len() == count && all.iter().all(|s| s.state != ServiceState::Starting)
+    };
+    follow(m, &settled)?;
+    if has("--run") {
+        println!("{}", session.run_check_script()?);
+    }
+    if let Some(service) = empty {
+        println!("emptied: {}", session.service_empty(service)?);
+        follow(m, &settled)?;
+    }
+    let asked = Instant::now();
+    if !has("--cut") {
+        session.send(&HostMsg::Shutdown)?;
+        while m.state(&id) == sealedoff_hypervisor::VmState::Running
+            && asked.elapsed() < Duration::from_secs(12)
+        {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let clean = m.state(&id) != sealedoff_hypervisor::VmState::Running;
+        m.ended_by_itself(&id, clean);
+        println!(
+            "closed in {:.1} s, by itself: {clean}",
+            asked.elapsed().as_secs_f64()
+        );
+    }
+    m.lock(&id)?;
+    Ok(())
+}
+
 /// Measures how fast the agent answers: `ping <space> [app]`.
 ///
 /// Prints the time from the start to the first answer and the spread of a thousand pings, then

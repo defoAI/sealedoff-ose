@@ -179,6 +179,7 @@ mod record;
 pub mod report;
 mod rules;
 pub mod sealed;
+pub mod services;
 pub mod session;
 pub mod size;
 pub mod snapshots;

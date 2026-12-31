@@ -57,6 +57,9 @@ impl SpaceManager {
     pub fn job_called(&self, template: &str, task: &Task) -> Called {
         let app = match task {
             Task::Change { .. } => task.item().and_then(|id| {
+                if let Some(tool) = crate::templates::tool_of(id) {
+                    return Some(tool.to_string());
+                }
                 self.template_apps(template)
                     .into_iter()
                     .find(|a| a.id == id)

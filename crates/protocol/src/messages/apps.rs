@@ -112,6 +112,46 @@ const MAX_CATEGORY: usize = 32;
 /// The longest name or version of a package, in bytes.
 const MAX_PACKAGE: usize = 64;
 
+/// A package of the repository that has no window: a command, a library, or what a library needs to
+/// be built with.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToolEntry {
+    /// The package.
+    pub name: String,
+    /// What it is, in one line of English. The repository has no translations of it.
+    pub summary: String,
+    /// The commands it brings, and other names it goes by. A search finds it by them.
+    pub commands: Vec<String>,
+}
+
+/// The most commands and other names of one package that are kept. GNU's coreutils has over a hundred.
+pub const MAX_TOOL_COMMANDS: usize = 200;
+
+/// Returns whether `c` can be a command, or another name of a package: up to 48 letters, digits and
+/// a few marks, not beginning with a dash.
+pub fn tool_command_ok(c: &str) -> bool {
+    (1..=48).contains(&c.len())
+        && !c.starts_with('-')
+        && c.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._+-[".contains(c))
+}
+
+impl ToolEntry {
+    /// Returns whether every field is short, on one line and in its form.
+    pub fn ok(&self) -> bool {
+        package_ok(&self.name)
+            && (self.summary.is_empty() || one_line(&self.summary, MAX_SUMMARY))
+            && self.commands.len() <= MAX_TOOL_COMMANDS
+            && self.commands.iter().all(|c| tool_command_ok(c))
+    }
+
+    /// Splits `entries` into the parts in which they are sent, each within [`MAX_BATCH`] and
+    /// [`MAX_CATALOG_BYTES`].
+    pub fn batches(entries: Vec<ToolEntry>) -> Vec<Vec<ToolEntry>> {
+        in_batches(entries)
+    }
+}
+
 /// Returns whether `id` can be the id of an app: letters, digits, `.`, `-` and `_`, not beginning
 /// with a dot.
 pub fn app_id_ok(id: &str) -> bool {
@@ -217,21 +257,27 @@ impl CatalogEntry {
     /// Splits `entries` into the parts in which they are sent, each within [`MAX_BATCH`] and
     /// [`MAX_CATALOG_BYTES`].
     pub fn batches(entries: Vec<CatalogEntry>) -> Vec<Vec<CatalogEntry>> {
-        let mut out: Vec<Vec<CatalogEntry>> = Vec::new();
-        let mut bytes = 0;
-        for e in entries {
-            let size = postcard::to_allocvec(&e).map_or(MAX_CATALOG_BYTES, |b| b.len());
-            match out.last_mut() {
-                Some(part) if part.len() < MAX_BATCH && bytes + size <= MAX_CATALOG_BYTES => {
-                    bytes += size;
-                    part.push(e);
-                }
-                _ => {
-                    bytes = size;
-                    out.push(vec![e]);
-                }
+        in_batches(entries)
+    }
+}
+
+/// Splits `entries` into parts that each hold at most [`MAX_BATCH`] of them and take at most
+/// [`MAX_CATALOG_BYTES`] when encoded.
+fn in_batches<T: Serialize>(entries: Vec<T>) -> Vec<Vec<T>> {
+    let mut out: Vec<Vec<T>> = Vec::new();
+    let mut bytes = 0;
+    for e in entries {
+        let size = postcard::to_allocvec(&e).map_or(MAX_CATALOG_BYTES, |b| b.len());
+        match out.last_mut() {
+            Some(part) if part.len() < MAX_BATCH && bytes + size <= MAX_CATALOG_BYTES => {
+                bytes += size;
+                part.push(e);
+            }
+            _ => {
+                bytes = size;
+                out.push(vec![e]);
             }
         }
-        out
     }
+    out
 }

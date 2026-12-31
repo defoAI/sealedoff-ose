@@ -266,6 +266,8 @@ pub struct TemplateInfo {
     pub recipe: Vec<String>,
     /// The kits it holds.
     pub kits: Vec<String>,
+    /// The packages without a window that the user added.
+    pub tools: Vec<String>,
     /// Whether a build would change it: it was never built, the base is new, or its recipe changed.
     pub needs_build: bool,
     /// Whether a build of it is running or prepared.

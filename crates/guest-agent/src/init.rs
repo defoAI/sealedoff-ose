@@ -105,6 +105,9 @@ fn from_initramfs() {
     // A Space that may have USB devices has a virtual USB controller. Its drivers are loaded now,
     // but no device is switched on until the Mac says which one the user handed over.
     crate::usb::load(|m| load_module(m, ""));
+    // Nothing in this VM may have the kernel look for a module by itself.
+    // An empty text would write nothing at all.
+    let _ = fs::write("/proc/sys/kernel/modprobe", "\n");
     // A Space's root filesystem is on /dev/vda: the image it shares with others, under a layer of
     // its own that is encrypted and served by the engine. The minimal test image has no disk, and
     // stays here.
@@ -116,6 +119,7 @@ fn from_initramfs() {
 /// The second stage: mounts what programs expect, opens the home and brings the network up. Powers
 /// the VM off when the home cannot be opened.
 fn from_disk() {
+    keep_modules();
     // These folders are in memory. Anyone in this VM may write to them, as /tmp is everywhere; the
     // sticky bit keeps one user from deleting another's files. That holds for /run too, because
     // apps look there for the Space's display (`XDG_RUNTIME_DIR`) and put sockets of their own
@@ -192,6 +196,13 @@ fn switch_root() {
         let _ = fs::create_dir_all(&target);
         mount(d, &target, "", libc::MS_MOVE, "");
     }
+    // The first filesystem can't be reached by a path from here on. The folder with the modules for
+    // services stays open instead, and the agent on the disk gets it.
+    let kept = File::open("/modules/services").map(|f| {
+        // SAFETY: `f` is open, and the call takes numbers only.
+        unsafe { libc::fcntl(f.as_raw_fd(), libc::F_SETFD, 0) };
+        std::os::fd::IntoRawFd::into_raw_fd(f)
+    });
     let agent = CString::new(AGENT).unwrap();
     // SAFETY: every string ends in a NUL and lives until `execve`, and the two lists given to
     // `execve` end in a null pointer.
@@ -216,6 +227,7 @@ fn switch_root() {
         let env = [
             CString::new("SEALEDOFF_ROOT=1").unwrap(),
             CString::new(format!("PATH={PATH}")).unwrap(),
+            CString::new(format!("{KEPT}={}", kept.unwrap_or(-1))).unwrap(),
         ];
         let envp: Vec<*const libc::c_char> = env
             .iter()
@@ -279,6 +291,37 @@ pub(crate) fn start_compositor() {
         }
         Err(e) => eprintln!("sealedoff-agent: compositor did not start: {e}"),
     }
+}
+
+/// The variable that names the open folder with the modules for services.
+const KEPT: &str = "SEALEDOFF_MODULES";
+/// The open folder with the modules for services, once the agent runs from the disk.
+static MODULES_KEPT: std::sync::OnceLock<File> = std::sync::OnceLock::new();
+
+/// Takes over the folder with the modules for services, so that no program the agent starts has it.
+fn keep_modules() {
+    use std::os::fd::FromRawFd;
+    let fd = std::env::var(KEPT).ok().and_then(|n| n.parse::<i32>().ok());
+    if let Some(fd) = fd.filter(|fd| *fd > 2) {
+        // SAFETY: the agent opened this descriptor for itself before it started again, and nothing
+        // else in this process uses it.
+        let folder = unsafe {
+            libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
+            File::from_raw_fd(fd)
+        };
+        let _ = MODULES_KEPT.set(folder);
+    }
+}
+
+/// Loads the module `name` from the folder that was kept.
+pub(crate) fn load_kept_module(name: &str) -> std::io::Result<()> {
+    let folder = MODULES_KEPT
+        .get()
+        .ok_or_else(|| std::io::Error::other("no modules were kept"))?;
+    load_module(
+        &format!("/proc/self/fd/{}/{name}.ko", folder.as_raw_fd()),
+        "",
+    )
 }
 
 /// Returns the parameters for a kernel module.

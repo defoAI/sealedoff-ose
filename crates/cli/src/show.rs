@@ -76,6 +76,9 @@ pub fn show(m: &mut SpaceManager, args: Args) -> Done {
     if let Some(language) = m.language_message(&id) {
         session.send(&language)?;
     }
+    if session.can(sealedoff_protocol::ABILITY_SERVICES)? {
+        session.send(&m.services_message(&id))?;
+    }
     // The compositor serves one host, so there is one connection. This side splits it into a reader
     // and a writer.
     let events = std::os::unix::net::UnixStream::from(m.connect_fd(&id, WINDOWS_PORT)?);

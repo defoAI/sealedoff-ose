@@ -273,6 +273,10 @@ pub struct Space {
     pub template: Option<String>,
     /// The kits turned on in it, and whether its assistant may work without asking.
     pub kits: Vec<String>,
+    /// The packages without a window that were added to its template.
+    pub tools: Vec<String>,
+    /// How its services are doing, as it says itself. Empty while it does not run.
+    pub services: Vec<sealedoff_protocol::ServiceInfo>,
     pub without_asking: bool,
     /// Whether it still waits for its template's first build, which turns its apps on.
     pub fresh: bool,
@@ -741,6 +745,8 @@ fn space_view(
         apps: r.apps_shown(),
         template: r.template.clone(),
         kits: r.kits.clone(),
+        tools: m.tools_of(&r.id),
+        services: m.services(&r.id).to_vec(),
         without_asking: r.without_asking,
         fresh: r.fresh,
         disposable: r.disposable,

@@ -406,6 +406,9 @@ impl App {
             | HostMsg::ProjectBytes { .. }
             | HostMsg::ProjectDone { .. }
             | HostMsg::Abilities
+            | HostMsg::Services { .. }
+            | HostMsg::ServiceEmpty { .. }
+            | HostMsg::FetchTools
             | HostMsg::Device { .. }
             | HostMsg::DeviceLeaving
             | HostMsg::NetProbe { .. }

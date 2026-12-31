@@ -152,6 +152,29 @@ pub fn samples() -> Vec<GuestMsg> {
         GuestMsg::Abilities {
             known: vec![ABILITY_PROJECT.into()],
         },
+        GuestMsg::Services {
+            list: vec![
+                ServiceInfo {
+                    service: Service::Docker,
+                    state: ServiceState::Running,
+                    in_use: 3,
+                },
+                ServiceInfo {
+                    service: Service::Postgres,
+                    state: ServiceState::OtherVersion,
+                    in_use: 0,
+                },
+            ],
+        },
+        GuestMsg::ServiceEmptied { ok: true },
+        GuestMsg::Tools {
+            entries: vec![ToolEntry {
+                name: "postgresql18-client".into(),
+                summary: "PostgreSQL client".into(),
+                commands: vec!["psql".into(), "postgresql-client".into()],
+            }],
+            last: true,
+        },
         GuestMsg::ProjectEnded(ProjectEnd::NoRoom),
         GuestMsg::ProjectEnded(ProjectEnd::Failed),
         GuestMsg::Updated {
@@ -487,6 +510,13 @@ pub fn host_samples() -> Vec<HostMsg> {
             bytes: 48 << 20,
         },
         HostMsg::Abilities,
+        HostMsg::Services {
+            run: Service::ALL.to_vec(),
+        },
+        HostMsg::ServiceEmpty {
+            service: Service::Docker,
+        },
+        HostMsg::FetchTools,
     ]
 }
 

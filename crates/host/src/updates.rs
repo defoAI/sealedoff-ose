@@ -219,6 +219,7 @@ pub(crate) fn busy_line(t: &Strings, b: &Busy) -> String {
         Busy::Microphone => "updates.sheet.microphone",
         Busy::Device => "updates.sheet.device",
         Busy::Sending => "updates.sheet.sending",
+        Busy::Service => "updates.sheet.service",
     };
     t.t(key, &[])
 }

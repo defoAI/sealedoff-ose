@@ -88,6 +88,11 @@ pub(crate) struct Running {
     /// The language, region and time zone it started with, and whether its agent understands them.
     /// `None` for a Mac Space.
     pub(crate) speaks: Option<(language::Speaks, bool)>,
+    /// Whether it switched itself off after its apps and services had ended, before it was stopped.
+    /// `None` when it was not asked to.
+    pub(crate) clean: Option<bool>,
+    /// What it last said about its services. Empty until it has said something.
+    pub(crate) services: Vec<sealedoff_protocol::ServiceInfo>,
     /// Lists it in the monitor until it is dropped.
     pub(crate) _watch: monitor::WatchGuard,
 }
@@ -110,6 +115,8 @@ pub struct SpaceManager {
     /// What is being copied now: the ids that are read or made, with the names that new Spaces will
     /// have.
     pub(crate) copying: BTreeMap<String, String>,
+    /// How each Space last ended while SealedOff has been open: [`Running::clean`].
+    pub(crate) ended_clean: BTreeMap<String, bool>,
     /// Spaces whose VM runs only to read or write the files of a Space file. They have no network.
     pub(crate) file_jobs: BTreeSet<String>,
     /// The version of SealedOff, if the app has set it.
@@ -281,6 +288,7 @@ impl SpaceManager {
             taken_out: BTreeMap::new(),
             building: Default::default(),
             copying: Default::default(),
+            ended_clean: Default::default(),
             version: None,
             file_jobs: Default::default(),
             catalog_fetch: Default::default(),

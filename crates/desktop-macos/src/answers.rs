@@ -64,6 +64,8 @@ pub(crate) mod session {
     pub const SEND: u64 = 3;
     /// A session for one project that comes from the Mac.
     pub const PROJECT: u64 = 4;
+    /// Deletes what a service kept.
+    pub const SERVICE: u64 = 5;
 }
 
 #[cfg(test)]

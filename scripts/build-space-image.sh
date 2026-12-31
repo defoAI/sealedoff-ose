@@ -82,6 +82,19 @@ MODULES="$MODULES
   drivers/scsi/scsi_common.ko drivers/scsi/scsi_mod.ko drivers/scsi/sd_mod.ko drivers/usb/storage/usb-storage.ko
   fs/nls/nls_cp437.ko fs/nls/nls_iso8859-1.ko fs/nls/nls_utf8.ko fs/fat/fat.ko fs/fat/vfat.ko fs/exfat/exfat.ko"
 
+# What rootless Docker needs: layered files, and a network of its own for the containers. The agent loads these only in a
+# Space that has Docker. They are in a folder of their own, and not in /lib/modules of the shared disk: from there any
+# app in any Space could have the kernel load them.
+SERVICE_MODULES="
+  fs/overlayfs/overlay.ko drivers/net/veth.ko net/llc/llc.ko net/802/stp.ko net/bridge/bridge.ko
+  net/ipv6/netfilter/nf_defrag_ipv6.ko net/ipv4/netfilter/nf_defrag_ipv4.ko net/netfilter/nf_conntrack.ko
+  net/netfilter/nf_nat.ko net/netfilter/nfnetlink.ko net/netfilter/nf_tables.ko net/netfilter/x_tables.ko
+  net/netfilter/nft_compat.ko net/netfilter/nft_chain_nat.ko net/netfilter/nft_masq.ko net/netfilter/nft_nat.ko
+  net/netfilter/nft_ct.ko net/netfilter/xt_MASQUERADE.ko net/netfilter/xt_addrtype.ko net/netfilter/xt_conntrack.ko
+  net/netfilter/xt_nat.ko net/netfilter/xt_tcpudp.ko net/netfilter/xt_mark.ko net/netfilter/xt_comment.ko
+  net/netfilter/xt_multiport.ko net/ipv4/netfilter/nf_reject_ipv4.ko net/ipv4/netfilter/ipt_REJECT.ko
+  net/ipv4/netfilter/ip_tables.ko"
+
 # mke2fs and debugfs can build a filesystem in a file without root rights.
 E2FS="$(brew --prefix e2fsprogs 2>/dev/null)/sbin"
 [ -x "$E2FS/mke2fs" ] || stop "needs e2fsprogs (brew install e2fsprogs)"
@@ -91,7 +104,7 @@ scripts/build-guest-kernel.sh >/dev/null
 . scripts/alpine-inputs.sh
 minirootfs=".cache/$(alpine_path scripts/alpine-inputs.sha256 'alpine/alpine-minirootfs-*')"
 kver=$(ls "$M")
-for m in $MODULES; do echo "modules/$kver/kernel/$m"; done |
+for m in $MODULES $SERVICE_MODULES; do echo "modules/$kver/kernel/$m"; done |
   xargs unsquashfs -q -f -d "$A/mods" "$A/modloop-virt" >/dev/null
 # Build the tool that packs and signs, and our programs for the Space. The paths of this Mac are taken out of the
 # programs, so that every checkout gives the same bytes.
@@ -112,6 +125,8 @@ work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/init/modules" "$work/init/dev" "$work/init/proc" "$work/init/sys" "$work/init/newroot"
 cp "$bin/sealedoff-guest-agent" "$work/init/init"; chmod 755 "$work/init/init"
 for m in $MODULES; do cp "$M/$kver/kernel/$m" "$work/init/modules/"; done
+mkdir -p "$work/init/modules/services"
+for m in $SERVICE_MODULES; do cp "$M/$kver/kernel/$m" "$work/init/modules/services/"; done
 "$tool" pack "$work/init" "$out/initramfs.cpio"
 cp "$G/Image" "$out/Image"
 

@@ -150,6 +150,11 @@ impl Validate for GuestMsg {
                 known.len() <= MAX_ABILITIES && known.iter().all(|a| ability_ok(a)),
                 "abilities",
             ),
+            GuestMsg::Services { list } => check(services_ok(list), "services"),
+            GuestMsg::Tools { entries, .. } => check(
+                entries.len() <= MAX_BATCH && entries.iter().all(ToolEntry::ok),
+                "tools",
+            ),
             GuestMsg::ApplianceState(a) => check(
                 a.progress <= 100 && one_line_or_empty(&a.detail, MAX_DETAIL),
                 "appliance state",
@@ -191,6 +196,7 @@ impl Validate for GuestMsg {
             // These hold only numbers and yes or no, and every value of them is allowed.
             GuestMsg::Pong { .. }
             | GuestMsg::SendFinished { .. }
+            | GuestMsg::ServiceEmptied { .. }
             | GuestMsg::Room { .. }
             | GuestMsg::DeviceReady { .. }
             | GuestMsg::DeviceDone { .. }
@@ -209,6 +215,11 @@ impl Validate for HostMsg {
             HostMsg::Scroll { dx, dy, .. } => check(
                 [dx, dy].iter().all(|d| (-10_000..=10_000).contains(*d)),
                 "scroll",
+            ),
+            HostMsg::Services { run } => check(
+                run.len() <= Service::ALL.len()
+                    && run.iter().enumerate().all(|(i, s)| !run[..i].contains(s)),
+                "services",
             ),
             HostMsg::Scale { scale } => check((1..=3).contains(scale), "scale"),
             HostMsg::Pinch { scale, .. } => check((10..=100_000).contains(scale), "pinch scale"),
@@ -360,7 +371,9 @@ impl Validate for HostMsg {
             | HostMsg::HomePack
             | HostMsg::HomePull
             | HostMsg::ProjectDone { .. }
-            | HostMsg::Abilities => Ok(()),
+            | HostMsg::Abilities
+            | HostMsg::ServiceEmpty { .. }
+            | HostMsg::FetchTools => Ok(()),
         }
     }
 }

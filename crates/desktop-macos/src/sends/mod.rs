@@ -637,6 +637,26 @@ impl Desktop {
         Ok(self.no_more_than_the_mac(free))
     }
 
+    /// Has Space `id` delete everything that `service` kept. Returns whether all of it is gone. Fails if
+    /// the Space isn't open.
+    pub fn empty_service(
+        &self,
+        id: &str,
+        service: sealedoff_protocol::Service,
+    ) -> Result<bool, Error> {
+        self.space(id).ok_or("not open")?;
+        // Deleting may take minutes. On a connection of its own it keeps nobody from the Space's session,
+        // through which the Space is told to close.
+        let channel = self.dial(id, crate::answers::port::AGENT)?;
+        let hello = Some(crate::GUEST_ANSWER);
+        let mut session = sealedoff_engine::session::Session::open_within(
+            Box::new(channel),
+            crate::answers::session::SERVICE,
+            hello,
+        )?;
+        Ok(session.service_empty(service)?)
+    }
+
     /// Returns `free`, which a Space says it has, or what the Mac has for it if that is less.
     pub(crate) fn no_more_than_the_mac(&self, free: u64) -> u64 {
         let room = self.engine.lock().unwrap().mac_room();

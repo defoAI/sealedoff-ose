@@ -121,7 +121,13 @@ impl SpaceManager {
                     && t.current.apps.is_some()
                     && built.parent == t.current.parent
                     && built.kits == t.current.kits
-                    && t.current.data.is_none();
+                    && t.current.data.is_none()
+                    && Self::only_apps(
+                        t.current.apps.as_deref().unwrap_or_default(),
+                        &built.apps,
+                        &t.current.packages,
+                        &built.recipe,
+                    );
                 let mut only_apps_since = Vec::new();
                 if only_apps && t.current.sha256 != sha {
                     only_apps_since = t.current.only_apps_since.clone();

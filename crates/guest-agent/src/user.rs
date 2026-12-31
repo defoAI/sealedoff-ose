@@ -423,23 +423,37 @@ mod rights {
 }
 
 /// Makes `cmd` run as the user. The process changes its groups, its group and its user before the
-/// program starts.
+/// program starts, and neither it nor anything it starts can gain rights again: a program with
+/// setuid, which an app may bring, runs as the user too.
 pub fn run_as_user(cmd: &mut Command) {
+    run_in_group(cmd, Path::new(crate::memory::JOIN), false);
+}
+
+/// Does the same as [`run_as_user`], in the cgroup whose file `join` is. With `may_gain` it can
+/// gain rights from a program that has them, which only Docker needs, for two helpers of its own.
+pub fn run_in_group(cmd: &mut Command, join: &Path, may_gain: bool) {
+    let join = std::ffi::CString::new(join.as_os_str().as_encoded_bytes()).unwrap_or_default();
     let groups: Vec<libc::gid_t> = group_ids(&fs::read_to_string("/etc/group").unwrap_or_default());
     cmd.env("USER", NAME).env("LOGNAME", NAME).env("HOME", HOME);
+    #[cfg(not(target_os = "linux"))]
+    let _ = may_gain;
     // SAFETY: between fork and exec only async-signal-safe calls are made, on numbers, on constant
-    // strings and on a list made before. Nothing is allocated and no lock is taken.
+    // strings, and on a list and a string made before. Nothing is allocated and no lock is taken.
     unsafe {
         cmd.pre_exec(move || {
             // The agent is never closed for lack of memory, but the programs it starts can be. They
             // join the group that is held to the Space's size, while the process still has the
             // right to.
             say_zero(c"/proc/self/oom_score_adj");
-            say_zero(crate::memory::JOIN);
+            say_zero(&join);
             if libc::setgroups(groups.len() as _, groups.as_ptr()) != 0
                 || libc::setgid(GID) != 0
                 || libc::setuid(UID) != 0
             {
+                return Err(std::io::Error::last_os_error());
+            }
+            #[cfg(target_os = "linux")]
+            if !may_gain && libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0 {
                 return Err(std::io::Error::last_os_error());
             }
             Ok(())
@@ -486,17 +500,26 @@ pub fn users_processes() -> Vec<libc::pid_t> {
         .collect()
 }
 
-/// Asks every app to end, and waits until they have.
+/// Returns the ids of the user's living processes that belong to no service.
+fn apps() -> Vec<libc::pid_t> {
+    let services = crate::memory::services();
+    let mut all = users_processes();
+    all.retain(|p| !services.contains(p));
+    all
+}
+
+/// Asks every app to end, and waits until they have. A service is no app: `services.rs` ends those in
+/// their own way.
 ///
 /// They first get TERM, as from a desktop, and then HUP, as from a terminal that closes, because a
 /// shell ignores TERM. This takes five seconds at most, whatever an app does.
 pub fn end_apps() {
     for (signal, tenths) in [(libc::SIGTERM, 40), (libc::SIGHUP, 10)] {
-        for p in users_processes() {
+        for p in apps() {
             crate::sys::signal(p, signal);
         }
         for _ in 0..tenths {
-            if users_processes().is_empty() {
+            if apps().is_empty() {
                 return;
             }
             std::thread::sleep(std::time::Duration::from_millis(100));

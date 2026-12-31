@@ -531,3 +531,47 @@ fn what_an_update_changed_is_held_to_names_and_versions() {
     let many = vec![package_change("a", "1", "2"); MAX_BATCH + 1];
     assert!(updated(many).validate().is_err());
 }
+
+#[test]
+fn a_services_report_names_each_once_and_a_tool_is_plain() {
+    let one = |service, in_use| ServiceInfo {
+        service,
+        state: ServiceState::Running,
+        in_use,
+    };
+    let ok = |list: Vec<ServiceInfo>| encode(&GuestMsg::Services { list }).is_ok();
+    assert!(ok(vec![one(Service::Docker, 3), one(Service::Postgres, 0)]));
+    assert!(!ok(vec![one(Service::Docker, 3), one(Service::Docker, 0)]));
+    assert!(!ok(vec![one(Service::Docker, MAX_IN_USE + 1)]));
+    let twice = vec![Service::Docker, Service::Docker];
+    assert!(encode(&HostMsg::Services { run: twice }).is_err());
+
+    let tool = |name: &str, summary: &str, command: &str| {
+        let commands = vec![command.to_string()];
+        let (name, summary) = (name.into(), summary.into());
+        ToolEntry {
+            name,
+            summary,
+            commands,
+        }
+        .ok()
+    };
+    assert!(tool("libpq-dev", "", "pg_config"));
+    assert!(!tool("--root", "", "a"));
+    assert!(!tool("a", "two\nlines", "a"));
+    assert!(!tool("a", "", "-rf"));
+
+    // A list with the largest packages there may be still goes in messages that each fit.
+    let large = ToolEntry {
+        name: "large".into(),
+        summary: "x".repeat(200),
+        commands: (0..MAX_TOOL_COMMANDS).map(|i| format!("{i:048}")).collect(),
+    };
+    for entries in ToolEntry::batches(vec![large; 20]) {
+        assert!(encode(&GuestMsg::Tools {
+            entries,
+            last: false
+        })
+        .is_ok());
+    }
+}
