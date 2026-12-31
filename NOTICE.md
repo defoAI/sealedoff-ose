@@ -10,6 +10,7 @@ Copyright 2026 DefoAI UG (haftungsbeschränkt), Berlin.
 | The Public Suffix List's rules in `crates/spacefile/src/endings.txt`, by its [contributors](https://publicsuffix.org) | [Mozilla Public License 2.0](https://mozilla.org/MPL/2.0/) |
 | The fonts in `crates/guest-files/tests/fonts`, for tests only | Their own: [LICENCE.txt](crates/guest-files/tests/fonts/LICENCE.txt) |
 | The name SealedOff, its mark, lockups and icons (`brand/`, `crates/host/icons/`) | Not licensed. A changed version needs its own name and mark |
+| The picture of the Mac app, `docs/pictures/spaces.webp` | Not licensed. The Mac app is not open source |
 | Other people's work in the app and in every Space | Their own: [crates/host/legal/third-party.txt](crates/host/legal/third-party.txt) |
 
 ## Data by others in this repository

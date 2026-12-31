@@ -21,4 +21,6 @@ New here: the [README](../README.md), then the [specification](product-requireme
 | **Formats and tools** | |
 | [The Space file format](space-file-format.md) | To write a reader or a writer of `.sealedoff` files |
 | [The maker's guide](../crates/tool/GUIDE.md) | Making, checking and signing a Space file (`sealedoff guide` prints it) |
+| [AI agents and assistants](assistants.md) | Claude Code inside a Space, and an assistant on your Mac that manages your Spaces |
+| [`sealedoff-ask` from a shell](command-line.md) | Making, changing and running the installed app's Spaces with commands |
 | [The assistant's guide](../crates/ask/GUIDE.md) | Working SealedOff from a program (`sealedoff-ask guide` prints it with its tables) |
