@@ -18,4 +18,6 @@ cd "$1"
 # A link could lead out of the bundle, and the list would not say so.
 odd=$(find . ! -type f ! -type d)
 [ -z "$odd" ] || { echo "engine-files: neither a file nor a folder: $odd" >&2; exit 1; }
-find . -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256
+# Both write the same lines. The first is the Mac's own and was six times as fast; the disks of the Space image are 16 GB.
+hash=(/sbin/sha256sum); [ -x "${hash[0]}" ] || hash=(shasum -a 256)
+find . -type f -print0 | LC_ALL=C sort -z | xargs -0 "${hash[@]}"
