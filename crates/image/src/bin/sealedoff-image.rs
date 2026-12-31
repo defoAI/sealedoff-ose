@@ -20,7 +20,64 @@ const USAGE: &str = "usage:
   sealedoff-image keygen <secret-key-file> <public-key-file>    never over a key that is there
   sealedoff-image pack <root-dir> <out.cpio>                    the same bytes for the same files
   sealedoff-image sign <secret-key-file> <name> <version> <manifest.json> <file>...
-  sealedoff-image verify <public-key-file> <manifest.json>      with the files beside it";
+  sealedoff-image verify <public-key-file> <manifest.json>      with the files beside it
+  sealedoff-image release-note <secret-key-file> <SealedOff_<version>_aarch64.dmg> <oldest macOS> <days> <out.json> [--new-terms]
+  sealedoff-image release-note-verify <public-key-file> <note.json> <SealedOff_<version>_aarch64.dmg>";
+
+/// Returns the version in the name of the disk image `dmg`, and its size and SHA-256.
+fn download(dmg: &Path) -> Result<(String, u64, String), ImageError> {
+    let entry = Manifest::describe("", "", &[dmg])?.files.remove(0);
+    let version = entry
+        .name
+        .strip_prefix("SealedOff_")
+        .and_then(|n| n.strip_suffix("_aarch64.dmg"))
+        .ok_or_else(|| ImageError::Damaged("not SealedOff_<version>_aarch64.dmg".into()))?;
+    Ok((version.into(), entry.size, entry.sha256))
+}
+
+/// Signs the release note for the disk image `dmg`, good for `days` from now.
+fn release_note(
+    key: &Path,
+    dmg: &Path,
+    macos: &str,
+    days: &str,
+    out: &Path,
+    terms: bool,
+) -> Result<(), ImageError> {
+    let days: u64 = days
+        .parse()
+        .ok()
+        .filter(|d| (1..=90).contains(d))
+        .ok_or_else(|| ImageError::Damaged("the days are 1 to 90".into()))?;
+    let text = zeroize::Zeroizing::new(std::fs::read_to_string(key)?);
+    let (version, size, sha256) = download(dmg)?;
+    let issued = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let note = release::Note {
+        version,
+        size,
+        sha256,
+        macos: macos.into(),
+        terms,
+        issued,
+        ends: issued + days * 24 * 60 * 60,
+    };
+    std::fs::write(out, release::sign(&note, &parse_signing_key(&text)?)?)?;
+    println!("SealedOff {}, good for {days} days", note.version);
+    Ok(())
+}
+
+/// Checks that a key in `keys` signed the note, and that it is for the disk image `dmg`.
+fn release_note_verify(keys: &Path, note: &Path, dmg: &Path) -> Result<(), ImageError> {
+    let keys = parse_public_keys(&std::fs::read_to_string(keys)?)?;
+    let n = release::read(&std::fs::read(note)?, &keys)?;
+    if download(dmg)? != (n.version.clone(), n.size, n.sha256) {
+        return Err(ImageError::HashMismatch(dmg.display().to_string()));
+    }
+    println!("ok: the note is signed and is for SealedOff {}", n.version);
+    Ok(())
+}
 
 /// Writes the two files of a new key. If either is there already, neither is written or changed.
 fn keygen(secret: &Path, public: &Path) -> Result<(), ImageError> {
@@ -59,6 +116,13 @@ fn main() -> ExitCode {
             println!("ok: signature and {} file(s) verified", m.files.len());
             Ok(())
         })(),
+        Some("release-note") if a.len() == 6 || (a.len() == 7 && a[6] == "--new-terms") => {
+            let (key, dmg, out) = (Path::new(&a[1]), Path::new(&a[2]), Path::new(&a[5]));
+            release_note(key, dmg, &a[3], &a[4], out, a.len() == 7)
+        }
+        Some("release-note-verify") if a.len() == 4 => {
+            release_note_verify(Path::new(&a[1]), Path::new(&a[2]), Path::new(&a[3]))
+        }
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);

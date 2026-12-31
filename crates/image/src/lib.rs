@@ -18,12 +18,17 @@
 //! 3. Before it boots, the engine checks the manifest and its files against a public key that it
 //!    has built in.
 //!
+//! The file beside this one, `release.rs`, is the signed note that tells SealedOff about a newer
+//! version of itself.
+//!
 //! Where it fits:
 //! - `bin/sealedoff-image.rs` builds and signs with it.
 //! - `crates/engine/src/images.rs` checks images with it; the app and the CLI read the public key
 //!   with [`parse_public_key`].
 
 #![forbid(unsafe_code)]
+
+pub mod release;
 
 pub use ed25519_dalek::VerifyingKey;
 use ed25519_dalek::{Signature, Signer, SigningKey};
@@ -293,6 +298,16 @@ pub fn parse_public_key(text: &str) -> Result<VerifyingKey, ImageError> {
         .try_into()
         .map_err(|_| ImageError::Damaged("key length".into()))?;
     VerifyingKey::from_bytes(&arr).map_err(|e| ImageError::Damaged(e.to_string()))
+}
+
+/// Reads a file with a public key in each line. Empty lines and those that begin with `#` are left
+/// out.
+pub fn parse_public_keys(text: &str) -> Result<Vec<VerifyingKey>, ImageError> {
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(parse_public_key)
+        .collect()
 }
 
 /// Reads what [`save_signing_key`] wrote: the key's 32-byte seed in base64.

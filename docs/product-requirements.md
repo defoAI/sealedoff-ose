@@ -72,7 +72,8 @@ the Mac's key store (Touch ID with Secure Enclave keys).
 
   | From | What | When |
   | --- | --- | --- |
-  | sealedoff.app | The number of the newest version of SealedOff | Once a day, unless updates are off or paused |
+  | sealedoff.app | The signed release note: which version of SealedOff is the newest | Once a day, unless updates are off or paused |
+  | downloads.sealedoff.app | A newer SealedOff | When there is one |
   | Alpine Linux | The list of apps, apps and their updates | About once a day by itself for templates in use, and when an app or a Space needs one |
   | Mozilla | Firefox's and Thunderbird's translations | While a template with one of them is built or updated |
   | A kit's makers: Anthropic, GitHub (VSCodium) | What the kit brings, and its updates | When a kit is added, and with its template's updates |

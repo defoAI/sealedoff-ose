@@ -97,7 +97,7 @@ impl Handle {
 
     /// Ends the program and has the app start it again.
     pub fn restart(&self) {
-        self.0.window.say(ToApp::Restarting);
+        self.0.window.restart();
         self.exit();
     }
 }
@@ -190,6 +190,11 @@ impl Window {
     /// Ends the app, because SealedOff was quit.
     pub fn quit(&self) {
         self.say(ToApp::Quit);
+    }
+
+    /// Has the app end and start again.
+    pub fn restart(&self) {
+        self.say(ToApp::Restarting);
     }
 }
 

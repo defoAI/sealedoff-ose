@@ -259,6 +259,7 @@ macro_rules! handlers {
             crate::addapps::restart_for_apps,
             crate::addapps::put_app_back,
             crate::updates::updates_not_tonight,
+            crate::newer::newer_restart,
             crate::updates::updates_undo,
             crate::updates::updates_row,
             crate::updates::updates_copy,
@@ -514,7 +515,8 @@ pub fn run() {
     run::run();
 }
 
-/// Stops every Space, so that its VM ends and its key is dropped, and closes both doors.
+/// Stops every Space, so that its VM ends and its key is dropped, and closes both doors. If a newer
+/// SealedOff is ready, it then takes this one's place.
 fn clean_up(host: Handle) {
     crate::door::close();
     crate::control::quit();
@@ -522,12 +524,20 @@ fn clean_up(host: Handle) {
     if let Some(a) = host.try_state() {
         let _ = a.desktop.lock_all();
     }
-    host.window().quit();
+    crate::newer::install(&host);
+    if crate::newer::restarting() {
+        // The app starts again from its place, where the newer one is by now.
+        host.window().restart();
+    } else {
+        host.window().quit();
+    }
     sealedoff_devlog::finish();
 }
 
 /// Ends the program. Main thread only.
 pub(crate) fn end(host: Handle) {
     clean_up(host);
+    // The app must hear why the program ends. It starts again only once the program is gone.
+    crate::door::all_sent(std::time::Duration::from_secs(2));
     std::process::exit(0);
 }

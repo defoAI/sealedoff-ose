@@ -22,6 +22,7 @@ const isLine = (k) => EN[k] != null || counted.has(k);
 
 // English that stays in the code, as [how it begins, why it is no text of the app].
 const NOT_WORDS = {
+  'SealedOff.app': 'the app itself, as a file',
   'SealedOff Window.app': 'a file in the bundle',
   'SealedOff Microphone.app': 'a file in the bundle',
   'Info.plist': 'a file in the bundle',

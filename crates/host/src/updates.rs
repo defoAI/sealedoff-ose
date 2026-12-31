@@ -27,6 +27,7 @@
 //! - What may happen when is decided in the engine's `updates.rs`. The updates themselves are built
 //!   as jobs, in `jobs.rs`.
 //! - The restart of a Space for an app that was just added is in `addapps.rs`.
+//! - SealedOff's own version is `newer.rs`'s, which this file calls and shows.
 
 use crate::engine::{busy, engine, explain, keyed, open_staged, App, Refused, Res};
 use crate::shell::{Handle, Shared};
@@ -83,11 +84,11 @@ pub(crate) async fn updates(app: Shared<'_>) -> Res<serde_json::Value> {
         // The marks on the Spaces' windows are brought up to date along with the page.
         d.chips_shown_everywhere();
         let live = live(&d);
-        let view = d
-            .engine
-            .lock()
-            .unwrap()
-            .updates_view(&|id| live.get(id).is_some_and(|l| l.0));
+        let (view, checked) = {
+            let m = d.engine.lock().unwrap();
+            let view = m.updates_view(&|id| live.get(id).is_some_and(|l| l.0));
+            (view, m.newer_seen().1)
+        };
         // The app adds what the engine does not know.
         let mut v = serde_json::to_value(view).map_err(Refused::other)?;
         let tonight = TONIGHT
@@ -98,14 +99,15 @@ pub(crate) async fn updates(app: Shared<'_>) -> Res<serde_json::Value> {
         v["tonight"] = tonight.into();
         v["working"] = working.into();
         v["version"] = env!("CARGO_PKG_VERSION").into();
-        v["newer"] = crate::newer::known().into();
+        v["own"] = crate::newer::view(checked);
         Ok(v)
     })
     .await
 }
 
 /// Starts an update of every set of apps in use (*Check again*, *Check now*). Returns how many
-/// there are. It runs even if updates are off or paused, because the user asked for it.
+/// there are. It runs even if updates are off or paused, because the user asked for it. It also looks
+/// for a newer SealedOff.
 #[command]
 pub(crate) async fn updates_check(app: Shared<'_>) -> Res<usize> {
     let due = engine(app, |m| m.updates_to_check()).await?;
@@ -113,6 +115,7 @@ pub(crate) async fn updates_check(app: Shared<'_>) -> Res<usize> {
     for t in due {
         crate::jobs::send(&app.handle, t, Task::Update, true);
     }
+    look_for_newer(&app.handle, true);
     Ok(n)
 }
 
@@ -656,24 +659,15 @@ pub(crate) fn watch(handle: Handle) {
     }
     let h = handle;
     crate::shell::spawn(async move {
+        let d = h.state().desktop.clone();
+        let _ = crate::shell::spawn_blocking(move || crate::newer::started(&d)).await;
         loop {
             crate::engine::tokio_sleep(60).await;
             let (on_power, alone) = crate::engine::alone();
             let d = h.state().desktop.clone();
             let _ = crate::shell::spawn_blocking(move || d.chips_shown_everywhere()).await;
             look(&h, alone, on_power, false).await;
-            // Whoever turned updates off or has not agreed to the terms is not looked after here either.
-            let d = h.state().desktop.clone();
-            let found = crate::shell::spawn_blocking(move || {
-                let may = by_itself(&d) && !d.engine.lock().unwrap().terms_standing().needed();
-                may && crate::newer::look()
-            })
-            .await;
-            if found.unwrap_or(false) {
-                let d = h.state().desktop.clone();
-                let _ = crate::shell::spawn_blocking(move || crate::newer::tell(&d)).await;
-                h.emit("updates-changed", ());
-            }
+            look_for_newer(&h, false);
         }
     });
     // A thread of its own waits for the Mac to lock.
@@ -696,6 +690,24 @@ pub(crate) fn watch(handle: Handle) {
     });
 }
 
+/// Looks for a newer SealedOff, if it is time or the user `asked`, on a thread of its own.
+///
+/// Whoever has not agreed to the terms is not looked after, nor whoever turned updates off, unless
+/// they ask.
+fn look_for_newer(handle: &Handle, asked: bool) {
+    if crate::journeys::enabled() {
+        return;
+    }
+    let h = *handle;
+    crate::shell::spawn_blocking(move || {
+        let d = h.state().desktop.clone();
+        let may = asked || by_itself(&d);
+        if may && !d.engine.lock().unwrap().terms_standing().needed() {
+            crate::newer::look(&d, asked, || h.emit("updates-changed", ()));
+        }
+    });
+}
+
 /// Returns whether updates may be fetched without the user asking: they are switched on and not
 /// paused, and the record of that choice can be trusted.
 pub(crate) fn by_itself(d: &Desktop) -> bool {
@@ -707,8 +719,8 @@ pub(crate) fn by_itself(d: &Desktop) -> bool {
 /// The panel must never wait for the engine. If the engine is busy, the line is left out this time.
 pub(crate) fn told(d: &Arc<Desktop>, t: &Strings) -> Option<String> {
     use sealedoff_engine::updates::Told;
-    if let Some(version) = crate::newer::known() {
-        return Some(t.t("newer.title", &[("version", &version)]));
+    if let Some(line) = crate::newer::told(t) {
+        return Some(line);
     }
     // The panel never waits for the engine: busy now, it says nothing this time.
     let ids = d.engine.try_lock().ok()?.running_ids();

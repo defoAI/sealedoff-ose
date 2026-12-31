@@ -40,6 +40,8 @@
 //!   microphone.
 //! - `output.rs`: follows where the Mac plays sound, for the Spaces that play.
 //! - `notify.rs`: the app's notifications.
+//! - `newer.rs`: finds out about a newer SealedOff, and says when it is installed.
+//! - `renew.rs`: gets that version, checks it and puts it in this one's place.
 //! - `control/`: the socket through which an assistant works SealedOff.
 //! - `util.rs`: threads, times and file names that several of these need.
 //! - `devlog.rs`: the page's half of the development log.
@@ -121,6 +123,8 @@ mod newer;
 mod notify;
 mod output;
 mod ready;
+#[cfg(target_os = "macos")]
+mod renew;
 #[cfg(target_os = "macos")]
 mod secrets;
 #[cfg(target_os = "macos")]

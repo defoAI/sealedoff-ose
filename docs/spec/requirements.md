@@ -81,12 +81,21 @@ shows, whose source is not here.
 
 ## Updates
 
-Built for the apps in Spaces. Not built: SealedOff's own version, the Mac checking every package itself,
+Built for the apps in Spaces and for SealedOff itself. Not built: the Mac checking every package itself,
 and updates through Tor (UP-21, UP-22, UP-24, UP-25).
 
 | ID | Requirement |
 | --- | --- |
-| UP-3 | An **Updates** page reached from the sidebar and the Mac's app menu (*Check for Updates…*): a heading that says in words whether everything is up to date, the last good check, a row for each Space that waits, what changed lately, how updates happen, and a report to copy. It says that SealedOff itself is not updated from here |
+| UP-3 | An **Updates** page reached from the sidebar and the Mac's app menu (*Check for Updates…*): a heading that says in words whether everything is up to date, the last good check, a row for each Space that waits, what changed lately, how updates happen, and a report to copy. It says how SealedOff's own version stands |
+| UP-1 | SealedOff looks daily for a newer version of itself, and when its person checks for updates; never before the terms are agreed, and not by itself while updates are off or paused |
+| UP-2 | That is one request for one small file, the same from every Mac, with nothing in it about the person, the Mac or the version |
+| UP-4 | *Restart to update* names the Spaces that will close, in a question the Mac draws. It also asks when the version has new terms, or while updates are off or paused |
+| UP-5 | A newer version is put in place by itself only as SealedOff is quit. It never closes a Space, and one with new terms waits for its person |
+| UP-6 | Only a release note signed with the update key or its spare is believed. Nothing in it is used before that |
+| UP-7 | Only a download with the note's size and hash, signed by DefoAI and notarised, with an app of the note's version in it, is put in place, and only if nothing in it changed since it was checked. There is no way round it |
+| UP-8 | Never an older version, an older note or one past its end; a note is good for 90 days at most |
+| UP-9 | An update that is cut off or refused leaves a working SealedOff: the two apps change places in one step |
+| UP-10 | An update of SealedOff, and one that was refused, are lines in the Audit log. A newer version that can't be fetched, or that this Mac or its place can't take, is said on the page |
 | UP-11 | Fetching, checking and building never close anything |
 | UP-12 | A Space with a window open is never closed for an update without its owner's yes; one with none, and nothing happening in it, starts again on its new apps by itself when the Mac is left alone |
 | UP-13 | *Finish updating* asks once in a sheet the Mac draws, with a tick for each Space that closes, closes each once, and opens again what was open. *Tonight* does it when the Mac is locked or left alone on power |

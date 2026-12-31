@@ -7,7 +7,8 @@
 //! This part has no VM and no screen. It holds the user's choices (on, paused or off, and by which
 //! route downloads travel), and works out from the state of the templates and the Spaces what is to
 //! be said and done. The results are keys and names, never sentences: the words belong to the app.
-//! SealedOff itself is not updated by any of this.
+//! SealedOff itself is updated by the app (`crates/host/src/newer.rs`), which keeps here what it has
+//! seen.
 //!
 //! How it works:
 //! 1. [`moment`] says whether the daily update may start by itself: the Mac is on power and left
@@ -857,6 +858,13 @@ impl SpaceManager {
 
 /// The record of the newest version of SealedOff that the user was told about.
 const TOLD: &str = "newer-told";
+/// The record of the newest release note: when it was signed, and when it was last known whether
+/// there is a newer version.
+const SEEN: &str = "newer-seen";
+/// The record of the version that could not be put in place.
+const FAILED: &str = "newer-failed";
+/// The record of the version that ran last.
+const RAN: &str = "newer-ran";
 
 impl crate::SpaceManager {
     /// Returns whether the user has yet to be told that `version` of SealedOff is there, and remembers
@@ -864,6 +872,56 @@ impl crate::SpaceManager {
     pub fn tell_once(&self, version: &str) -> bool {
         let told = matches!(self.root.read(TOLD), crate::sealed::Record::Trusted(b) if b == version.as_bytes());
         !told && self.root.write(TOLD, version.as_bytes()).is_ok()
+    }
+
+    /// Returns when the newest release note that was seen had been signed, and when it was last known
+    /// whether there is a newer version. Both are 0 if there is no record that can be trusted.
+    pub fn newer_seen(&self) -> (u64, u64) {
+        match self.root.read(SEEN) {
+            crate::sealed::Record::Trusted(b) => serde_json::from_slice(&b).unwrap_or_default(),
+            _ => (0, 0),
+        }
+    }
+
+    /// Records a release note that was signed at `issued` and read at `now`. An older note never takes
+    /// a newer one's place.
+    pub fn set_newer_seen(&self, issued: u64, now: u64) {
+        let seen = (issued.max(self.newer_seen().0), now);
+        if let Err(e) = self
+            .root
+            .write(SEEN, &serde_json::to_vec(&seen).unwrap_or_default())
+        {
+            eprintln!("SealedOff: the release note's date was not kept: {e}");
+        }
+    }
+
+    /// Records the first time that it could not be learned whether there is a newer version, so that
+    /// the page can say since when.
+    pub fn newer_not_known(&self, now: u64) {
+        if self.newer_seen().1 == 0 {
+            self.set_newer_seen(0, now);
+        }
+    }
+
+    /// Returns whether `version` could not be put in place when that was tried.
+    pub fn newer_failed(&self, version: &str) -> bool {
+        matches!(self.root.read(FAILED), crate::sealed::Record::Trusted(b) if b == version.as_bytes())
+    }
+
+    /// Records that `version` could not be put in place, so that it is not fetched again and again.
+    pub fn set_newer_failed(&self, version: &str) {
+        let _ = self.root.write(FAILED, version.as_bytes());
+    }
+
+    /// Returns whether another version than `version` ran here last, and remembers this one. The first
+    /// version that asks is not new.
+    pub fn version_is_new(&self, version: &str) -> bool {
+        let ran = self.root.read(RAN);
+        if matches!(&ran, crate::sealed::Record::Trusted(b) if b == version.as_bytes()) {
+            return false;
+        }
+        let kept = self.root.write(RAN, version.as_bytes()).is_ok();
+        kept && matches!(ran, crate::sealed::Record::Trusted(_))
     }
 }
 
@@ -1304,5 +1362,29 @@ mod tests {
         for id in [&work, &hidden, &forgets] {
             m.lock(id).unwrap();
         }
+    }
+
+    /// What is remembered about SealedOff's own versions: an older release note never replaces a newer
+    /// one, and an update is noticed once.
+    #[test]
+    fn a_newer_release_note_stays_the_newest() {
+        let dir = tempfile::tempdir().unwrap();
+        let m = manager(dir.path());
+        assert_eq!(m.newer_seen(), (0, 0));
+        m.newer_not_known(50);
+        m.newer_not_known(60);
+        assert_eq!(m.newer_seen(), (0, 50), "since when it is not known");
+        m.set_newer_seen(100, 200);
+        m.set_newer_seen(90, 300);
+        assert_eq!(m.newer_seen(), (100, 300));
+        m.newer_not_known(400);
+        assert_eq!(m.newer_seen(), (100, 300));
+        assert!(!m.newer_failed("0.8.1"));
+        m.set_newer_failed("0.8.1");
+        assert!(m.newer_failed("0.8.1") && !m.newer_failed("0.8.2"));
+        assert!(!m.version_is_new("0.8.0"), "the first is no update");
+        assert!(!m.version_is_new("0.8.0"));
+        assert!(m.version_is_new("0.8.1"));
+        assert!(!m.version_is_new("0.8.1"));
     }
 }
