@@ -323,6 +323,7 @@ impl SpaceManager {
         // Read the other records.
         self.load_templates()?;
         self.load_device_rules();
+        self.load_firewalls();
         self.load_sound();
         self.load_microphone();
         self.load_updates();
@@ -417,7 +418,7 @@ impl SpaceManager {
 
     /// Returns which records were not trusted at start, and forgets them, so that the app tells the
     /// user only once. Each is the last word of its line in the feed: `spaces`, `rules`,
-    /// `templates`, `keyring`, `devices`, `sound`.
+    /// `templates`, `keyring`, `devices`, `sound`, `firewalls`.
     pub fn take_distrusted(&mut self) -> Vec<&'static str> {
         std::mem::take(&mut self.distrusted)
     }

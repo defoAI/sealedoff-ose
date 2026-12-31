@@ -260,16 +260,41 @@ pub(super) fn own(v: &Watched, cores: f32) -> Vec<f32> {
 
 /// Returns how a Space reaches the internet, in a few words.
 pub(super) fn net(s: &spaces::Space, t: &Strings) -> String {
-    let key = if s.protection.access == "none" {
+    let walled = !s.firewalls.is_empty();
+    t.t(
+        net_key(s.protection.access, s.internet, &s.chain, walled),
+        &[],
+    )
+}
+
+/// Returns the words for a Space's internet, by its access, its way out, its appliances and whether
+/// it goes through a firewall. One that does is never said to reach any website.
+fn net_key(access: &str, internet: &str, chain: &[&str], walled: bool) -> &'static str {
+    if access == "none" {
         "running.net.offline"
-    } else if s.internet == "through" && s.chain.contains(&"tor") {
+    } else if internet == "through" && chain.contains(&"tor") {
         "running.net.tor"
-    } else if s.internet == "through" {
+    } else if internet == "through" {
         "running.net.vpn"
-    } else if s.protection.access == "list" {
+    } else if access == "list" {
         "running.net.strict"
+    } else if walled {
+        "running.net.firewall"
     } else {
         "running.net.open"
-    };
-    t.t(key, &[])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_space_behind_a_firewall_is_not_said_to_reach_any_website() {
+        assert_eq!(net_key("any", "normal", &[], false), "running.net.open");
+        assert_eq!(net_key("any", "normal", &[], true), "running.net.firewall");
+        assert_eq!(net_key("list", "normal", &[], true), "running.net.strict");
+        assert_eq!(net_key("any", "through", &["tor"], true), "running.net.tor");
+        assert_eq!(net_key("none", "normal", &[], true), "running.net.offline");
+    }
 }

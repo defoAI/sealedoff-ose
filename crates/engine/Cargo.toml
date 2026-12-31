@@ -30,6 +30,7 @@ sealedoff-policy = { path = "../policy" }
 sealedoff-protocol = { path = "../protocol" }
 sealedoff-keyring = { path = "../keyring" }
 sealedoff-netbroker = { path = "../netbroker" }
+sealedoff-firewall = { path = "../firewall" }
 sealedoff-image = { path = "../image" }
 sealedoff-storage = { path = "../storage" }
 # Space files: the format, read and written here.

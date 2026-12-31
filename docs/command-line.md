@@ -37,6 +37,21 @@ sealedoff-ask ask restart-space research       # once it is done: a Space gets n
 sealedoff-ask show space research              # has the id of Claude Code now, for open-app
 ```
 
+**Hold it to rules.** A firewall says what the Spaces behind it may connect to: by website, address and port. `$FW` is the id
+that `make-firewall` answers with.
+
+```bash
+sealedoff-ask do  make-firewall "Client work" --allow client.example,github.com --traffic mail   # everything else is stopped
+sealedoff-ask do  add-firewalls research $FW              # `ask` if the Space is running
+sealedoff-ask ask add-rule $FW allow 203.0.113.40 --ports 8443 --note staging
+sealedoff-ask show try research staging.client.example 8443    # would it go out, and which rule decides; sends nothing
+sealedoff-ask show firewall $FW                           # its rules in order, and `whole`
+sealedoff-ask ask set-firewall $FW --rules "$(cat client.json)"   # `whole`, kept in a file and put back
+```
+
+The first rule that fits decides. A Space behind several firewalls sends out only what all of them allow. No rule opens your
+own network or this Mac: no Space reaches those. The app has no screen for firewalls yet.
+
 **Look after it.**
 
 ```bash

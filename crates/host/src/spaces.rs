@@ -314,6 +314,10 @@ pub struct Space {
     /// `chain`, the one nearest the Space first. `net` is what the checks on that path say now.
     pub internet: &'static str,
     pub chain: Vec<&'static str>,
+    /// The ids of the firewalls it goes through, before any of `chain`.
+    pub firewalls: Vec<String>,
+    /// Whether what it sends and gets is being captured now.
+    pub captured: bool,
     pub net: sealedoff_engine::appliances::NetStatus,
     /// What the page may show of its VPN file: the kind, the servers, and whether it asks for a
     /// login. The file itself never goes to the page.
@@ -765,6 +769,8 @@ fn space_view(
         next_start,
         internet,
         chain,
+        firewalls: r.firewalls.clone(),
+        captured: m.captured(&r.id),
         net: m.network_status(&r.id),
         vpn: r.vpn.clone(),
         retention: r.retention.unwrap_or_default(),

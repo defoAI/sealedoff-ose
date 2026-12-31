@@ -143,6 +143,9 @@ pub enum ApplianceRole {
     /// Not an appliance of a Space, but the server at the other end of a VPN, with a small
     /// imitation of the internet behind it. Only the local tests use it.
     TestVpnServer,
+    /// Passes on what the Space's firewalls allow. It lets nothing out until it has their lists
+    /// (`ApplianceFirewalls`).
+    Firewall,
 }
 
 /// A VPN's file, with the login if it needs one.
@@ -252,6 +255,21 @@ pub fn host_name_ok(n: &str) -> bool {
         && n.split('.').all(|l| !l.is_empty() && l.len() <= 63)
         && n.chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
+}
+
+/// The most lines in the lists of all firewalls of one Space, so that they fit a frame.
+pub const MAX_FIREWALL_LINES: usize = 1600;
+
+/// Returns whether the lists of a Space's firewalls are few and short enough to be sent. What a
+/// line may say is checked as it is read.
+pub fn firewalls_ok(lists: &[sealedoff_firewall::List]) -> bool {
+    /// What may be left of a frame for the names in the lists.
+    const MAX_TEXT: usize = 40 * 1024;
+    let text = |l: &sealedoff_firewall::Line| l.to.to_string().len() + l.ports.to_string().len();
+    let lines = || lists.iter().flat_map(|l| &l.lines);
+    lists.len() <= sealedoff_firewall::MAX_IN_PATH
+        && lines().count() <= MAX_FIREWALL_LINES
+        && lines().map(text).sum::<usize>() <= MAX_TEXT
 }
 
 impl NetRules {

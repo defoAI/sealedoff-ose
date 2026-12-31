@@ -58,6 +58,8 @@ sealedoff-guest-check = { path = "../guest-check", optional = true }
 
 [dev-dependencies]
 tempfile = "3"
+# An engine on a pretend VM backend, for the tests of what an assistant is told and asked.
+sealedoff-engine = { path = "../engine", features = ["dev-keys"] }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(release_profile)"] }

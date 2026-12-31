@@ -297,7 +297,9 @@ impl Desktop {
         let frame = {
             let m = self.engine.lock().unwrap();
             let Some(r) = m.space(id) else { return };
-            Frame::of(r).with_net(&m.network_status(id))
+            Frame::of(r)
+                .with_net(&m.network_status(id))
+                .with_capture(m.captured(id))
         };
         let mut now = v.frame.lock().unwrap();
         if *now != frame {

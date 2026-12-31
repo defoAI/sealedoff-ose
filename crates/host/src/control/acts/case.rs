@@ -21,8 +21,9 @@
 //! - The lines are made with `../words.rs`. The limits of what an assistant may change are in
 //!   `crates/engine/src/assistants/`.
 
+use super::super::firewalls;
 use super::super::state;
-use super::super::views::{meant_template, plain};
+use super::super::views::{meant_firewall, meant_template, plain, rules_withheld};
 use super::super::words::{self, line, Line, Val};
 use super::{engine_said, no, Act, Run};
 use crate::engine::{self, App};
@@ -32,6 +33,7 @@ use sealedoff_control::table::Yes;
 use sealedoff_control::{Code, Refusal};
 use sealedoff_engine::appliances::{ApplianceKind, Internet};
 use sealedoff_engine::assistants::{self as told, NewSpace, Wanted, Websites};
+use sealedoff_engine::firewalls::{typed, Action, Firewall, Kept, Rule, Traffic, MAX_IN_PATH};
 use sealedoff_engine::jobs::Task;
 use sealedoff_engine::look::{Color, Symbol};
 use sealedoff_engine::microphone::Microphone;
@@ -158,6 +160,10 @@ pub(super) fn prepare(app: &App, m: &SpaceManager, conn: u64, a: &Asked) -> Resu
         "add-websites" | "remove-websites" | "block-websites" | "unblock-websites" => {
             case.websites()
         }
+        "make-firewall" => case.make_firewall(),
+        "set-firewall" | "add-rule" | "remove-rule" => case.change_firewall(),
+        "delete-firewall" => case.delete_firewall(),
+        "add-firewalls" | "remove-firewalls" => case.path(),
         "set-app" => case.set_app(),
         "take-snapshot" => case.take_snapshot(),
         "restore-snapshot" => case.restore_snapshot(),
@@ -604,6 +610,212 @@ impl Case<'_> {
             "feed.assistant.websites",
             lines,
             Run::Sites(names, to),
+        ))
+    }
+
+    /// Finds the firewall that the change names, and returns its id and what it is now.
+    fn firewall(&self) -> Result<(String, Kept), Refusal> {
+        let said = self.a.text("firewall").unwrap_or_default();
+        meant_firewall(self.m, said)
+            .and_then(|id| Some((id.clone(), self.m.firewall(&id).ok()?.clone())))
+            .ok_or_else(|| field(Code::NoSuchThing, "firewall"))
+    }
+
+    /// Changes `f` as the fields of the change say that are about a firewall as a whole.
+    fn as_asked(&self, f: &mut Firewall) -> Result<(), Refusal> {
+        let a = self.a;
+        if let Some(whole) = a.firewall("rules") {
+            let name = f.name.clone();
+            *f = serde_json::from_value(whole.clone())
+                .map_err(|_| field(Code::WrongValue, "rules"))?;
+            // Its name is a field of its own, so that a new one is always said.
+            f.name = name;
+        }
+        if let Some(n) = a.text("name") {
+            f.name = n.into();
+        }
+        if let Some(s) = a.text("start").and_then(Action::parse) {
+            f.start = s;
+        }
+        if let Some(on) = a.list("traffic") {
+            if let Some(bad) = on.iter().position(|t| Traffic::parse(t).is_none()) {
+                let mut r = field(Code::WrongValue, "traffic")
+                    .choose(sealedoff_control::table::TRAFFIC.iter().copied());
+                r.item = Some(bad + 1);
+                return Err(r);
+            }
+            for t in Traffic::ALL {
+                f.set_traffic(t, on.iter().any(|x| x == t.key()));
+            }
+        }
+        for (name, action) in [("block", Action::Block), ("allow", Action::Allow)] {
+            let Some(sites) = a.list(name) else { continue };
+            match action {
+                Action::Allow => f.allow.clear(),
+                Action::Block => f.block.clear(),
+            }
+            for s in sites {
+                let p = typed::site(s).map_err(|_| field(Code::NotAWebsite, name))?;
+                f.set_site(p, Some(action));
+            }
+        }
+        Ok(())
+    }
+
+    /// Makes a firewall, which no Space goes through yet.
+    fn make_firewall(&self) -> Result<Act, Refusal> {
+        let name = self.a.text("name").unwrap_or_default();
+        let mut f = Firewall::new(name, Action::Block);
+        self.as_asked(&mut f)?;
+        self.m
+            .may_be_firewall(None, &f)
+            .map_err(|e| no(engine_said(e)))?;
+        let mut lines = vec![line("ask.fw.make").is("name", name)];
+        lines.extend(firewalls::differs(name, None, &f));
+        let run = Run::MakeFirewall(f);
+        Ok(act(
+            None,
+            false,
+            "makes",
+            "feed.assistant.firewall",
+            lines,
+            run,
+        ))
+    }
+
+    /// Changes a firewall for every Space that goes through it.
+    fn change_firewall(&self) -> Result<Act, Refusal> {
+        let (m, a) = (self.m, self.a);
+        let (id, kept) = self.firewall()?;
+        let mut new = kept.firewall.clone();
+        match a.change.name {
+            "add-rule" => {
+                let to = a.text("to").unwrap_or_default();
+                let (place, ports) =
+                    typed::rule(to, a.text("ports").unwrap_or_default()).map_err(|e| match e {
+                        typed::Wrong::Ports(_) => field(Code::WrongValue, "ports"),
+                        _ => field(Code::WrongValue, "to"),
+                    })?;
+                let at = match a.text("place").map(str::parse::<usize>) {
+                    None => 1,
+                    Some(Ok(n)) if n > 0 => n,
+                    _ => return Err(field(Code::WrongValue, "place")),
+                };
+                let action = a.text("action").and_then(Action::parse);
+                let rule = Rule {
+                    id: 0,
+                    action: action.ok_or_else(|| field(Code::WrongValue, "action"))?,
+                    to: place,
+                    ports,
+                    note: a.text("note").unwrap_or_default().into(),
+                    on: true,
+                };
+                new.rules.insert((at - 1).min(new.rules.len()), rule);
+            }
+            "remove-rule" => {
+                let said = a.text("rule").and_then(|r| r.parse::<u32>().ok());
+                let at = new.rules.iter().position(|r| Some(r.id) == said);
+                let at = at.ok_or_else(|| field(Code::NoSuchThing, "rule"))?;
+                new.rules.remove(at);
+            }
+            _ => self.as_asked(&mut new)?,
+        }
+        m.may_be_firewall(Some(&id), &new)
+            .map_err(|e| no(engine_said(e)))?;
+        // What an assistant may not see of the rules, it must not learn from whether a yes is needed.
+        let hidden = rules_withheld(m, &id, self.settings.hide_details);
+        let same = new == kept.firewall;
+        let needs_yes = hidden || firewalls::needs_yes(m, &id, &new);
+        let name = &kept.firewall.name;
+        let lines = match hidden {
+            // The difference would tell what the rules are now.
+            true => vec![line("ask.fw.changes").is("name", name)],
+            false => firewalls::differs(name, Some(&kept.firewall), &new),
+        };
+        let mut out = act(
+            None,
+            needs_yes,
+            "reach",
+            "feed.assistant.firewall",
+            lines,
+            match same {
+                true => Run::Nothing,
+                false => Run::ChangeFirewall(id.clone(), kept.version, new.clone()),
+            },
+        );
+        if hidden {
+            out.facts = firewalls::differs(name, Some(&kept.firewall), &new);
+        }
+        out.facts.extend(firewalls::users(m, &id));
+        out.about = about(&format!("firewall:{id}"), ["reach"]);
+        Ok(out)
+    }
+
+    /// Deletes a firewall, and takes it out of every Space's path.
+    fn delete_firewall(&self) -> Result<Act, Refusal> {
+        let (id, kept) = self.firewall()?;
+        let mut out = act(
+            None,
+            true,
+            "erases",
+            "feed.assistant.firewall",
+            vec![line("ask.fw.delete").is("name", &kept.firewall.name)],
+            Run::DeleteFirewall(id.clone()),
+        );
+        out.facts.extend(firewalls::users(self.m, &id));
+        out.about = about(&format!("firewall:{id}"), ["erases"]);
+        Ok(out)
+    }
+
+    /// Puts a Space behind more firewalls, or takes some out of its path.
+    fn path(&self) -> Result<Act, Refusal> {
+        let m = self.m;
+        let r = self.space()?;
+        if r.airgapped() {
+            return Err(no(Code::Fixed));
+        }
+        if r.is_mac() {
+            return Err(no(Code::NotForThis));
+        }
+        let mut meant = Vec::new();
+        for (i, said) in self
+            .a
+            .list("firewalls")
+            .unwrap_or_default()
+            .iter()
+            .enumerate()
+        {
+            meant.push(meant_firewall(m, said).ok_or_else(|| {
+                let mut r = field(Code::NoSuchThing, "firewalls");
+                r.item = Some(i + 1);
+                r
+            })?);
+        }
+        let adds = self.a.change.name == "add-firewalls";
+        let mut path = r.firewalls.clone();
+        path.retain(|f| adds || !meant.contains(f));
+        if adds {
+            path.extend(meant.iter().filter(|f| !r.firewalls.contains(f)).cloned());
+        }
+        if path.len() > MAX_IN_PATH {
+            return Err(field(Code::TooMuch, "firewalls"));
+        }
+        let key = match adds {
+            true => "ask.fw.joins",
+            false => "ask.fw.leaves",
+        };
+        let lines = vec![named(key, &r).with("firewalls", firewalls::names(m, &meant))];
+        let same = path == r.firewalls;
+        Ok(act(
+            Some(&r),
+            !same && (!adds || self.up(&r)),
+            "reach",
+            "feed.assistant.firewall",
+            lines,
+            match same {
+                true => Run::Nothing,
+                false => Run::Path(path),
+            },
         ))
     }
 

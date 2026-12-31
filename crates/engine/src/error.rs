@@ -279,6 +279,12 @@ pub enum EngineError {
     /// The appliances cannot stand in a chain this way.
     #[error(transparent)]
     Chain(#[from] crate::appliances::BadChain),
+    /// There is no capture of this Space.
+    #[error("there is no capture of this Space")]
+    NoCapture,
+    /// A firewall, a rule or what was typed for one cannot be used.
+    #[error(transparent)]
+    Firewall(#[from] crate::firewalls::Wrong),
     /// The network of a throwaway cannot be recorded, because nothing about a throwaway is written
     /// down.
     #[error("nothing of a throwaway is ever recorded")]

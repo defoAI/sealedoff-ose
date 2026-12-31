@@ -422,6 +422,7 @@ impl App {
             | HostMsg::ApplianceAllow { .. }
             | HostMsg::AppliancePause { .. }
             | HostMsg::ApplianceStopped
+            | HostMsg::ApplianceFirewalls { .. }
             | HostMsg::ExitCheck
             | HostMsg::Hold { .. } => {}
         }

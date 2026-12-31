@@ -296,3 +296,44 @@ fn a_spaces_word_on_its_memory_is_bounded() {
     assert!(closed("") && closed("rustc") && closed("Web Content"));
     assert!(!closed("<b>") && !closed("a\nb") && !closed(&"a".repeat(33)));
 }
+
+/// The lists of a Space's firewalls fit a frame when they are as large as they may be, and are
+/// refused beyond that. A line that says something else than a rule can is not read at all.
+#[test]
+fn a_space_s_firewalls_hold_their_limits_and_fit_a_frame() {
+    use sealedoff_firewall::{Action, Line, List};
+    let list = |n: usize, to: &str| List {
+        lines: vec![
+            Line {
+                action: Action::Block,
+                to: to.parse().unwrap(),
+                ports: "443".parse().unwrap(),
+            };
+            n
+        ],
+        start: Action::Allow,
+    };
+    let send = |lists: Vec<List>| HostMsg::ApplianceFirewalls { lists };
+    let full = send(vec![list(MAX_FIREWALL_LINES / 8, "tracker.example.net"); 8]);
+    assert_eq!(full.validate(), Ok(()));
+    let bytes = encode(&full).unwrap();
+    let mut d = Decoder::<HostMsg>::new();
+    d.push(&bytes);
+    assert_eq!(d.next_msg().unwrap(), Some(full));
+    assert!(send(vec![list(1, "a.example"); 9]).validate().is_err());
+    assert!(send(vec![list(MAX_FIREWALL_LINES + 1, "a.example")])
+        .validate()
+        .is_err());
+    let long = format!("{}.example", vec!["a".repeat(60); 4].join("."));
+    assert!(
+        send(vec![list(400, &long)]).validate().is_err(),
+        "too much text"
+    );
+    // The same bytes with a space in the name.
+    let at = bytes.windows(7).position(|w| w == b"tracker").unwrap();
+    let mut bad = bytes;
+    bad[at + 2] = b' ';
+    let mut d = Decoder::<HostMsg>::new();
+    d.push(&bad);
+    assert!(d.next_msg().is_err());
+}

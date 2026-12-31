@@ -33,6 +33,8 @@ const SPACES_HELD_BACK: &str =
     "Personas and throwaways are never shown to assistants, whether there are any or not.";
 /// Sent with a Space whose websites were left out.
 const LIST_HELD_BACK: &str = "The websites on this Space's list are not shown to assistants.";
+/// Sent with a firewall whose rules were left out.
+const RULES_HELD_BACK: &str = "The rules of this firewall are not shown to assistants.";
 /// The most apps a search returns. More would help nobody: the assistant should search for a longer
 /// part of the name.
 const MOST_APPS: usize = 30;
@@ -125,9 +127,120 @@ pub(super) fn settings(r: &SpaceRecord, withheld: bool) -> Value {
     v
 }
 
+/// Returns the firewall an assistant means by `said`.
+pub(super) fn meant_firewall(m: &SpaceManager, said: &str) -> Option<String> {
+    m.firewalls()
+        .map(|(id, _)| id.to_string())
+        .find(|id| m.told_as("firewall", id).as_deref() == Some(said))
+}
+
+/// Returns whether the rules of firewall `id` are withheld from assistants. They name websites, so
+/// the same holds as for the lists of every Space that goes through it, also of one that an
+/// assistant may not know of.
+pub(super) fn rules_withheld(m: &SpaceManager, id: &str, hide: bool) -> bool {
+    let seen: Vec<&str> = m.seen_spaces().map(|r| r.id.as_str()).collect();
+    let withheld =
+        |r: &&SpaceRecord| told::list_withheld(r, hide) || !seen.contains(&r.id.as_str());
+    hide || m.uses_firewall(id).iter().any(withheld)
+}
+
+/// Returns what an assistant is told of firewall `id`. With `whole`, its rules too, unless they are
+/// withheld.
+fn firewall(m: &SpaceManager, id: &str, hide: bool, whole: bool) -> Option<Value> {
+    let v = m.firewall_view(id).ok()?;
+    let used: Vec<Value> = m
+        .seen_spaces()
+        .filter(|r| r.firewalls.iter().any(|f| f == id))
+        .map(|r| id_of(m, "space", &r.id))
+        .collect();
+    let mut o = serde_json::Map::new();
+    o.insert("firewall".into(), id_of(m, "firewall", id));
+    o.insert("name".into(), plain(&v.name, 64).into());
+    o.insert("version".into(), v.version.into());
+    o.insert("used_by".into(), used.into());
+    if rules_withheld(m, id, hide) {
+        o.insert("not_shown".into(), json!([RULES_HELD_BACK]));
+        return Some(o.into());
+    }
+    o.insert("start".into(), v.start.into());
+    o.insert("traffic".into(), json!(v.traffic));
+    if whole {
+        o.insert("allow".into(), json!(v.allow));
+        o.insert("block".into(), json!(v.block));
+        o.insert("rules".into(), json!(v.rules));
+        o.insert("goes_around".into(), json!(v.arounds));
+        let kept = m.firewall(id).ok()?;
+        o.insert("whole".into(), json!(kept.firewall));
+    }
+    Some(o.into())
+}
+
+/// Returns what would become of a connection of Space `r`, and what decides it.
+fn tried(m: &SpaceManager, r: &SpaceRecord, w: &Shown, hide: bool) -> Result<Value, Refusal> {
+    use sealedoff_engine::firewalls::{typed, Place, To};
+    let wrong = |f: &str| Refusal::from(Code::WrongValue).field(f);
+    let (place, _) = typed::place(w.to.as_deref().unwrap_or_default()).map_err(|_| wrong("to"))?;
+    let port = typed::one_port(w.port.as_deref().unwrap_or_default()).map_err(|_| wrong("port"))?;
+    let (name, ip) = match &place {
+        Place::Name(n) => (Some(n.as_str()), None),
+        Place::Net { first, bits: 32 } => (None, Some(*first)),
+        _ => return Err(wrong("to")),
+    };
+    // Each answer would tell a part of what is withheld.
+    let held = |id: &String| rules_withheld(m, id, hide);
+    if told::list_withheld(r, hide) || r.firewalls.iter().any(held) {
+        return Ok(json!({"to": place, "port": port, "would_go_out": null, "why": "not-shown"}));
+    }
+    let to = To { name, ip, port };
+    let t = m
+        .try_connection(&r.id, to)
+        .map_err(|_| Refusal::from(Code::NoSuchThing).field("space"))?;
+    let t = m.tried_view(t);
+    let firewalls: Vec<Value> = t
+        .firewalls
+        .iter()
+        .map(|f| {
+            json!({"firewall": id_of(m, "firewall", &f.id), "allows": f.allows, "by": f.by, "unless_it_leads_to": f.unless})
+        })
+        .collect();
+    Ok(json!({
+        "to": place,
+        "port": port,
+        "would_go_out": t.allowed,
+        "space_allows": t.own,
+        "is_local": t.local,
+        "firewalls": firewalls,
+    }))
+}
+
+/// Returns whether Space `r` can reach the website `name` by its settings and its firewalls, and
+/// which of them decides that.
+fn reach(m: &SpaceManager, r: &SpaceRecord, name: &str, hide: bool) -> Value {
+    let mut v = reach_by_settings(r, name, told::list_withheld(r, hide));
+    if v.get("can_reach") == Some(&Value::Bool(true)) && !r.firewalls.is_empty() {
+        let (can, why): (Value, &str) = match r.firewalls.iter().any(|f| rules_withheld(m, f, hide))
+        {
+            true => (Value::Null, "not-shown"),
+            false => {
+                let to = sealedoff_engine::firewalls::To {
+                    name: Some(name),
+                    ip: None,
+                    port: 443,
+                };
+                match m.try_connection(&r.id, to).is_ok_and(|t| t.allowed) {
+                    true => return v,
+                    false => (false.into(), "firewall"),
+                }
+            }
+        };
+        v = json!({"website": name, "can_reach": can, "why": why});
+    }
+    v
+}
+
 /// Returns whether Space `r` can reach the website `name` by its settings, and which setting
 /// decides that.
-fn reach(r: &SpaceRecord, name: &str, withheld: bool) -> Value {
+fn reach_by_settings(r: &SpaceRecord, name: &str, withheld: bool) -> Value {
     use sealedoff_policy::Network;
     let (can, why) = if withheld {
         (Value::Null, "not-shown")
@@ -218,6 +331,12 @@ pub(super) fn show(app: &App, id: u64, w: &Shown) -> Result<Value, Refusal> {
             let apps: Vec<String> = r.apps.iter().map(|a| plain(a, 100)).collect();
             o.insert("apps".into(), json!(apps));
             o.insert("kits".into(), json!(r.kits));
+            let through: Vec<Value> = r
+                .firewalls
+                .iter()
+                .map(|f| id_of(m, "firewall", f))
+                .collect();
+            o.insert("firewalls".into(), through.into());
             o.insert(
                 "template".into(),
                 json!(r.template.as_deref().and_then(|t| template_id(m, t))),
@@ -230,12 +349,21 @@ pub(super) fn show(app: &App, id: u64, w: &Shown) -> Result<Value, Refusal> {
         }),
         "reach" => with_engine(app, |m| {
             let r = the(m)?;
-            let withheld = told::list_withheld(&r, hide);
-            Ok(reach(
-                &r,
-                w.website.as_deref().unwrap_or_default(),
-                withheld,
-            ))
+            let website = w.website.as_deref().unwrap_or_default();
+            Ok(reach(m, &r, website, hide))
+        }),
+        "try" => with_engine(app, |m| tried(m, &the(m)?, w, hide)),
+        "firewalls" => Ok(with_engine(app, |m| {
+            let all: Vec<Value> = m
+                .firewalls()
+                .filter_map(|(id, _)| firewall(m, id, hide, false))
+                .collect();
+            json!({"firewalls": all, "not_shown": [SPACES_HELD_BACK]})
+        })),
+        "firewall" => with_engine(app, |m| {
+            meant_firewall(m, w.firewall.as_deref().unwrap_or_default())
+                .and_then(|id| firewall(m, &id, hide, true))
+                .ok_or_else(|| Refusal::from(Code::NoSuchThing).field("firewall"))
         }),
         "snapshots" => with_engine(app, |m| {
             let r = the(m)?;
@@ -392,7 +520,7 @@ mod tests {
     #[test]
     fn a_reach_is_told_with_what_decides_it() {
         let say = |r: &SpaceRecord, name: &str, withheld| {
-            let v = reach(r, name, withheld);
+            let v = reach_by_settings(r, name, withheld);
             (
                 v["can_reach"].as_bool(),
                 v["why"].as_str().unwrap().to_string(),
@@ -429,5 +557,68 @@ mod tests {
             say(&r, "acme.example", false),
             is(Some(false), "no-internet")
         );
+    }
+
+    /// A firewall is told with its rules, unless a Space behind it hides where it goes. Then neither
+    /// the rules nor what a try would give away of them is told.
+    #[test]
+    fn a_firewall_s_rules_are_withheld_with_the_websites_of_its_spaces() {
+        use sealedoff_engine::appliances::{ApplianceKind, Internet};
+        use sealedoff_engine::firewalls::{Action, Firewall};
+        let d = tempfile::tempdir().unwrap();
+        let mut m = sealedoff_engine::testkit::manager(d.path());
+        m.create(sealedoff_engine::kinds::Kind::Work, Some("Work"))
+            .unwrap();
+        let mut f = Firewall::new("Home", Action::Block);
+        f.set_site("bank.example".parse().unwrap(), Some(Action::Allow));
+        let id = m.make_firewall(f).unwrap();
+        m.set_firewalls("work", vec![id.clone()]).unwrap();
+        let told = |m: &SpaceManager, hide| firewall(m, &id, hide, true).unwrap();
+        let v = told(&m, false);
+        let name = v["firewall"].as_str().unwrap().to_string();
+        assert_eq!(meant_firewall(&m, &name).as_deref(), Some(id.as_str()));
+        assert_ne!(name, id, "the engine's own id is not told");
+        assert_eq!(v["whole"]["allow"], json!(["bank.example"]));
+        assert_eq!(v["used_by"].as_array().unwrap().len(), 1);
+        // What `whole` says can be handed back as it is.
+        let back: Firewall = serde_json::from_value(v["whole"].clone()).unwrap();
+        assert_eq!(back, m.firewall(&id).unwrap().firewall);
+
+        let ask = |m: &SpaceManager, to: &str, port: &str, hide| {
+            let w = Shown {
+                what: "try",
+                space: None,
+                website: None,
+                find: None,
+                firewall: None,
+                to: Some(to.into()),
+                port: Some(port.into()),
+            };
+            tried(m, m.space("work").unwrap(), &w, hide)
+        };
+        assert_eq!(
+            ask(&m, "bank.example", "443", false).unwrap()["would_go_out"],
+            true
+        );
+        assert_eq!(
+            ask(&m, "news.example.org", "443", false).unwrap()["would_go_out"],
+            false
+        );
+        assert!(ask(&m, "bank.example", "70000", false).is_err());
+        assert!(ask(&m, "203.0.113.0/24", "443", false).is_err());
+        let r = m.space("work").unwrap();
+        assert_eq!(reach(&m, r, "bank.example", false)["can_reach"], true);
+        assert_eq!(reach(&m, r, "news.example.org", false)["why"], "firewall");
+
+        m.set_internet("work", Internet::Through(vec![ApplianceKind::Tor]))
+            .unwrap();
+        for hide in [false, true] {
+            let v = told(&m, hide).to_string();
+            assert!(
+                !v.contains("bank.example") && v.contains("not_shown"),
+                "{v}"
+            );
+            assert!(ask(&m, "bank.example", "443", hide).unwrap()["would_go_out"].is_null());
+        }
     }
 }

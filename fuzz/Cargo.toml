@@ -20,6 +20,7 @@ sealedoff-api = { path = "../crates/api" }
 sealedoff-control = { path = "../crates/control" }
 # The hooks let the target refuse every datagram, so that nothing leaves this Mac.
 sealedoff-netbroker = { path = "../crates/netbroker", features = ["test-hooks"] }
+sealedoff-firewall = { path = "../crates/firewall" }
 sealedoff-git-gate = { path = "../crates/git-gate" }
 sealedoff-protocol = { path = "../crates/protocol" }
 sealedoff-spacefile = { path = "../crates/spacefile" }

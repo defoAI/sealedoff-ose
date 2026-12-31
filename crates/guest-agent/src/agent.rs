@@ -472,6 +472,10 @@ fn handle(msg: HostMsg, out: &mut Out, session: &mut Session) -> bool {
             appliance::pause(secs);
             true
         }
+        HostMsg::ApplianceFirewalls { lists } => {
+            appliance::firewalls(lists);
+            true
+        }
         HostMsg::ApplianceNewPath => {
             appliance::new_path();
             true

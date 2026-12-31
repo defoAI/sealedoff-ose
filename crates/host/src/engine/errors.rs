@@ -265,6 +265,13 @@ pub(crate) fn explain(e: sealedoff_desktop_macos::Error) -> Refused {
             keyed("error.touchLockout", "", "")
         }
         Some(EngineError::NotAsked) => keyed("error.notAsked", "", ""),
+        // What was typed fills the line's place for a name.
+        Some(EngineError::Firewall(w)) => {
+            let (why, what) = w.key();
+            keyed(&format!("error.fw.{why}"), "", &what)
+        }
+        Some(EngineError::Recording) => keyed("error.recording", "", ""),
+        Some(EngineError::NoNetwork(name)) => keyed("error.noNetwork", "", name),
         Some(EngineError::NoSuchSpace(_)) => plain("error.gone"),
         Some(EngineError::NotShown(name)) => keyed("error.notShown", "", name),
         Some(EngineError::Running(name)) => keyed("error.running", "", name),

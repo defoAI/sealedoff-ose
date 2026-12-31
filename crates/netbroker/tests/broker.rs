@@ -1577,3 +1577,211 @@ fn a_space_can_hold_only_a_few_connections_to_git() {
         .count();
     assert_eq!((open, count.load(Relaxed)), (8, 8));
 }
+
+/// Returns a firewall as an appliance gets it: its lines (`allow example.test 80`) and what happens
+/// to the rest.
+fn firewall(lines: &[&str], start: &str) -> sealedoff_firewall::List {
+    let lines: Vec<_> = lines
+        .iter()
+        .map(|l| {
+            let mut w = l.splitn(3, ' ');
+            let mut next = || w.next().unwrap();
+            serde_json::json!({"action": next(), "to": next(), "ports": next()})
+        })
+        .collect();
+    serde_json::from_value(serde_json::json!({"lines": lines, "start": start})).unwrap()
+}
+
+/// Whether a connection to `port` of `dst` opens.
+fn opens(g: &mut Guest, dst: Ipv4Addr, port: u16, from: u16) -> bool {
+    let mut sock = tcp::Socket::new(
+        tcp::SocketBuffer::new(vec![0; 4096]),
+        tcp::SocketBuffer::new(vec![0; 4096]),
+    );
+    sock.connect(g.iface.context(), (IpAddress::Ipv4(dst), port), from)
+        .unwrap();
+    let h = g.sockets.add(sock);
+    g.until(|g| {
+        let s = g.sockets.get_mut::<tcp::Socket>(h);
+        s.may_send() || s.state() == tcp::State::Closed
+    });
+    let open = g.sockets.get_mut::<tcp::Socket>(h).may_send();
+    g.sockets.get_mut::<tcp::Socket>(h).abort();
+    g.step();
+    g.sockets.remove(h);
+    open
+}
+
+const EXAMPLE: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 7);
+const EVIL: Ipv4Addr = Ipv4Addr::new(198, 51, 100, 9);
+
+#[test]
+fn a_firewall_that_blocks_lets_out_only_what_it_allows_and_looks_nothing_else_up() {
+    let mut g = Guest::new(Policy::Direct);
+    g.broker.set_firewalls(vec![firewall(
+        &["allow example.test 80, 8000-8100"],
+        "block",
+    )]);
+    g.configured();
+    assert!(
+        !opens(&mut g, EXAMPLE, 80, 41000),
+        "an address that was not looked up is no allowed name"
+    );
+    assert_eq!(g.resolve("evil.test").0, 3, "no other name exists");
+    assert_eq!(g.resolve("secret.data.many.test").0, 3);
+    assert_eq!(g.resolve("Example.TEST"), (0, vec![EXAMPLE]));
+    for (port, open) in [(80, true), (8100, true), (443, false), (8101, false)] {
+        assert_eq!(opens(&mut g, EXAMPLE, port, 41100 + port), open, "{port}");
+    }
+    assert!(!opens(&mut g, EVIL, 80, 41001));
+}
+
+#[test]
+fn a_blocked_range_holds_whatever_name_leads_there() {
+    let mut g = Guest::new(Policy::Direct);
+    g.broker.set_firewalls(vec![firewall(
+        &["block 203.0.113.0/24 any", "block any 21"],
+        "allow",
+    )]);
+    g.configured();
+    assert_eq!(g.resolve("example.test"), (0, vec![EXAMPLE]));
+    assert_eq!(g.resolve("evil.test"), (0, vec![EVIL]));
+    assert!(!opens(&mut g, EXAMPLE, 80, 41000));
+    assert!(opens(&mut g, EVIL, 80, 41001) && !opens(&mut g, EVIL, 21, 41002));
+}
+
+/// No rule opens the local network or the Mac, not even one that names it.
+#[test]
+fn a_firewall_never_allows_what_a_space_may_not_reach_anyway() {
+    let mut g = Guest::new(Policy::Allowlist(vec!["evil.test".into()]));
+    g.broker.set_firewalls(vec![firewall(
+        &["allow 192.168.0.0/16 any", "allow intranet.test any"],
+        "allow",
+    )]);
+    g.configured();
+    assert!(!opens(&mut g, Ipv4Addr::new(192, 168, 1, 1), 80, 41000));
+    assert!(!opens(&mut g, Ipv4Addr::LOCALHOST, 80, 41001));
+    assert_eq!(g.resolve("intranet.test").0, 3);
+    assert_eq!(
+        g.resolve("example.test").0,
+        3,
+        "not on the Space's own list"
+    );
+    assert_eq!(g.resolve("evil.test").0, 0);
+    assert!(opens(&mut g, EVIL, 80, 41002));
+}
+
+#[test]
+fn every_firewall_in_the_path_has_to_allow() {
+    let mut g = Guest::new(Policy::Direct);
+    let wide = firewall(&["block evil.test any"], "allow");
+    let web = firewall(&["allow any 80, 443"], "block");
+    g.broker.set_firewalls(vec![wide.clone(), web.clone()]);
+    g.configured();
+    assert_eq!(g.resolve("evil.test").0, 3);
+    assert_eq!(g.resolve("example.test").0, 0);
+    assert!(opens(&mut g, EXAMPLE, 80, 41000) && !opens(&mut g, EXAMPLE, 22, 41001));
+    g.broker.set_firewalls(vec![web, wide]);
+    assert!(opens(&mut g, EXAMPLE, 80, 41002) && !opens(&mut g, EXAMPLE, 22, 41003));
+}
+
+/// `example.test` and `www.example.test` have one address, and different rules.
+#[test]
+fn two_names_with_one_address_keep_their_own_rules() {
+    let mut g = Guest::new(Policy::Direct);
+    g.broker.set_firewalls(vec![firewall(
+        &["allow *.example.test 80", "allow example.test 22"],
+        "block",
+    )]);
+    g.configured();
+    g.resolve("example.test");
+    assert!(opens(&mut g, EXAMPLE, 22, 41000) && !opens(&mut g, EXAMPLE, 80, 41001));
+    g.resolve("www.example.test");
+    assert!(opens(&mut g, EXAMPLE, 80, 41002));
+    assert!(
+        opens(&mut g, EXAMPLE, 22, 41003),
+        "in whatever order they are asked"
+    );
+}
+
+#[test]
+fn a_changed_firewall_cuts_what_it_no_longer_allows() {
+    let mut g = Guest::new(Policy::Direct);
+    g.configured();
+    g.resolve("example.test");
+    g.resolve("evil.test");
+    let kept = open(&mut g, EXAMPLE, 42000);
+    let cut = open(&mut g, EVIL, 42001);
+    g.broker
+        .set_firewalls(vec![firewall(&["allow example.test any"], "block")]);
+    assert!(
+        g.until(|g| g.sockets.get_mut::<tcp::Socket>(cut).state() == tcp::State::Closed),
+        "reset"
+    );
+    assert!(g.sockets.get_mut::<tcp::Socket>(kept).may_send());
+    g.broker.set_firewalls(vec![]);
+    assert!(
+        g.until(|g| g.resolve("evil.test").0 == 0),
+        "and all is open again"
+    );
+}
+
+/// What the rules say is what happens: firewalls made at random are judged by the code that a
+/// screen uses for a try, and then met by a guest that looks names up and connects.
+#[test]
+fn a_try_says_what_happens_for_firewalls_made_at_random() {
+    let mut x = 5u64;
+    let mut pick = move |n: usize| {
+        x = x
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (x >> 33) as usize % n
+    };
+    let places = [
+        "any",
+        "example.test",
+        "*.example.test",
+        "evil.test",
+        "203.0.113.0/24",
+        "198.51.100.9",
+        "0.0.0.0/1",
+    ];
+    let ports = ["any", "80", "22, 80", "81-65535"];
+    let mut from = 30000;
+    let mut met = [0, 0];
+    for _ in 0..40 {
+        let lists: Vec<_> = (0..=pick(2))
+            .map(|_| {
+                let lines: Vec<String> = (0..pick(4))
+                    .map(|_| {
+                        let action = ["allow", "block"][pick(2)];
+                        let to = places[pick(places.len())];
+                        format!("{action} {to} {}", ports[pick(ports.len())])
+                    })
+                    .collect();
+                let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+                firewall(&lines, ["allow", "block"][pick(2)])
+            })
+            .collect();
+        let mut g = Guest::new(Policy::Direct);
+        g.broker.set_firewalls(lists.clone());
+        g.configured();
+        for (name, ip) in [("www.example.test", EXAMPLE), ("evil.test", EVIL)] {
+            let found = lists.iter().all(|l| l.may_look_up(name));
+            assert_eq!(g.resolve(name).0 == 0, found, "{name}: {lists:?}");
+            // A name that was not found gives no address, so an address of its own is tried.
+            let names: Vec<String> = found.then(|| name.to_string()).into_iter().collect();
+            for port in [22, 80] {
+                from += 1;
+                let says = sealedoff_firewall::lets_out(&lists, &names, ip, port);
+                assert_eq!(
+                    opens(&mut g, ip, port, from),
+                    says,
+                    "{name} {port}: {lists:?}"
+                );
+                met[usize::from(says)] += 1;
+            }
+        }
+    }
+    assert!(met[0] > 20 && met[1] > 20, "both came: {met:?}");
+}

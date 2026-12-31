@@ -45,6 +45,7 @@
 mod apps;
 mod create;
 mod errors;
+mod firewalls;
 mod kits;
 mod lifecycle;
 mod lock_guard;
@@ -353,6 +354,20 @@ macro_rules! handlers {
             network::save_connection_log,
             network::start_record,
             network::stop_record,
+            firewalls::firewalls,
+            firewalls::make_firewall,
+            firewalls::change_firewall,
+            firewalls::delete_firewall,
+            firewalls::set_firewalls,
+            firewalls::read_site,
+            firewalls::read_rule,
+            firewalls::try_connection,
+            firewalls::stopped_last,
+            firewalls::start_capture,
+            firewalls::stop_capture,
+            firewalls::captures,
+            firewalls::clear_capture,
+            firewalls::save_capture,
             crate::terms::terms,
             crate::terms::terms_text,
             crate::terms::agree_to_terms,

@@ -231,7 +231,7 @@ impl SpaceManager {
                 booted: system.version,
                 net,
                 chain,
-                chain_error: None,
+                chain_error: self.lists_of(&record).err().map(|e| e.to_string()),
                 mac: false,
                 stop_asked: false,
                 socket: spec.devices.contains(&Device::Usb),
@@ -429,14 +429,16 @@ impl SpaceManager {
             return Ok((None, None));
         };
         let link = std::os::unix::net::UnixDatagram::from(link);
-        let kinds = record.internet.appliances().to_vec();
+        let kinds = record.chain();
         if kinds.is_empty() {
             let broker = net::Upstream::Broker(Box::new(self.broker(record)));
             let handle = net::start(&record.id, link, broker, net::Gate::Open)?;
             return Ok((Some(handle), None));
         }
         let handle = net::start(&record.id, link, net::Upstream::Nothing, net::Gate::Probes)?;
-        let chain = if self.appliances_ready(&kinds).is_ok() {
+        // If one of its firewalls is gone, the Space starts all the same, and stays offline.
+        let ready = self.appliances_ready(&kinds).is_ok() && self.lists_of(record).is_ok();
+        let chain = if ready {
             Some(self.start_chain(record, &kinds, &handle, vm.connector(), key)?)
         } else {
             None
@@ -452,6 +454,7 @@ impl SpaceManager {
             format_args!("{}: not yet covered by the master password", record.id),
             self.cover_running(id),
         );
+        self.watch_path(id);
         self.note_space(id, "feed.open.started");
         // "Keep running" looks after the Space again, even if it had given up after too many
         // restarts.

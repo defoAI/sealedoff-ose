@@ -102,7 +102,7 @@ times no the engine asks nothing for a minute.
 | **A Space and the Mac** | Hardware virtualisation, with a Linux kernel for each Space. They talk over one protocol of ours: every message is checked, limited in size and rate, and believed only for the Space whose channel it came on |
 | **A Space and another Space** | There is no path between them. A paste or a file goes through the engine, by the settings of both |
 | **A Space and its disk** | The engine decrypts each disk and serves it only to that Space's own process, under a secret name made at each start. The process never has the key |
-| **A Space and the internet** | Every packet passes the engine. Tor, a VPN and Pi-hole each run in a small VM of their own in between, and the Space's own connections wait until no check has failed |
+| **A Space and the internet** | Every packet passes the engine. Firewalls, Tor, a VPN and Pi-hole each run in a small VM of their own in between, and the Space's own connections wait until no check has failed |
 | **SealedOff's folder and other apps** | Records that decide trust are sealed with a key that only the Secure Enclave can compute. A changed one is not believed |
 | **The app and the engine** | One local socket. The engine checks the app's signature, and no message can carry a password, a key or a path |
 | **An assistant and the engine** | A socket that is off until you turn it on. Touch ID for each connection |

@@ -152,7 +152,7 @@ pub(super) async fn save_connection_log(app: Shared<'_>, id: String) -> Res<Stri
 }
 
 /// Returns the last part of `path`, for the page.
-fn file_name(path: &std::path::Path) -> String {
+pub(super) fn file_name(path: &std::path::Path) -> String {
     let file = path.file_name().unwrap_or_default();
     file.to_string_lossy().into_owned()
 }

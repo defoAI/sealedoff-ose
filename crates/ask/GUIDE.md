@@ -81,6 +81,15 @@ Times (`at`, `updated_at`) are seconds since 1970, in UTC.
 To change what a Space reaches, set `internet`. `listed` goes with `websites`, the whole list;
 `add-websites` and `remove-websites` change a list that is there.
 
+A **firewall** holds the Spaces behind it to rules by website, address and port. The first rule that
+fits a connection decides: those of `add-rule` in their order, then `block`, `allow` and `traffic`,
+then `start`. A Space can go through several, and all of them have to allow a connection. A change
+holds for every Space that goes through it, also for some you may not know of; to change it for one
+Space alone, make another firewall from its `whole`. A website that a Space can't reach may be
+stopped by its own settings or by a firewall: `show try` says which. No rule opens the person's own
+network or their Mac. What a Space really sends is only ever theirs to see: if they ask what it
+connects to, tell them that SealedOff can record it for them, and that you can't.
+
 What some of the fields take:
 
 {{choices}}

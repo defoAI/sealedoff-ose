@@ -3,9 +3,9 @@
 
 //! Starts and stops the appliances of a Space, and changes how a Space reaches the internet.
 //!
-//! An appliance is a small VM (Pi-hole, Tor or a VPN) that a Space's traffic passes through. Its
-//! root disk is new at every start. Its home disk is kept, under a key derived from the Space's,
-//! unless the Space forgets.
+//! An appliance is a small VM (a firewall, Pi-hole, Tor or a VPN) that a Space's traffic passes
+//! through. Its root disk is new at every start. Its home disk is kept, under a key derived from the
+//! Space's, unless the Space forgets.
 //!
 //! How it works:
 //! 1. `start_chain` boots the VMs that the Space's record names, nearest the Space first. Only the
@@ -62,7 +62,8 @@ impl SpaceManager {
     /// lists it) and tries again.
     pub fn appliances_ready(&self, kinds: &[ApplianceKind]) -> Result<(), EngineError> {
         for k in kinds {
-            if *k == ApplianceKind::Relay {
+            // These need nothing but the base, which has no template to build.
+            if matches!(k, ApplianceKind::Relay | ApplianceKind::Firewall) {
                 continue;
             }
             let ready = self
@@ -92,6 +93,7 @@ impl SpaceManager {
         let id = &record.id;
         space_net.set_offline(record.settings().network == sealedoff_policy::Network::None);
         let keeps = !record.disposable;
+        let firewalls = self.lists_of(record)?;
         // Boot the VMs, nearest the Space first.
         let vpn = match kinds.contains(&ApplianceKind::Vpn) {
             true => Some(self.vpn_setup(id, key)?),
@@ -129,6 +131,7 @@ impl SpaceManager {
                 vpn,
                 blocked: record.blocked.clone(),
                 allowed: record.pihole_allowed.clone(),
+                firewalls,
             };
             let status = Arc::new(Mutex::new(status));
             Ok(guard(wiring, &mut runs, kinds.to_vec(), status)?)
@@ -337,11 +340,12 @@ impl SpaceManager {
         // Otherwise the status follows from the record, and from the error if the chain did not
         // start.
         let error = running.and_then(|x| x.chain_error.clone());
+        let kinds = &r.chain()[..];
         match &r.internet {
             Internet::Off => NetStatus::plain(NetState::Off),
             Internet::Airgapped => NetStatus::plain(NetState::Airgapped),
-            Internet::Normal => NetStatus::plain(NetState::Normal),
-            Internet::Through(kinds) => {
+            Internet::Normal if kinds.is_empty() => NetStatus::plain(NetState::Normal),
+            Internet::Normal | Internet::Through(_) => {
                 let views = kinds
                     .iter()
                     .map(|k| ApplianceView {
@@ -441,8 +445,9 @@ impl SpaceManager {
         let internet = record.internet.clone();
         // The home disk of an appliance the Space no longer uses is deleted now. An appliance it
         // still uses keeps its disk, whatever its place in the chain.
+        let chain = record.chain();
         if !self.running.contains_key(id) {
-            self.remove_appliance_layers(id, true, internet.appliances());
+            self.remove_appliance_layers(id, true, &chain);
         }
         let Some(running) = self.running.get_mut(id) else {
             return Applied::Now;
@@ -463,19 +468,15 @@ impl SpaceManager {
         }
         // Delete the disks of the appliances that are no longer used, then connect the Space the
         // new way.
-        let keep: &[ApplianceKind] = if record.disposable {
-            &[]
-        } else {
-            internet.appliances()
-        };
+        let keep: &[ApplianceKind] = if record.disposable { &[] } else { &chain };
         self.remove_appliance_layers(id, true, keep);
         match &internet {
             Internet::Off | Internet::Airgapped => {}
-            Internet::Normal => {
+            Internet::Normal if chain.is_empty() => {
                 link.set_gate(net::Gate::Open);
                 link.set_upstream(net::Upstream::Broker(Box::new(self.broker(&record))));
             }
-            Internet::Through(_) => {
+            Internet::Normal | Internet::Through(_) => {
                 link.set_gate(net::Gate::Closed);
                 self.start_waiting_chains();
             }
@@ -498,7 +499,7 @@ impl SpaceManager {
                 continue;
             };
             // Leave out a Space whose templates are still being built.
-            let kinds = record.internet.appliances().to_vec();
+            let kinds = record.chain();
             if kinds.is_empty() || self.appliances_ready(&kinds).is_err() {
                 continue;
             }

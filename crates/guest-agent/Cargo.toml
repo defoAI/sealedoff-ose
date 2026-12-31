@@ -17,6 +17,8 @@ checks = []
 sealedoff-protocol = { path = "../protocol" }
 # What may be in a Space file's files, by the format's own rules.
 sealedoff-spacefile = { path = "../spacefile" }
+# The lists of a firewall appliance.
+sealedoff-firewall = { path = "../firewall" }
 # An appliance VM runs the network broker on the Space's frames.
 sealedoff-netbroker = { path = "../netbroker" }
 # Reading the repository's AppStream catalog and apk's signed index.

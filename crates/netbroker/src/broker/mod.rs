@@ -37,6 +37,7 @@ use crate::device::Queues;
 use crate::packets::{arp_for_guest, ip_not_from_guest, tcp_syn};
 use crate::*;
 use recent::Recent;
+use sealedoff_firewall::{lets_out, List};
 use smoltcp::iface::{Config, Interface, SocketHandle, SocketSet};
 use smoltcp::socket::{tcp, udp};
 use smoltcp::time::Instant;
@@ -156,6 +157,11 @@ pub struct Broker {
     names_of: Recent<String>,
     /// Names the Space blocks, with their subdomains: they are neither answered nor connected to.
     blocked: Vec<String>,
+    /// The firewalls the Space goes through. Every one of them has to allow a connection.
+    firewalls: Vec<List>,
+    /// The names each address was given out for, the last one at the end. A
+    /// firewall decides by the name, and an address can belong to several.
+    judged_by: Recent<Vec<String>>,
     /// The number the last flow got.
     next_flow: u64,
     /// When the list of flows was last copied to the counters.
@@ -198,6 +204,7 @@ pub struct PolicySwitch(std::sync::Arc<std::sync::Mutex<Pending>>);
 struct Pending {
     policy: Option<Policy>,
     blocked: Option<Vec<String>>,
+    firewalls: Option<Vec<List>>,
     /// The numbers of the connections to reset.
     close: Vec<u64>,
 }
@@ -213,6 +220,11 @@ impl PolicySwitch {
         self.0.lock().unwrap().blocked = Some(names);
     }
 
+    /// Replaces the firewalls the Space goes through.
+    pub fn firewalls(&self, lists: Vec<List>) {
+        self.0.lock().unwrap().firewalls = Some(lists);
+    }
+
     /// Resets the connection `id`.
     pub fn close(&self, id: u64) {
         let mut p = self.0.lock().unwrap();
@@ -221,9 +233,10 @@ impl PolicySwitch {
         }
     }
 
-    /// Returns whether a new policy is waiting to be applied.
+    /// Returns whether a new policy or other firewalls are waiting to be applied.
     fn asked(&self) -> bool {
-        self.0.lock().unwrap().policy.is_some()
+        let p = self.0.lock().unwrap();
+        p.policy.is_some() || p.firewalls.is_some()
     }
 
     /// Takes the waiting changes out.
@@ -283,6 +296,8 @@ impl Broker {
             near: is_near_this_mac,
             names_of: Recent::new(MAX_REMEMBERED_NAMES),
             blocked: Vec::new(),
+            firewalls: Vec::new(),
+            judged_by: Recent::new(MAX_REMEMBERED_NAMES),
             next_flow: 0,
             published_flows: None,
             recently_closed: std::collections::VecDeque::new(),
@@ -382,6 +397,11 @@ impl Broker {
         let policy = self.policy.clone();
         let near = self.near;
         self.nat.retain(|d| udp_allowed(&policy, d, near));
+        self.reset_refused();
+    }
+
+    /// Resets every open connection that would not be allowed to open now.
+    fn reset_refused(&mut self) {
         for i in 0..self.flows.len() {
             let dst_full = self.flows[i].dst;
             let dst = *dst_full.ip();
@@ -404,6 +424,9 @@ impl Broker {
         }
         if let Some(names) = p.blocked {
             self.set_blocked(names);
+        }
+        if let Some(lists) = p.firewalls {
+            self.set_firewalls(lists);
         }
         for id in p.close {
             self.close_flow(id);
@@ -437,6 +460,13 @@ impl Broker {
         for id in doomed {
             self.close_flow(id);
         }
+    }
+
+    /// Sets the firewalls that the Space goes through. From now on every one of them has to allow a
+    /// connection and a lookup, and open connections that one of them does not allow are reset.
+    pub fn set_firewalls(&mut self, lists: Vec<List>) {
+        self.firewalls = lists;
+        self.reset_refused();
     }
 
     /// Takes a frame from the guest. It answers, drops or queues the frame, and never waits.
@@ -558,6 +588,10 @@ impl Broker {
         {
             return false;
         }
+        let names = self.judged_by.get(dst.ip()).map_or(&[][..], Vec::as_slice);
+        if !lets_out(&self.firewalls, names, *dst.ip(), dst.port()) {
+            return false;
+        }
         match &self.policy {
             Policy::Endpoints(e) => {
                 e.contains(&(dst, Transport::Tcp))
@@ -570,6 +604,10 @@ impl Broker {
 
     /// Returns whether the policy lets the guest ask for `name`.
     fn name_allowed(&self, name: &str) -> bool {
+        let plain = name.trim_end_matches('.').to_ascii_lowercase();
+        if !self.firewalls.iter().all(|l| l.may_look_up(&plain)) {
+            return false;
+        }
         match &self.policy {
             Policy::Direct => true,
             Policy::Addresses | Policy::Endpoints(_) => false,
