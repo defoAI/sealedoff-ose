@@ -12,16 +12,18 @@
 #                        an App Store Connect API key (.p8). Without it nothing is notarised.
 #
 # How it works:
-# 1. The disk image is opened, and changes to it go into a separate file. scripts/sign-engine.sh signs the engine there.
+# 1. The engine is copied out of the disk image, without the empty parts of its files. scripts/sign-engine.sh signs the
+#    copy. In the disk image itself that took 11 minutes, because everything is read and written there in full.
 # 2. Apple checks it, and its ticket is attached to the engine. That adds a file to the bundle.
 # 3. So only now the files are listed. Nothing in the engine may change from here on.
-# 4. The disk image is written, signed, and notarised as well.
+# 4. A new disk image is made of it, signed, and notarised as well.
 #
 # Where it fits:
 # - Called by .github/workflows/release.yml, on a Mac that has built nothing. It runs nothing that was built.
 # - The app takes the engine from this disk image. scripts/verify-app.sh compares an installed one with the list.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/lib.sh
 # Prints why the signing cannot go on, and ends it.
 stop() { echo "sign-engine-dmg: $*" >&2; exit 1; }
 [ $# = 2 ] && [ -f "$1" ] || stop "usage: scripts/sign-engine-dmg.sh <built.dmg> <output folder>"
@@ -35,34 +37,29 @@ tidy() {
   rm -rf "$work"
 }
 trap tidy EXIT
-# Opens the disk image with the changes made so far, and closes it. macOS also keeps there what is only read, and signing
-# reads the two disks of 8 GB, so this needs about 17 GB of room.
-open_it() {
-  volume=$(hdiutil attach -nobrowse -shadow "$work/changes" "$IN" | awk -F'\t' '/\/Volumes\//{print $NF}')
-  [ -n "$volume" ] || stop "$IN did not open"
-}
-close_it() { hdiutil detach -quiet "$volume"; volume=; }
-# Writes the disk image with the changes to $1, signs it, and has Apple check it if there is a key for that.
+app="$work/SealedOff Engine.app"
+# Writes a disk image with the engine as it is now to $1, signs it, and has Apple check it if there is a key for that.
 write_it() {
-  hdiutil convert -quiet "$IN" -shadow "$work/changes" -format ULFO -o "$1"
+  make_dmg "$app" "$1" "SealedOff Engine" "$work/dmg"
   [ "$ID" = - ] || codesign --force --sign "$ID" --timestamp "$1"
   [ -z "${SEALEDOFF_NOTARY_KEY:-}" ] || xcrun notarytool submit "$1" --wait --key "$SEALEDOFF_NOTARY_KEY" \
     --key-id "$SEALEDOFF_NOTARY_KEY_ID" --issuer "$SEALEDOFF_NOTARY_ISSUER"
 }
 
-open_it
-scripts/sign-engine.sh "$volume/SealedOff Engine.app"
+# The engine is signed in a copy, where the empty parts of the image's disks take no time.
+volume=$(hdiutil attach -nobrowse -readonly "$IN" | awk -F'\t' '/\/Volumes\//{print $NF}')
+[ -n "$volume" ] || stop "$IN did not open"
+python3 -I scripts/sparse-copy.py "$volume/SealedOff Engine.app" "$app"
+let_go "$volume"; volume=
+scripts/sign-engine.sh "$app"
 if [ -n "${SEALEDOFF_NOTARY_KEY:-}" ]; then
-  close_it
   write_it "$work/first.dmg"
   rm "$work/first.dmg"
-  open_it
-  xcrun stapler staple "$volume/SealedOff Engine.app"
-  codesign --verify --deep --strict "$volume/SealedOff Engine.app"
+  xcrun stapler staple "$app"
+  codesign --verify --deep --strict "$app"
 fi
 mkdir -p "$OUT"
-scripts/engine-files.sh "$volume/SealedOff Engine.app" >"$work/engine-files.txt"
-close_it
+scripts/engine-files.sh "$app" >"$work/engine-files.txt"
 write_it "$work/signed.dmg"
 [ -z "${SEALEDOFF_NOTARY_KEY:-}" ] || xcrun stapler staple "$work/signed.dmg"
 mv "$work/signed.dmg" "$OUT/$(basename "$IN")"

@@ -191,6 +191,13 @@ pub fn prepare(d: &Arc<Desktop>) -> Result<(), String> {
     // Every other journey starts as for a returning user: the terms are agreed ([`agrees`]) and the
     // Vault is there. The first run would also ask for the key of a new state folder, so that is done
     // here.
+    // Nothing is made before the terms are agreed, and the app that has them is not here yet. So these
+    // stand in for them until it connects and its own are agreed too.
+    let stand_in =
+        sealedoff_engine::terms::Terms::new("2000-01-01", "2000-01-01", "terms", "privacy")
+            .map_err(|e| e.to_string())?;
+    m.set_terms(stand_in);
+    agrees(&mut m)?;
     m.ask().map_err(|e| e.to_string())?;
     m.first_run().map_err(|e| e.to_string())?;
     // Incognito is needed too, because throwaways start like it and then have the check app as
