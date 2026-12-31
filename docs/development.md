@@ -23,6 +23,7 @@ No cross toolchain is needed: guest binaries link with `rust-lld` and Rust's own
 ```bash
 scripts/ci.sh            # format, clippy (warnings are errors), tests, guest cross-build, the guest's own tests in a VM, Space files on real VMs, doc links
 scripts/ci.sh --quick    # the same without anything on a real VM
+scripts/ci.sh --part tests   # one part of that alone: lint, tests or rest
 ```
 
 The gate runs on your Mac, before every commit; on GitHub a pull request gets only `--quick`. The whole of it takes many

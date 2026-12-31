@@ -9,6 +9,7 @@
 #
 #   scripts/ci.sh            everything; takes many minutes
 #   scripts/ci.sh --quick    without anything that needs a real virtual machine
+#   scripts/ci.sh --part lint|tests|rest    one part of --quick alone, so that three Macs can share it
 #
 # How it works:
 # 1. The crates are downloaded.
@@ -39,30 +40,16 @@ ends() {
   [ "$bad" = 0 ] || exit 1
 }
 
-# The lane for our Rust crates, on the Mac and as they are built for Linux.
-workspace() {
+# What the compiler says of our Rust crates, on the Mac and as they are built for Linux.
+lint() {
   step "Format"
   cargo fmt --all --check
 
   step "Lint"
   cargo clippy --workspace --all-targets --locked -- -D warnings
 
-  step "Test"
-  cargo test --workspace --locked
-
-  step "The microphone's own app"
-  scripts/listen-test.sh
-
-  step "Space files: the kept set of bad files, and each refused by a real engine"
-  cargo test -p sealedoff-spacefile --features breaks --locked
-  proof=$(mktemp -d /tmp/sof-proof.XXXXXX)
-  cargo run -q --locked -p sealedoff-cli -- --state "$proof" terms agree >/dev/null
-  cargo run -q --locked -p sealedoff-cli -- --state "$proof" file proof | tail -1
-  rm -rf "$proof"
-
   step "The development log, on"
   cargo clippy --workspace --all-targets --locked --features sealedoff-cli/dev-log -- -D warnings
-  cargo test -p sealedoff-devlog --features on --locked
 
   step "Guest binaries build and lint for the Linux guest"
   cargo clippy -p sealedoff-guest-compositor -p sealedoff-guest-agent -p sealedoff-guest-check -p sealedoff-guest-files --all-targets --target aarch64-unknown-linux-musl --locked -- -D warnings
@@ -83,6 +70,28 @@ workspace() {
     echo "a shared crate depends on a platform API; put it behind a trait in a platform crate"; exit 1
   fi
 }
+
+# The tests of our Rust crates.
+tests() {
+  step "Test"
+  cargo test --workspace --locked
+
+  step "The microphone's own app"
+  scripts/listen-test.sh
+
+  step "Space files: the kept set of bad files, and each refused by a real engine"
+  cargo test -p sealedoff-spacefile --features breaks --locked
+  proof=$(mktemp -d /tmp/sof-proof.XXXXXX)
+  cargo run -q --locked -p sealedoff-cli -- --state "$proof" terms agree >/dev/null
+  cargo run -q --locked -p sealedoff-cli -- --state "$proof" file proof | tail -1
+  rm -rf "$proof"
+
+  step "The development log's own tests"
+  cargo test -p sealedoff-devlog --features on --locked
+}
+
+# The lane for our Rust crates. The two parts wait for the same build folder, so on one Mac they follow one another.
+workspace() { lint; tests; }
 
 # The lane for everything that is quick and needs no Rust build of its own.
 rest() {
@@ -135,6 +144,10 @@ rest() {
 step "Every crate is here"
 cargo fetch --locked --quiet
 
+if [ "${1:-}" = "--part" ]; then
+  case "${2:-}" in lint | tests | rest) "$2"; printf '\ngreen: the part %s, and nothing else\n' "$2"; exit 0 ;; esac
+  echo "ci: the parts are lint, tests and rest" >&2; exit 1
+fi
 lane workspace workspace
 lane rest rest
 ends workspace rest

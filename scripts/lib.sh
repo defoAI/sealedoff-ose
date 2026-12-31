@@ -59,6 +59,17 @@ need_image() {
   scripts/image-sources.sh "$1"
 }
 
+# Closes the volume $1. Right after something was written to it macOS can still be reading there, and then says that it is
+# busy, so this tries for a minute.
+let_go() {
+  local _
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    if hdiutil detach -quiet "$1"; then return 0; fi
+    sleep 5
+  done
+  echo "$1 is still busy" >&2; return 1
+}
+
 # Puts the bundle $1 into a compressed disk image at $2, as a volume named $3, with the working files in the new folder
 # $4. With a fifth word, `applications`, the volume also has a link to Applications.
 #
@@ -71,8 +82,8 @@ make_dmg() {
   # macOS chooses the mount point; it refuses one that is chosen here.
   volume=$(hdiutil attach -nobrowse "$4/rw.sparseimage" | awk -F'\t' '/\/Volumes\//{print $NF}')
   [ -n "$volume" ] || return 1
-  if ! ditto "$1" "$volume/$(basename "$1")" || { [ "${5:-}" = applications ] && ! ln -s /Applications "$volume/Applications"; }; then
+  if ! python3 -I scripts/sparse-copy.py "$1" "$volume/$(basename "$1")" || { [ "${5:-}" = applications ] && ! ln -s /Applications "$volume/Applications"; }; then
     hdiutil detach -quiet -force "$volume"; return 1
   fi
-  hdiutil detach -quiet "$volume" && hdiutil convert -quiet "$4/rw.sparseimage" -format ULFO -o "$2" && rm -rf "$4"
+  let_go "$volume" && hdiutil convert -quiet "$4/rw.sparseimage" -format ULFO -o "$2" && rm -rf "$4"
 }

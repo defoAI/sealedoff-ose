@@ -6,6 +6,8 @@ name: check
 
 on:
   pull_request:
+  push:
+    branches: [main] # keeps what is compiled of the dependencies, for the pull requests after it
   workflow_dispatch:
 
 permissions:
@@ -16,11 +18,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  quick:
-    name: Gate without VMs
+  # The gate's three parts, each on a Mac of its own.
+  part:
+    name: Gate, ${{ matrix.part }}
     if: ${{ !github.event.repository.private }}
     runs-on: xcode-27
-    timeout-minutes: 90
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false # each part says what is wrong with it
+      matrix:
+        part: [lint, tests, rest]
+    env:
+      CARGO_INCREMENTAL: "0" # a runner builds once
+      KEPT: |
+        ~/.cargo/registry/index
+        ~/.cargo/registry/cache
+        ~/.cargo/bin/cargo-deny
+        ~/.cargo/.crates.toml
+        ~/.cargo/.crates2.json
+        target
+      KEY: check-v1-${{ matrix.part }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,10 +51,45 @@ jobs:
         run: |
           rustup toolchain install # rust-toolchain.toml's
           rustc --version; node --version; python3 --version
-      # Without it the gate passes over the known faults of dependencies.
+      # Other people's crates as they were compiled on main. A pull request only reads this: what it compiles is kept
+      # nowhere, so it can't leave anything for the next one. release.yml never uses a cache, because what is signed
+      # is built from its source each time.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.KEPT }}
+          key: ${{ env.KEY }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          restore-keys: ${{ env.KEY }}-
+      # Without it the gate passes over the known faults of dependencies. Cargo leaves it alone if this version is there.
       - name: cargo-deny
+        if: matrix.part == 'rest'
         run: cargo install --locked cargo-deny --version 0.20.2
-      - run: scripts/ci.sh --quick
+      - run: scripts/ci.sh --part "$PART"
+        env:
+          PART: ${{ matrix.part }}
+      # Our own crates are compiled anew each time, so they would only take room.
+      - name: What is not kept
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p target
+          find target -depth \( -name 'sealedoff*' -o -name 'libsealedoff*' -o -name incremental \) -exec rm -rf {} +
+          du -sh target ~/.cargo/registry 2>/dev/null || true
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          path: ${{ env.KEPT }}
+          key: ${{ env.KEY }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+
+  # The one name that a merge waits for. A part that failed, or did not run, is no yes.
+  quick:
+    name: Gate without VMs
+    if: ${{ always() && !github.event.repository.private }}
+    needs: part
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: '[ "$RESULT" = success ]'
+        env:
+          RESULT: ${{ needs.part.result }}
 
   # Refuses a dependency with a known fault that the pull request brings in.
   dependencies:
