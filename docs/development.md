@@ -191,11 +191,11 @@ D="scripts/sealedoff-dev.sh --state /tmp/so --backend apple-vmm --kernel $I/Imag
 | `$D net-verify personal example.com` | Independent of the checks: `lsof` shows only Tor relays; No internet and the normal internet as controls |
 | `$D net-probe personal resolve\|http\|leaks [name]` | One probe from inside a running Space |
 | `$D pihole-verify personal` | Pi-hole end to end from inside a Space: a known ad stopped, let through, stopped again, a pause |
-| `$D firewall new Client block`, `$D firewall site client allow client.example`, `$D firewall rule add client allow 203.0.113.40 8443`, `$D firewall use client work` | Make a firewall and put a Space behind it; `firewalls`, `firewall show client` look; `--json` for a script |
-| `$D firewall export client f.json`, `$D firewall apply client f.json [--check]` | A whole firewall as a file, put back in one step; `--check` says what would differ |
-| `$D try work client.example 443` | What a Space's settings and firewalls would do; nothing is sent. Ends with 0 (goes out), 1 (stopped) or 2 (can't be read) |
+| `$D firewall block --every ads.example.net`, `$D firewall allow work client.example`, `$D firewall rule add work allow 203.0.113.40 8443` | Rules for every Space or for one; `firewall` and `firewall show work` look; `--json` for a script, `--check` changes nothing and says which Spaces could reach more |
+| `$D firewall export f.json`, `$D firewall apply f.json` | All rules as a file, put back in one step; `--if-stamp S` only if they are still those that were looked at |
+| `$D try work client.example 443` | What would become of a connection of a Space, and what decides; nothing is sent. Ends with 0 (goes out), 1 (stopped) or 2 (can't be read) |
 | `$D capture work 30 [stopped] [headers] [file.pcapng] fetch=example.com` | What a Space sends and gets, and which rule stopped what |
-| `$D firewall-verify work` | Firewalls end to end on a real VM: after each change, two websites are asked for, and what happens has to be what `try` says |
+| `$D firewall-verify work [wall]` | The firewall end to end on a real VM: after each change, two websites are asked for, and what happens has to be what `try` says. With `wall`, a VM enforces the rules, else the process, which is also killed once |
 | `$D vpn-test personal wireguard\|openvpn` | The VPN end to end against a local test server VM (fresh keys and certificates each run) |
 | `$D first-run` | The Vault, airgapped, on Passwords (what the first run's Vault step does); once per state |
 | `$D connections personal example.com 45 [file.pcap]` | What a Space is connected to while its agent fetches a site, Tor paths too; optionally a packet record |

@@ -4,7 +4,7 @@
 //! Writes a capture as a pcapng file, which Wireshark and tcpdump open.
 //!
 //! A comment on the first frame of each connection says what became of it, in the words of the
-//! commands: `allow`, or `block firewall=client-work rule=3`. With headers only, the content of
+//! commands: `allow`, or `block by=rule rule=3`. With headers only, the content of
 //! every connection is left out; lookups stay whole, because the names are what they are about.
 //!
 //! Where it fits:
@@ -48,7 +48,11 @@ fn comment(l: &Line) -> String {
         Outcome::Stopped => match &l.by {
             Some(by) => {
                 let rule = by.rule.map_or(String::new(), |n| format!(" rule={n}"));
-                format!("block firewall={}{rule}", by.firewall)
+                let list = by
+                    .name
+                    .as_ref()
+                    .map_or(String::new(), |n| format!(" list={n}"));
+                format!("block by={}{rule}{list}", by.what)
             }
             None => "block".to_string(),
         },

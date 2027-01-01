@@ -32,6 +32,7 @@ libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
+sealedoff-net-keeper = { path = "../net-keeper" }
 sealedoff-engine = { path = "../engine" }
 # What a Space file is and why one is refused.
 sealedoff-spacefile = { path = "../spacefile" }

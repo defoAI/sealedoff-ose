@@ -1,41 +1,34 @@
 // Copyright (c) 2026 DefoAI UG (haftungsbeschränkt).
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Defines what a firewall is, and decides what it lets out.
+//! Decides what a Space may connect to.
 //!
-//! A firewall is a named list of rules that one or more Spaces go through. The first rule that fits
-//! a connection decides; if none fits, the starting point does. A Space can go through several, and
-//! then every one of them has to allow a connection, so their order makes no difference.
+//! There is one set of rules. Each belongs to one Space or to every Space, and those for every Space
+//! only block. The same code decides everywhere: in the engine, in the process that carries a
+//! Space's network, in the appliance in front of a Space, when the user tries a connection, and in
+//! the command line. So what a screen says about a connection is what happens to it.
 //!
-//! The same code decides everywhere: in the appliance that stands in front of a Space, in the
-//! engine when the user tries a connection or captures traffic, and in the command line. So what a
-//! screen says about a connection is what happens to it.
-//!
-//! A firewall only narrows. The addresses of the local network and of the Mac are refused by the
-//! network broker for every Space, before a firewall is asked, and no rule here can allow them.
+//! Rules only narrow. The addresses of the local network and of the Mac are refused for every Space
+//! before a rule is asked, and no rule here can allow them.
 //!
 //! The files in this crate:
-//! - `place.rs`: where a rule applies: a name, addresses, anywhere ([`Place`]), and [`Ports`].
-//! - `judge.rs`: the list as it is judged ([`List`]), and the decision about a connection.
-//! - `compare.rs`: whether a change lets out what was stopped before.
-//! - `firewall.rs`: a firewall as the user sets it up ([`Firewall`]): the starting point, kinds of
-//!   traffic, websites, and rules of their own.
+//! - `place.rs`: where an exact rule applies: a name, addresses, anywhere ([`Place`]), and [`Ports`].
+//! - `rules.rs`: what holds for one Space ([`Rules`]) and for all ([`Every`]), and the decision.
+//! - `compare.rs`: what a change lets out that was stopped before.
 //!
 //! Where it fits:
-//! - `crates/netbroker` judges every connection and every name lookup with a [`List`].
-//! - `crates/engine/src/firewalls` keeps the firewalls and reads what a person typed;
-//!   `crates/protocol` carries the lists to the appliance.
+//! - `crates/netbroker` judges every connection and every name lookup with [`Rules`].
+//! - `crates/engine/src/firewall` makes them from what is kept, and reads what a person typed;
+//!   `crates/protocol` carries them to an appliance.
 #![forbid(unsafe_code)]
 
 mod compare;
-mod firewall;
-mod judge;
 mod place;
+mod rules;
 
-pub use compare::loosens;
-pub use firewall::{Around, Basic, By, Firewall, Refused, Rule, Traffic, MAX_RULES, MAX_SITES};
-pub use judge::{lets_out, print, Action, Line, List, To};
+pub use compare::{opened, Opened};
 pub use place::{BadPlace, BadPorts, Place, Ports, MAX_SPANS};
-
-/// The most firewalls one Space goes through.
-pub const MAX_IN_PATH: usize = 8;
+pub use rules::{
+    is_under, lets_out, number, Action, By, Every, Reach, Refused, Rule, Rules, To, Traffic,
+    MAX_RULES, MAX_SITES,
+};

@@ -1,17 +1,17 @@
 // Copyright (c) 2026 DefoAI UG (haftungsbeschränkt).
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The commands for firewalls: making and changing them, choosing which Spaces go through them,
-//! trying a connection, and capturing what a Space sends and gets.
+//! The commands for the firewall: its rules, trying a connection, and capturing what a Space sends
+//! and gets.
 //!
-//! The page sends a whole firewall for each change, with the version that it showed. So a change is
-//! never made to a firewall that somebody else changed meanwhile. What a person typed is read here
-//! and not in the page, so that every way in accepts and refuses the same.
+//! The page sends what the rules would be, with the stamp of the state that it showed. So a change is
+//! never made to rules that somebody else changed meanwhile. What a person typed is read here and not
+//! in the page, so that every way in accepts and refuses the same.
 //!
 //! Where it fits:
 //! - Called by the page. Before a change that lets anything out, before a capture and before saving
 //!   one, the user is asked by `../control/sure.rs`.
-//! - The rules are kept in `crates/engine/src/firewalls`, captures in `crates/engine/src/capture`.
+//! - The rules are kept in `crates/engine/src/firewall`, captures in `crates/engine/src/capture`.
 
 use super::engine;
 use super::errors::{explain, Refused, Res};
@@ -19,82 +19,45 @@ use super::network::{downloads_file, file_name};
 use crate::shell::Shared;
 use sealedoff_command::command;
 use sealedoff_engine::capture::{CaptureView, Line};
-use sealedoff_engine::firewalls::view::{FirewallView, TriedView};
-use sealedoff_engine::firewalls::{typed, Action, Firewall, Place, Rule, To};
+use sealedoff_engine::firewall::view::{FirewallView, TriedView};
+use sealedoff_engine::firewall::{typed, Action, Place, Plan, Reach, Rule, Rules, To};
 use sealedoff_engine::EngineError;
 use serde::Serialize;
-
-/// A firewall as the page works on it: what it shows, and the whole firewall to change and send
-/// back.
-#[derive(Serialize)]
-pub(crate) struct Editable {
-    #[serde(flatten)]
-    view: FirewallView,
-    whole: Firewall,
-}
 
 /// Turns a refusal about what was typed into the app's words.
 fn wrong(e: typed::Wrong) -> Refused {
     explain(Box::new(EngineError::from(e)))
 }
 
-/// Returns every firewall, by its name.
+/// Returns all rules: those for every Space, and each Space's own.
 #[command]
-pub(super) async fn firewalls(app: Shared<'_>) -> Res<Vec<Editable>> {
-    engine(app, |m| {
-        m.firewall_views()
-            .into_iter()
-            .map(|view| {
-                let whole = m.firewall(&view.id)?.firewall.clone();
-                Ok(Editable { view, whole })
-            })
-            .collect()
-    })
-    .await
+pub(super) async fn firewall(app: Shared<'_>) -> Res<FirewallView> {
+    engine(app, |m| Ok(m.firewall_view())).await
 }
 
-/// Makes a firewall, and returns its id. No Space goes through it yet.
+/// Changes the rules, at once for every Space that runs. `stamp` is that of the rules that the page
+/// showed. Returns the rules as they are now.
 #[command]
-pub(super) async fn make_firewall(app: Shared<'_>, firewall: Firewall) -> Res<String> {
-    engine(app, move |m| m.make_firewall(firewall)).await
-}
-
-/// Replaces firewall `id`, for every Space that goes through it, at once. `version` is the one that
-/// the page showed. Returns the version it has now.
-#[command]
-pub(super) async fn change_firewall(
-    app: Shared<'_>,
-    id: String,
-    version: u64,
-    firewall: Firewall,
-) -> Res<u64> {
+pub(super) async fn change_rules(app: Shared<'_>, stamp: String, plan: Plan) -> Res<FirewallView> {
     engine(app, move |m| {
-        m.change_firewall(&id, Some(version), firewall)
+        m.change_rules(Some(&stamp), plan)?;
+        Ok(m.firewall_view())
     })
     .await
 }
 
-/// Deletes a firewall, and takes it out of every Space's path.
+/// Puts a small virtual machine in front of Space `id`, or takes it away.
 #[command]
-pub(super) async fn delete_firewall(app: Shared<'_>, id: String) -> Res<()> {
-    let users = engine(app, move |m| {
-        let users: Vec<String> = m.uses_firewall(&id).iter().map(|r| r.id.clone()).collect();
-        m.delete_firewall(&id, false)?;
-        Ok(users)
-    })
-    .await?;
-    for id in users {
-        restyle(app, id).await?;
-    }
-    Ok(())
+pub(super) async fn set_wall(app: Shared<'_>, id: String, on: bool) -> Res<()> {
+    let i = id.clone();
+    engine(app, move |m| m.set_wall(&id, on).map(|_| ())).await?;
+    restyle(app, i).await
 }
 
-/// Sets which firewalls Space `id` goes through. A running Space changes at once.
+/// Starts what enforces Space `id`'s rules again, after it failed.
 #[command]
-pub(super) async fn set_firewalls(app: Shared<'_>, id: String, firewalls: Vec<String>) -> Res<()> {
-    let i = id.clone();
-    engine(app, move |m| m.set_firewalls(&id, firewalls).map(|_| ())).await?;
-    restyle(app, i).await
+pub(super) async fn firewall_again(app: Shared<'_>, id: String) -> Res<()> {
+    engine(app, move |m| m.firewall_again(&id)).await
 }
 
 /// Updates the frame of a Space's windows.
@@ -105,10 +68,21 @@ async fn restyle(app: Shared<'_>, id: String) -> Res<()> {
         .map_err(Refused::other)
 }
 
-/// Reads a website or an address for the lists of a firewall, as it is then kept.
+/// A website that was typed, as a list keeps it.
+#[derive(Serialize)]
+pub(crate) struct Site {
+    site: String,
+    /// Whether it came with a path. A rule is for a whole website, so that part was left out.
+    path: bool,
+}
+
+/// Reads a website for a list, as it is then kept.
 #[command]
-pub(super) async fn read_site(typed: String) -> Res<Place> {
-    typed::site(&typed).map_err(wrong)
+pub(super) async fn read_site(typed: String) -> Res<Site> {
+    Ok(Site {
+        site: typed::site(&typed).map_err(wrong)?,
+        path: typed::has_path(&typed),
+    })
 }
 
 /// Reads a rule that was typed in, as it is then kept. It has no id yet.
@@ -128,10 +102,10 @@ pub(super) async fn read_rule(
         note: note.trim().into(),
         on: true,
     };
-    // A rule that no firewall takes is refused while the user still looks at what they typed.
-    let mut f = Firewall::new("", Action::Block);
-    f.rules.push(rule.clone());
-    f.check().map_err(|e| wrong(e.into()))?;
+    // A rule that can't be kept is refused while the user still looks at what they typed.
+    let mut r = Rules::new(Reach::Any);
+    r.rules.push(rule.clone());
+    r.check().map_err(|e| wrong(e.into()))?;
     Ok(rule)
 }
 
@@ -144,13 +118,12 @@ pub(crate) struct Answered {
     tried: TriedView,
 }
 
-/// Says what would become of a connection: of Space `space`, or by firewall `firewall` alone. The
-/// port is 443 if none is given. Nothing is sent.
+/// Says what would become of a connection of Space `space`. The port is 443 if none is given. Nothing
+/// is sent.
 #[command]
 pub(super) async fn try_connection(
     app: Shared<'_>,
-    space: Option<String>,
-    firewall: Option<String>,
+    space: String,
     to: String,
     port: String,
 ) -> Res<Answered> {
@@ -177,15 +150,11 @@ pub(super) async fn try_connection(
             ip,
             port,
         };
-        let tried = match (&space, &firewall) {
-            (Some(s), _) => m.try_connection(s, to)?,
-            (None, Some(f)) => m.try_firewall(f, to)?,
-            (None, None) => return Err(EngineError::NoSuchSpace(String::new())),
-        };
+        let tried = m.try_connection(&space, to)?;
         Ok(Answered {
             to: shown,
             port,
-            tried: m.tried_view(tried),
+            tried: m.tried_view(&space, &tried)?,
         })
     })
     .await

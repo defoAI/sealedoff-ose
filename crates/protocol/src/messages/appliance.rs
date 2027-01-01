@@ -14,6 +14,7 @@
 //! - `appliance.rs` and `probe.rs` in `crates/guest-agent/src` carry them out.
 //! - What a VPN's file may say is in `../vpn.rs`.
 
+use sealedoff_firewall::Rules;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroize;
 
@@ -257,19 +258,29 @@ pub fn host_name_ok(n: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
 }
 
-/// The most lines in the lists of all firewalls of one Space, so that they fit a frame.
-pub const MAX_FIREWALL_LINES: usize = 1600;
+/// The most bytes that a Space's rules may take on their way to its firewall, so that they fit a frame.
+pub const MAX_RULES_BYTES: usize = 56 * 1024;
 
-/// Returns whether the lists of a Space's firewalls are few and short enough to be sent. What a
-/// line may say is checked as it is read.
-pub fn firewalls_ok(lists: &[sealedoff_firewall::List]) -> bool {
-    /// What may be left of a frame for the names in the lists.
-    const MAX_TEXT: usize = 40 * 1024;
-    let text = |l: &sealedoff_firewall::Line| l.to.to_string().len() + l.ports.to_string().len();
-    let lines = || lists.iter().flat_map(|l| &l.lines);
-    lists.len() <= sealedoff_firewall::MAX_IN_PATH
-        && lines().count() <= MAX_FIREWALL_LINES
-        && lines().map(text).sum::<usize>() <= MAX_TEXT
+/// Returns the form in which a firewall gets `rules`, without the user's notes. `None` if they are
+/// too long to be sent.
+pub fn rules_for_firewall(rules: &Rules) -> Option<String> {
+    fn plain(r: &mut Rules) {
+        let own = r.rules.iter_mut().chain(&mut r.every.rules);
+        own.for_each(|r| r.note.clear());
+        r.limits.iter_mut().for_each(plain);
+    }
+    let mut r = rules.clone();
+    plain(&mut r);
+    let text = serde_json::to_string(&r).ok()?;
+    (text.len() <= MAX_RULES_BYTES).then_some(text)
+}
+
+/// Reads what [`rules_for_firewall`] wrote.
+pub fn read_rules(text: &str) -> Option<Rules> {
+    if text.len() > MAX_RULES_BYTES {
+        return None;
+    }
+    serde_json::from_str(text).ok()
 }
 
 impl NetRules {

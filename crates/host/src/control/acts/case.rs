@@ -21,9 +21,9 @@
 //! - The lines are made with `../words.rs`. The limits of what an assistant may change are in
 //!   `crates/engine/src/assistants/`.
 
-use super::super::firewalls;
+use super::super::firewall::{self, own_plan};
 use super::super::state;
-use super::super::views::{meant_firewall, meant_template, plain, rules_withheld};
+use super::super::views::{meant_template, plain};
 use super::super::words::{self, line, Line, Val};
 use super::{engine_said, no, Act, Run};
 use crate::engine::{self, App};
@@ -33,7 +33,7 @@ use sealedoff_control::table::Yes;
 use sealedoff_control::{Code, Refusal};
 use sealedoff_engine::appliances::{ApplianceKind, Internet};
 use sealedoff_engine::assistants::{self as told, NewSpace, Wanted, Websites};
-use sealedoff_engine::firewalls::{typed, Action, Firewall, Kept, Rule, Traffic, MAX_IN_PATH};
+use sealedoff_engine::firewall::{typed, Action, Plan, Rule, Traffic};
 use sealedoff_engine::jobs::Task;
 use sealedoff_engine::look::{Color, Symbol};
 use sealedoff_engine::microphone::Microphone;
@@ -160,10 +160,9 @@ pub(super) fn prepare(app: &App, m: &SpaceManager, conn: u64, a: &Asked) -> Resu
         "add-websites" | "remove-websites" | "block-websites" | "unblock-websites" => {
             case.websites()
         }
-        "make-firewall" => case.make_firewall(),
-        "set-firewall" | "add-rule" | "remove-rule" => case.change_firewall(),
-        "delete-firewall" => case.delete_firewall(),
-        "add-firewalls" | "remove-firewalls" => case.path(),
+        "block-for-every-space" | "unblock-for-every-space" => case.for_every_space(),
+        "add-rule" | "remove-rule" => case.exact_rule(),
+        "follow-every-space" => case.follow(),
         "set-app" => case.set_app(),
         "take-snapshot" => case.take_snapshot(),
         "restore-snapshot" => case.restore_snapshot(),
@@ -582,6 +581,10 @@ impl Case<'_> {
         // open nothing yet.
         let in_force = r.settings().network == Network::Allowlist;
         let (key, yes, to) = match a.change.name {
+            // Where any website may be reached, an allowed one is an exception to what is blocked.
+            "add-websites" if r.settings().network == Network::Direct => {
+                ("ask.fw.allow", true, Websites::Add)
+            }
             "add-websites" if !in_force => ("ask.sites.later", true, Websites::Add),
             "add-websites" => ("ask.sites.add", true, Websites::Add),
             "remove-websites" => ("ask.sites.remove", false, Websites::Remove),
@@ -613,210 +616,147 @@ impl Case<'_> {
         ))
     }
 
-    /// Finds the firewall that the change names, and returns its id and what it is now.
-    fn firewall(&self) -> Result<(String, Kept), Refusal> {
-        let said = self.a.text("firewall").unwrap_or_default();
-        meant_firewall(self.m, said)
-            .and_then(|id| Some((id.clone(), self.m.firewall(&id).ok()?.clone())))
-            .ok_or_else(|| field(Code::NoSuchThing, "firewall"))
-    }
-
-    /// Changes `f` as the fields of the change say that are about a firewall as a whole.
-    fn as_asked(&self, f: &mut Firewall) -> Result<(), Refusal> {
-        let a = self.a;
-        if let Some(whole) = a.firewall("rules") {
-            let name = f.name.clone();
-            *f = serde_json::from_value(whole.clone())
-                .map_err(|_| field(Code::WrongValue, "rules"))?;
-            // Its name is a field of its own, so that a new one is always said.
-            f.name = name;
-        }
-        if let Some(n) = a.text("name") {
-            f.name = n.into();
-        }
-        if let Some(s) = a.text("start").and_then(Action::parse) {
-            f.start = s;
-        }
-        if let Some(on) = a.list("traffic") {
-            if let Some(bad) = on.iter().position(|t| Traffic::parse(t).is_none()) {
-                let mut r = field(Code::WrongValue, "traffic")
-                    .choose(sealedoff_control::table::TRAFFIC.iter().copied());
-                r.item = Some(bad + 1);
-                return Err(r);
-            }
-            for t in Traffic::ALL {
-                f.set_traffic(t, on.iter().any(|x| x == t.key()));
+    /// Blocks websites or kinds of traffic for every Space, or no longer.
+    fn for_every_space(&self) -> Result<Act, Refusal> {
+        let blocks = self.a.change.name == "block-for-every-space";
+        let mut every = self.m.every().every.clone();
+        for n in self.a.list("websites").unwrap_or_default() {
+            every.block.retain(|b| b != n);
+            if blocks {
+                every.block.push(n.clone());
             }
         }
-        for (name, action) in [("block", Action::Block), ("allow", Action::Allow)] {
-            let Some(sites) = a.list(name) else { continue };
-            match action {
-                Action::Allow => f.allow.clear(),
-                Action::Block => f.block.clear(),
-            }
-            for s in sites {
-                let p = typed::site(s).map_err(|_| field(Code::NotAWebsite, name))?;
-                f.set_site(p, Some(action));
-            }
-        }
-        Ok(())
-    }
-
-    /// Makes a firewall, which no Space goes through yet.
-    fn make_firewall(&self) -> Result<Act, Refusal> {
-        let name = self.a.text("name").unwrap_or_default();
-        let mut f = Firewall::new(name, Action::Block);
-        self.as_asked(&mut f)?;
-        self.m
-            .may_be_firewall(None, &f)
-            .map_err(|e| no(engine_said(e)))?;
-        let mut lines = vec![line("ask.fw.make").is("name", name)];
-        lines.extend(firewalls::differs(name, None, &f));
-        let run = Run::MakeFirewall(f);
-        Ok(act(
-            None,
-            false,
-            "makes",
-            "feed.assistant.firewall",
-            lines,
-            run,
-        ))
-    }
-
-    /// Changes a firewall for every Space that goes through it.
-    fn change_firewall(&self) -> Result<Act, Refusal> {
-        let (m, a) = (self.m, self.a);
-        let (id, kept) = self.firewall()?;
-        let mut new = kept.firewall.clone();
-        match a.change.name {
-            "add-rule" => {
-                let to = a.text("to").unwrap_or_default();
-                let (place, ports) =
-                    typed::rule(to, a.text("ports").unwrap_or_default()).map_err(|e| match e {
-                        typed::Wrong::Ports(_) => field(Code::WrongValue, "ports"),
-                        _ => field(Code::WrongValue, "to"),
-                    })?;
-                let at = match a.text("place").map(str::parse::<usize>) {
-                    None => 1,
-                    Some(Ok(n)) if n > 0 => n,
-                    _ => return Err(field(Code::WrongValue, "place")),
-                };
-                let action = a.text("action").and_then(Action::parse);
-                let rule = Rule {
-                    id: 0,
-                    action: action.ok_or_else(|| field(Code::WrongValue, "action"))?,
-                    to: place,
-                    ports,
-                    note: a.text("note").unwrap_or_default().into(),
-                    on: true,
-                };
-                new.rules.insert((at - 1).min(new.rules.len()), rule);
-            }
-            "remove-rule" => {
-                let said = a.text("rule").and_then(|r| r.parse::<u32>().ok());
-                let at = new.rules.iter().position(|r| Some(r.id) == said);
-                let at = at.ok_or_else(|| field(Code::NoSuchThing, "rule"))?;
-                new.rules.remove(at);
-            }
-            _ => self.as_asked(&mut new)?,
-        }
-        m.may_be_firewall(Some(&id), &new)
-            .map_err(|e| no(engine_said(e)))?;
-        // What an assistant may not see of the rules, it must not learn from whether a yes is needed.
-        let hidden = rules_withheld(m, &id, self.settings.hide_details);
-        let same = new == kept.firewall;
-        let needs_yes = hidden || firewalls::needs_yes(m, &id, &new);
-        let name = &kept.firewall.name;
-        let lines = match hidden {
-            // The difference would tell what the rules are now.
-            true => vec![line("ask.fw.changes").is("name", name)],
-            false => firewalls::differs(name, Some(&kept.firewall), &new),
-        };
-        let mut out = act(
-            None,
-            needs_yes,
-            "reach",
-            "feed.assistant.firewall",
-            lines,
-            match same {
-                true => Run::Nothing,
-                false => Run::ChangeFirewall(id.clone(), kept.version, new.clone()),
-            },
-        );
-        if hidden {
-            out.facts = firewalls::differs(name, Some(&kept.firewall), &new);
-        }
-        out.facts.extend(firewalls::users(m, &id));
-        out.about = about(&format!("firewall:{id}"), ["reach"]);
-        Ok(out)
-    }
-
-    /// Deletes a firewall, and takes it out of every Space's path.
-    fn delete_firewall(&self) -> Result<Act, Refusal> {
-        let (id, kept) = self.firewall()?;
-        let mut out = act(
-            None,
-            true,
-            "erases",
-            "feed.assistant.firewall",
-            vec![line("ask.fw.delete").is("name", &kept.firewall.name)],
-            Run::DeleteFirewall(id.clone()),
-        );
-        out.facts.extend(firewalls::users(self.m, &id));
-        out.about = about(&format!("firewall:{id}"), ["erases"]);
-        Ok(out)
-    }
-
-    /// Puts a Space behind more firewalls, or takes some out of its path.
-    fn path(&self) -> Result<Act, Refusal> {
-        let m = self.m;
-        let r = self.space()?;
-        if r.airgapped() {
-            return Err(no(Code::Fixed));
-        }
-        if r.is_mac() {
-            return Err(no(Code::NotForThis));
-        }
-        let mut meant = Vec::new();
-        for (i, said) in self
+        for (i, t) in self
             .a
-            .list("firewalls")
+            .list("traffic")
             .unwrap_or_default()
             .iter()
             .enumerate()
         {
-            meant.push(meant_firewall(m, said).ok_or_else(|| {
-                let mut r = field(Code::NoSuchThing, "firewalls");
+            let Some(kind) = Traffic::parse(t) else {
+                let mut r = field(Code::WrongValue, "traffic")
+                    .choose(sealedoff_control::table::TRAFFIC.iter().copied());
                 r.item = Some(i + 1);
-                r
-            })?);
+                return Err(r);
+            };
+            match blocks {
+                true => every.off.insert(kind),
+                false => every.off.remove(&kind),
+            };
         }
-        let adds = self.a.change.name == "add-firewalls";
-        let mut path = r.firewalls.clone();
-        path.retain(|f| adds || !meant.contains(f));
-        if adds {
-            path.extend(meant.iter().filter(|f| !r.firewalls.contains(f)).cloned());
-        }
-        if path.len() > MAX_IN_PATH {
-            return Err(field(Code::TooMuch, "firewalls"));
-        }
-        let key = match adds {
-            true => "ask.fw.joins",
-            false => "ask.fw.leaves",
+        let plan = Plan {
+            every: Some(every),
+            ..Plan::default()
         };
-        let lines = vec![named(key, &r).with("firewalls", firewalls::names(m, &meant))];
-        let same = path == r.firewalls;
-        Ok(act(
-            Some(&r),
-            !same && (!adds || self.up(&r)),
-            "reach",
-            "feed.assistant.firewall",
-            lines,
-            match same {
-                true => Run::Nothing,
-                false => Run::Path(path),
-            },
-        ))
+        self.rules(None, plan)
+    }
+
+    /// Adds an exact rule or takes one out, for a Space or for every Space.
+    fn exact_rule(&self) -> Result<Act, Refusal> {
+        let r = match self.a.text("space") {
+            Some(_) => Some(self.space()?),
+            None => None,
+        };
+        if r.as_ref().is_some_and(SpaceRecord::airgapped) {
+            return Err(no(Code::Fixed));
+        }
+        let mut rules = match &r {
+            Some(r) => r.rules.clone(),
+            None => self.m.every().every.rules.clone(),
+        };
+        self.change_list(&mut rules)?;
+        let plan = match &r {
+            Some(r) => own_plan(r, |o| o.rules = rules),
+            None => {
+                let mut every = self.m.every().every.clone();
+                every.rules = rules;
+                Plan {
+                    every: Some(every),
+                    ..Plan::default()
+                }
+            }
+        };
+        self.rules(r.as_ref(), plan)
+    }
+
+    /// Changes the list of exact rules as the change says.
+    fn change_list(&self, rules: &mut Vec<Rule>) -> Result<(), Refusal> {
+        let a = self.a;
+        if a.change.name == "remove-rule" {
+            let said = a.text("rule").and_then(|r| r.parse::<u32>().ok());
+            let at = rules.iter().position(|r| Some(r.id) == said);
+            rules.remove(at.ok_or_else(|| field(Code::NoSuchThing, "rule"))?);
+            return Ok(());
+        }
+        let to = a.text("to").unwrap_or_default();
+        let ports = a.text("ports").unwrap_or_default();
+        let (to, ports) = typed::rule(to, ports).map_err(|e| match e {
+            typed::Wrong::Ports(_) => field(Code::WrongValue, "ports"),
+            _ => field(Code::WrongValue, "to"),
+        })?;
+        let at = match a.text("place").map(str::parse::<usize>) {
+            None => 1,
+            Some(Ok(n)) if n > 0 => n,
+            _ => return Err(field(Code::WrongValue, "place")),
+        };
+        let action = a.text("action").and_then(Action::parse);
+        let action = action.ok_or_else(|| field(Code::WrongValue, "action"))?;
+        // A rule for every Space only blocks.
+        if a.text("space").is_none() && action.allows() {
+            return Err(field(Code::Missing, "space"));
+        }
+        let rule = Rule {
+            id: 0,
+            action,
+            to,
+            ports,
+            note: a.text("note").unwrap_or_default().into(),
+            on: true,
+        };
+        rules.insert((at - 1).min(rules.len()), rule);
+        Ok(())
+    }
+
+    /// Lets what is blocked for every Space hold in one, or not.
+    fn follow(&self) -> Result<Act, Refusal> {
+        let r = self.space()?;
+        if r.airgapped() {
+            return Err(no(Code::Fixed));
+        }
+        let on = self.a.yes("on").unwrap_or(true);
+        self.rules(Some(&r), own_plan(&r, |o| o.follow = on))
+    }
+
+    /// Returns the act for a change of the rules, of Space `r` or of those for every Space. It needs a
+    /// yes if it is for every Space or lets anything out.
+    fn rules(&self, r: Option<&SpaceRecord>, mut plan: Plan) -> Result<Act, Refusal> {
+        let m = self.m;
+        m.check_plan(&mut plan).map_err(|e| no(engine_said(e)))?;
+        let opens = m.would_open(&plan);
+        // What an assistant may not see of the rules, it must not learn from the answer.
+        let hidden = match r {
+            Some(r) => told::list_withheld(r, self.settings.hide_details),
+            None => self.settings.hide_details,
+        };
+        let mut said = firewall::differs(m, &plan);
+        let same = said.is_empty();
+        said.extend(firewall::effect(m, &plan, &opens));
+        let (lines, facts) = match (hidden, r) {
+            (false, _) => (said, Vec::new()),
+            (true, Some(r)) => (vec![named("ask.fw.changes", r)], said),
+            (true, None) => (vec![line("ask.fw.every.changes")], said),
+        };
+        let needs_yes = hidden || !opens.is_empty() || (r.is_none() && !same);
+        let run = match same {
+            true => Run::Nothing,
+            false => Run::Rules(m.rules_stamp(), plan),
+        };
+        let mut out = act(r, needs_yes, "reach", "feed.assistant.firewall", lines, run);
+        out.facts = facts;
+        if r.is_none() {
+            out.about = about("every-space", ["reach"]);
+        }
+        Ok(out)
     }
 
     /// Turns an app that the Space's template has on or off in this one Space.

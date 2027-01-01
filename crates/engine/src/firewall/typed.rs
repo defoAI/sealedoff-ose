@@ -14,7 +14,7 @@
 use sealedoff_firewall::{Place, Ports};
 use std::net::{Ipv4Addr, Ipv6Addr};
 
-/// Why a firewall, a rule or what was typed for one is refused. [`Wrong::key`] names it for the
+/// Why a change of the rules, or what was typed for one is refused. [`Wrong::key`] names it for the
 /// words of the screen.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Wrong {
@@ -36,34 +36,24 @@ pub enum Wrong {
     TwoPorts,
     #[error("a website is allowed or blocked on every port: for port {0} alone, add a rule")]
     PortHere(u16),
-    #[error("that would allow everything: choose \"allow\" as the starting point for that")]
-    AllowsAll,
-    #[error("a firewall needs a name of at most 40 characters")]
-    Name,
-    #[error("another firewall is called {0:?}")]
-    NameTaken(String),
+    #[error("{0} is an address: a list has websites, and an exact rule has addresses")]
+    AddressHere(String),
+    #[error("that would be about everything: set the Space's internet access for that")]
+    Everything,
     #[error("a note is one line of at most 80 characters")]
     Note,
-    #[error("a firewall has at most 200 rules")]
+    #[error("there can be at most 200 rules")]
     TooManyRules,
-    #[error("a firewall has at most 200 websites that it allows, and 200 that it blocks")]
+    #[error("a list holds at most 512 websites")]
     TooManySites,
-    #[error("the firewalls of {0} have too many rules together")]
+    #[error("the rules of {0} are too long together for its firewall")]
     TooLong(String),
-    #[error("a Space goes through at most 8 firewalls")]
-    TooManyInPath,
-    #[error("there are at most 64 firewalls")]
-    TooManyFirewalls,
     #[error("two rules have the id {0}")]
     SameId(u32),
     #[error("there is no rule {0}")]
     NoRule(u32),
-    #[error("there is no firewall {0:?}")]
-    NoFirewall(String),
-    #[error("the firewall was changed meanwhile: look at it again")]
+    #[error("the rules were changed meanwhile: look at them again")]
     Changed,
-    #[error("a Space uses it")]
-    InUse,
 }
 
 impl Wrong {
@@ -80,20 +70,11 @@ impl Wrong {
             Wrong::Ports(t) => ("ports", t.clone()),
             Wrong::TwoPorts => ("twoPorts", none()),
             Wrong::PortHere(p) => ("portHere", p.to_string()),
-            Wrong::AllowsAll => ("allowsAll", none()),
-            Wrong::Name => ("name", none()),
-            Wrong::NameTaken(t) => ("nameTaken", t.clone()),
+            Wrong::AddressHere(t) => ("addressHere", t.clone()),
+            Wrong::Everything => ("everything", none()),
             Wrong::Note => ("note", none()),
-            Wrong::TooManyRules
-            | Wrong::TooManySites
-            | Wrong::TooLong(_)
-            | Wrong::TooManyInPath
-            | Wrong::TooManyFirewalls => ("tooMany", none()),
-            Wrong::SameId(_)
-            | Wrong::NoRule(_)
-            | Wrong::NoFirewall(_)
-            | Wrong::Changed
-            | Wrong::InUse => ("changed", none()),
+            Wrong::TooManyRules | Wrong::TooManySites | Wrong::TooLong(_) => ("tooMany", none()),
+            Wrong::SameId(_) | Wrong::NoRule(_) | Wrong::Changed => ("changed", none()),
         }
     }
 }
@@ -220,28 +201,34 @@ fn is_number_with_path(t: &str) -> bool {
     is_number(t.split(['/', '?', '#']).next().unwrap_or_default())
 }
 
-/// Reads a website or address for the lists that hold on every port. The `www.` of a website is
-/// left out, because people mean the website by it.
-pub fn site(typed: &str) -> Result<Place, Wrong> {
+/// Reads a website for a list, which holds on every port with everything under it. The `www.` is left
+/// out, because people mean the website by it. An address belongs in an exact rule.
+pub fn site(typed: &str) -> Result<String, Wrong> {
     let (place, port) = place(typed)?;
-    let written = typed
-        .trim()
-        .rsplit(':')
-        .next()
-        .is_some_and(is_number_with_path);
-    if let (Some(p), true) = (port, written) {
+    let last = typed.trim().rsplit(':').next();
+    if let (Some(p), Some(true)) = (port, last.map(is_number_with_path)) {
         return Err(Wrong::PortHere(p));
     }
-    Ok(match &place {
-        Place::Any => return Err(Wrong::AllowsAll),
-        Place::Name(n) => match n.strip_prefix("www.") {
+    match place {
+        Place::Any => Err(Wrong::Everything),
+        Place::Net { .. } => Err(Wrong::AddressHere(shown(typed.trim()))),
+        Place::Name(n) | Place::Below(n) => Ok(match n.strip_prefix("www.") {
             Some(rest) if rest.contains('.') && !sealedoff_spacefile::words::is_ending(rest) => {
-                Place::Name(rest.into())
+                rest.into()
             }
-            _ => place,
-        },
-        _ => place,
-    })
+            _ => n,
+        }),
+    }
+}
+
+/// Returns whether a website was typed with a path, which a rule can't hold: what comes after the name
+/// is left out, and the screen says so.
+pub fn has_path(typed: &str) -> bool {
+    let t = typed.trim();
+    let rest = t.split_once("://").map_or(t, |(_, r)| r);
+    rest.split_once('/')
+        .is_some_and(|(_, path)| !path.is_empty())
+        && typed.parse::<Place>().is_err()
 }
 
 #[cfg(test)]
@@ -338,8 +325,8 @@ mod tests {
         assert_eq!(s("www.com"), Ok("www.com".into()), "not all of .com");
         assert_eq!(s("203.0.113.40:8443"), Err(Wrong::PortHere(8443)));
         assert_eq!(s("https://a.example:8443/x"), Err(Wrong::PortHere(8443)));
-        assert_eq!(s("*"), Err(Wrong::AllowsAll));
-        assert_eq!(s("0.0.0.0/0"), Err(Wrong::AllowsAll));
+        assert_eq!(s("*"), Err(Wrong::Everything));
+        assert_eq!(s("0.0.0.0/0"), Err(Wrong::Everything));
     }
 
     /// Whatever is typed, reading it never panics, and what is accepted reads back as itself.

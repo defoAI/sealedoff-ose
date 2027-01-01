@@ -314,8 +314,10 @@ pub struct Space {
     /// `chain`, the one nearest the Space first. `net` is what the checks on that path say now.
     pub internet: &'static str,
     pub chain: Vec<&'static str>,
-    /// The ids of the firewalls it goes through, before any of `chain`.
-    pub firewalls: Vec<String>,
+    /// Whether a rule stops some of what it could reach by its setting.
+    pub blocks: bool,
+    /// Whether a virtual machine in front of it enforces its rules by the user's wish.
+    pub wall: bool,
     /// Whether what it sends and gets is being captured now.
     pub captured: bool,
     pub net: sealedoff_engine::appliances::NetStatus,
@@ -769,7 +771,8 @@ fn space_view(
         next_start,
         internet,
         chain,
-        firewalls: r.firewalls.clone(),
+        blocks: m.rules_of(r).stops_some(),
+        wall: r.wall,
         captured: m.captured(&r.id),
         net: m.network_status(&r.id),
         vpn: r.vpn.clone(),

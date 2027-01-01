@@ -20,6 +20,7 @@ dev-log = ["sealedoff-devlog/on"]
 sealedoff-devlog = { path = "../devlog" }
 # With the development key store: this program is never shipped.
 sealedoff-engine = { path = "../engine", features = ["dev-keys"] }
+sealedoff-net-keeper = { path = "../net-keeper" }
 sealedoff-hypervisor = { path = "../hypervisor", features = ["fake"] }
 sealedoff-image = { path = "../image" }
 sealedoff-guest-check = { path = "../guest-check" }

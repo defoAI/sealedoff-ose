@@ -977,7 +977,7 @@ impl SpaceManager {
             Some(link) => Some(net::start(
                 id,
                 std::os::unix::net::UnixDatagram::from(link),
-                net::Upstream::Broker(Box::new(self.broker(record))),
+                self.shut_in(record),
                 net::Gate::Open,
             )?),
             None => None,

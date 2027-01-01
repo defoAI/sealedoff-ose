@@ -18,7 +18,7 @@ dev-keys = ["dev-hooks", "sealedoff-hypervisor/fake"]
 # What only the developer CLI and tests may call: a clock moved on, checks of the disk's room turned
 # off, faster password settings, the VPN test server. Whoever has the development key store is one of
 # those, so it comes with it.
-dev-hooks = ["sealedoff-netbroker/test-hooks"]
+dev-hooks = ["sealedoff-netbroker/test-hooks", "sealedoff-net-keeper/test-hooks"]
 
 [dependencies]
 sealedoff-devlog = { path = "../devlog" }
@@ -30,6 +30,7 @@ sealedoff-policy = { path = "../policy" }
 sealedoff-protocol = { path = "../protocol" }
 sealedoff-keyring = { path = "../keyring" }
 sealedoff-netbroker = { path = "../netbroker" }
+sealedoff-net-keeper = { path = "../net-keeper" }
 sealedoff-firewall = { path = "../firewall" }
 sealedoff-image = { path = "../image" }
 sealedoff-storage = { path = "../storage" }
@@ -62,6 +63,7 @@ sha2 = { version = "0.10", features = ["asm"] }
 sealedoff-hypervisor = { path = "../hypervisor", features = ["fake"] }
 # Itself, for the tests in tests/: with the development key store.
 sealedoff-engine = { path = ".", features = ["dev-keys"] }
+sealedoff-net-keeper = { path = "../net-keeper", features = ["test-hooks"] }
 # The languages made up for tests.
 sealedoff-words = { path = "../words", features = ["try-languages"] }
 smoltcp = { version = "0.12", default-features = false, features = ["std", "medium-ethernet", "proto-ipv4", "socket-dhcpv4"] }

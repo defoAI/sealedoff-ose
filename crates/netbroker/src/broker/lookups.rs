@@ -13,7 +13,6 @@
 //! - It fills the maps by which `mod.rs` decides what a connection may reach.
 
 use super::{Broker, SLOW_LOOKUP};
-use crate::addresses::local_name;
 use crate::counters::whose;
 use crate::*;
 use smoltcp::socket::udp;
@@ -24,25 +23,17 @@ impl Broker {
     /// looked up.
     pub(super) fn answer_dns(&mut self) {
         let mut buf = [0u8; 1500];
-        while let Ok((n, meta)) = self
-            .sockets
-            .get_mut::<udp::Socket>(self.dns)
-            .recv_slice(&mut buf)
-        {
-            // A lookup can take seconds, and a change of policy asked for meanwhile has to wait for
-            // it. The questions queued behind that lookup are dropped and not answered under the
-            // old policy; the guest asks again.
-            if self.asked.load(Ordering::SeqCst) > 0 || self.switch.asked() {
-                continue;
-            }
+        // A lookup can take seconds, and a change of the rules asked for meanwhile must not wait for more
+        // of them. The questions behind it stay where they are, and are answered under the new rules.
+        while self.asked.load(Ordering::SeqCst) == 0 && !self.switch.asked() {
+            let socket = self.sockets.get_mut::<udp::Socket>(self.dns);
+            let Ok((n, meta)) = socket.recv_slice(&mut buf) else {
+                break;
+            };
             let Some(q) = dns::parse(&buf[..n]) else {
                 continue;
             };
-            let reply = if !self.name_allowed(&q.name)
-                || local_name(&q.name)
-                || dns::is_address(&q.name)
-                || on_list(&self.blocked, &q.name)
-            {
+            let reply = if !self.name_allowed(&q.name) || !may_ask(&q.name) {
                 self.counters.refused(&q.name);
                 dns::respond(&q, &[], false)
             } else if q.qtype == 1 {

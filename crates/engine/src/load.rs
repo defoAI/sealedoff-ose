@@ -312,6 +312,7 @@ impl SpaceManager {
         for r in self.spaces.values_mut() {
             r.allowlist = reachable_names(std::mem::take(&mut r.allowlist));
             r.allowlist.truncate(sealedoff_protocol::MAX_RULE_NAMES);
+            r.one_firewall();
             if r.symbol.is_none() {
                 r.symbol = Some(r.kind.defaults().symbol);
                 filled = true;
@@ -323,7 +324,7 @@ impl SpaceManager {
         // Read the other records.
         self.load_templates()?;
         self.load_device_rules();
-        self.load_firewalls();
+        self.load_firewall();
         self.load_sound();
         self.load_microphone();
         self.load_updates();
@@ -418,7 +419,7 @@ impl SpaceManager {
 
     /// Returns which records were not trusted at start, and forgets them, so that the app tells the
     /// user only once. Each is the last word of its line in the feed: `spaces`, `rules`,
-    /// `templates`, `keyring`, `devices`, `sound`, `firewalls`.
+    /// `templates`, `keyring`, `devices`, `sound`, `firewall`.
     pub fn take_distrusted(&mut self) -> Vec<&'static str> {
         std::mem::take(&mut self.distrusted)
     }

@@ -17,7 +17,21 @@
 
 use super::*;
 
+impl Drop for Flow {
+    fn drop(&mut self) {
+        self.end_host();
+    }
+}
+
 impl Flow {
+    /// Ends the Mac's connection. The engine may hold a second handle on it, so closing this one would
+    /// not end it.
+    fn end_host(&mut self) {
+        if let Some(h) = self.host.take() {
+            let _ = h.shutdown(std::net::Shutdown::Both);
+        }
+    }
+
     /// Returns whether the flow is over and can be removed.
     fn ended(&self, sock: &tcp::Socket) -> bool {
         // A closed socket is only removed once smoltcp has nothing left to send: an aborted socket
@@ -143,11 +157,13 @@ impl Broker {
                 .name("so-connect".into())
                 .stack_size(64 * 1024)
                 .spawn(move || {
-                    let _ = tx.send(
-                        connector
-                            .connect_while(dst, &wanted)
-                            .and_then(|s| s.set_nonblocking(true).map(|_| s)),
-                    );
+                    let made = connector
+                        .connect_while(dst, &wanted)
+                        .and_then(|s| s.set_nonblocking(true).map(|_| s));
+                    // The guest gave up meanwhile. Whoever else holds the connection learns it.
+                    if let Err(std::sync::mpsc::SendError(Ok(s))) = tx.send(made) {
+                        let _ = s.shutdown(std::net::Shutdown::Both);
+                    }
                 })
                 .is_ok()
         })
@@ -156,12 +172,15 @@ impl Broker {
     /// Opens a flow to [`GIT_PORT`], whose other end goes to whoever serves it and not to the network.
     /// Returns false if there are too many of them already, or nobody serves it.
     pub(super) fn open_git(&mut self, src_port: u16, dst: SocketAddrV4) -> bool {
-        let Some(serve) = self.git.clone() else {
-            return false;
-        };
         if self.flows.iter().filter(|f| f.dst == dst).count() >= MAX_GIT {
             return false;
         }
+        if self.git_asked {
+            return self.open_flow(src_port, dst);
+        }
+        let Some(serve) = self.git.clone() else {
+            return false;
+        };
         self.add_flow(src_port, dst, |tx| {
             let Ok((ours, theirs)) = std::os::unix::net::UnixStream::pair() else {
                 return false;
@@ -302,7 +321,7 @@ impl Broker {
             return false;
         };
         self.sockets.get_mut::<tcp::Socket>(f.handle).abort();
-        f.host = None;
+        f.end_host();
         f.connecting = None;
         true
     }

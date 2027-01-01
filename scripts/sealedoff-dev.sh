@@ -21,7 +21,7 @@ cd "$(dirname "$0")/.."
 . scripts/lib.sh
 # This is a release build, because a debug build is far too slow at hashing and encrypting disks of several gigabytes.
 # It has the development log, which goes to .cache/logs/cli.log.
-cargo build -q --release --locked --features sealedoff-cli/dev-log -p sealedoff-cli -p sealedoff-hv-apple -p sealedoff-helper-apple -p sealedoff-platform-macos -p sealedoff-sound-macos
+cargo build -q --release --locked --features sealedoff-cli/dev-log -p sealedoff-cli -p sealedoff-hv-apple -p sealedoff-helper-apple -p sealedoff-platform-macos -p sealedoff-sound-macos -p sealedoff-net-macos
 for bin in sealedoff-dev sealedoff-vmm; do
   # Sign with the hardened runtime, which allows no injected libraries and no unsigned code, and with the right to start
   # virtual machines.
@@ -29,6 +29,8 @@ for bin in sealedoff-dev sealedoff-vmm; do
 done
 # The program that plays the sound of a Space has no entitlement.
 quietly codesign --force --sign - --options runtime target/release/sealedoff-play
+# The program that carries a Space's network has none either.
+quietly codesign --force --sign - --options runtime target/release/sealedoff-net
 # The program for the windows of an app, in a bundle of its own.
 quietly scripts/window-app.sh target/release/sealedoff-window target/release -
 # The app that opens the microphone. In development it accepts any program as its owner.

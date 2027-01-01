@@ -615,7 +615,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-api"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "libc",
  "serde",
@@ -624,7 +624,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-control"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -633,14 +633,14 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-devlog"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "sealedoff-firewall"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "serde",
 ]
@@ -654,6 +654,7 @@ dependencies = [
  "sealedoff-control",
  "sealedoff-firewall",
  "sealedoff-git-gate",
+ "sealedoff-net-keeper",
  "sealedoff-netbroker",
  "sealedoff-protocol",
  "sealedoff-spacefile",
@@ -666,7 +667,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-git-gate"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "base64",
  "serde",
@@ -674,8 +675,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "sealedoff-net-keeper"
+version = "0.10.0"
+dependencies = [
+ "libc",
+ "sealedoff-firewall",
+ "sealedoff-netbroker",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "sealedoff-netbroker"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "getrandom 0.3.4",
  "heapless",
@@ -687,11 +699,12 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-protocol"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "postcard",
  "sealedoff-firewall",
  "serde",
+ "serde_json",
  "thiserror",
  "unicode-normalization",
  "unicode-segmentation",
@@ -700,7 +713,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-spacefile"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -722,7 +735,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-storage"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "aes",
  "getrandom 0.3.4",
@@ -735,7 +748,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-window-core"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "sealedoff-protocol",
  "thiserror",

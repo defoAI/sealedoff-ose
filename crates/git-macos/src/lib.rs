@@ -21,7 +21,7 @@
 #![cfg(target_os = "macos")]
 
 pub mod roots;
-pub mod shut_in;
+pub use sealedoff_shut_in_macos as shut_in;
 pub mod tls;
 
 use sealedoff_git_gate::message::{Answer, Job};

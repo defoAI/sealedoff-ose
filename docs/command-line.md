@@ -37,20 +37,20 @@ sealedoff-ask ask restart-space research       # once it is done: a Space gets n
 sealedoff-ask show space research              # has the id of Claude Code now, for open-app
 ```
 
-**Hold it to rules.** A firewall says what the Spaces behind it may connect to: by website, address and port. `$FW` is the id
-that `make-firewall` answers with.
+**Hold it to rules.** The firewall decides what each Space may connect to. Rules belong to one Space or to every Space.
 
 ```bash
-sealedoff-ask do  make-firewall "Client work" --allow client.example,github.com --traffic mail   # everything else is stopped
-sealedoff-ask do  add-firewalls research $FW              # `ask` if the Space is running
-sealedoff-ask ask add-rule $FW allow 203.0.113.40 --ports 8443 --note staging
-sealedoff-ask show try research staging.client.example 8443    # would it go out, and which rule decides; sends nothing
-sealedoff-ask show firewall $FW                           # its rules in order, and `whole`
-sealedoff-ask ask set-firewall $FW --rules "$(cat client.json)"   # `whole`, kept in a file and put back
+sealedoff-ask ask add-websites research client.example,github.com     # what it may reach, if it has a list
+sealedoff-ask do  block-websites research chat.example                # and never this
+sealedoff-ask ask block-for-every-space --websites ads.example.net --traffic desktops
+sealedoff-ask ask add-rule allow 203.0.113.40 --space research --ports 8443 --note staging
+sealedoff-ask show try research staging.client.example 8443    # would it go out, and what decides; sends nothing
+sealedoff-ask show firewall                               # all rules, and the ids to take one out by
 ```
 
-The first rule that fits decides. A Space behind several firewalls sends out only what all of them allow. No rule opens your
-own network or this Mac: no Space reaches those. The app has no screen for firewalls yet.
+A Space's own rules come first: the exact ones in their order, then the website on its lists that is named most exactly. A block for
+every Space holds unless the Space names that same website, or a place and its ports. No rule opens your own network or this Mac: no
+Space reaches those.
 
 **Look after it.**
 

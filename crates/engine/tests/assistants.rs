@@ -566,7 +566,7 @@ fn blocking_tells_nothing_of_a_withheld_list() {
     while a.blocks("work", &[format!("a{n}.example")]) {
         n += 1;
     }
-    assert!(n > 0 && n < sealedoff_netbroker::MAX_BLOCKED);
+    assert!(n > 0 && n < sealedoff_engine::firewall::MAX_SITES);
     assert!(
         a.blocks("work", &["a0.example".into()]),
         "the same one again"
@@ -580,7 +580,7 @@ fn blocking_tells_nothing_of_a_withheld_list() {
     let dir = tempfile::tempdir().unwrap();
     let mut m = manager(dir.path());
     m.create(Kind::Work, None).unwrap();
-    let many: Vec<String> = (0..sealedoff_netbroker::MAX_BLOCKED + 1)
+    let many: Vec<String> = (0..sealedoff_engine::firewall::MAX_SITES + 1)
         .map(|i| format!("x{i}.example"))
         .collect();
     assert!(m.change_websites("work", &many, Websites::Block).is_err());

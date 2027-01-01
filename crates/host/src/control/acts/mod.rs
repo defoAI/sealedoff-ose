@@ -42,7 +42,7 @@ use sealedoff_control::{Code, Refusal};
 use sealedoff_engine::assistants::{
     self as told, ChangeError, Differs, NewSpace, Wanted, Websites,
 };
-use sealedoff_engine::firewalls::Firewall;
+use sealedoff_engine::firewall::Plan;
 use sealedoff_engine::jobs::Task;
 use sealedoff_engine::EngineError;
 use serde_json::{json, Value};
@@ -71,12 +71,8 @@ enum Run {
     Restart,
     Open(String),
     Sites(Vec<String>, Websites),
-    MakeFirewall(Firewall),
-    /// The firewall by its id, the version that was looked at, and what it is to be.
-    ChangeFirewall(String, u64, Firewall),
-    DeleteFirewall(String),
-    /// The firewalls that the Space goes through from then on.
-    Path(Vec<String>),
+    /// The stamp of the rules that were looked at, and what they are to be.
+    Rules(String, Plan),
     TurnApp(String, bool),
     Snapshot,
     Restore(String),
@@ -141,7 +137,6 @@ fn code_of(said: &Refused) -> Code {
         "error.termsRequired" => Code::Terms,
         "error.appOff" => Code::NoSuchThing,
         "error.siteAddress" => Code::WrongValue,
-        "error.fw.name" | "error.fw.nameTaken" => Code::NameNotUsable,
         "error.fw.tooMany" => Code::TooMuch,
         "error.fw.changed" => Code::ChangedMeanwhile,
         k if k.starts_with("error.fw.") => Code::WrongValue,

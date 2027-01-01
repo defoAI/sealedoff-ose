@@ -1245,6 +1245,7 @@ dependencies = [
  "sealedoff-hypervisor",
  "sealedoff-image",
  "sealedoff-keys-apple",
+ "sealedoff-net-keeper",
  "sealedoff-platform-macos",
  "sealedoff-policy",
  "sealedoff-protocol",
@@ -1320,6 +1321,7 @@ dependencies = [
  "sealedoff-hypervisor",
  "sealedoff-image",
  "sealedoff-keyring",
+ "sealedoff-net-keeper",
  "sealedoff-netbroker",
  "sealedoff-policy",
  "sealedoff-protocol",
@@ -1364,6 +1366,7 @@ dependencies = [
  "libc",
  "rustls",
  "sealedoff-git-gate",
+ "sealedoff-shut-in-macos",
  "serde",
  "serde_json",
  "tempfile",
@@ -1455,6 +1458,7 @@ dependencies = [
  "sealedoff-keyring",
  "sealedoff-keys-apple",
  "sealedoff-listen-macos",
+ "sealedoff-net-keeper",
  "sealedoff-peer-macos",
  "sealedoff-platform-macos",
  "sealedoff-policy",
@@ -1563,6 +1567,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "sealedoff-net-keeper"
+version = "0.10.0"
+dependencies = [
+ "libc",
+ "sealedoff-firewall",
+ "sealedoff-netbroker",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "sealedoff-net-macos"
+version = "0.10.0"
+dependencies = [
+ "libc",
+ "sealedoff-firewall",
+ "sealedoff-net-keeper",
+ "sealedoff-netbroker",
+ "sealedoff-shut-in-macos",
+]
+
+[[package]]
 name = "sealedoff-netbroker"
 version = "0.10.0"
 dependencies = [
@@ -1617,10 +1643,18 @@ dependencies = [
  "sealedoff-firewall",
  "sealedoff-spacefile",
  "serde",
+ "serde_json",
  "thiserror",
  "unicode-normalization",
  "unicode-segmentation",
  "zeroize",
+]
+
+[[package]]
+name = "sealedoff-shut-in-macos"
+version = "0.10.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

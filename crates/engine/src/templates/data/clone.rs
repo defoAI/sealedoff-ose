@@ -96,7 +96,11 @@ fn like(r: &SpaceRecord, id: String, name: String, color: Color, files: bool) ->
         throwaway: _,
         opened_for: _,
         blocked,
-        firewalls,
+        rules,
+        follow,
+        wall,
+        exact_wins: _,
+        limits: _,
         pihole_allowed,
         keys_bound: _,
         key_mark: _,
@@ -148,7 +152,9 @@ fn like(r: &SpaceRecord, id: String, name: String, color: Color, files: bool) ->
     new.links_to_throwaway = links_to_throwaway;
     new.internet = internet;
     new.blocked = blocked;
-    new.firewalls = firewalls;
+    new.rules = rules;
+    new.follow = follow;
+    new.wall = wall;
     new.pihole_allowed = pihole_allowed;
     // A password of its own does not come along. The clone then asks for Touch ID each time.
     new.opens = match own {

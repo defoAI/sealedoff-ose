@@ -2,7 +2,7 @@
 resolver = "2"
 # The engine, the programs inside a Space, the tools and the Mac's side. docs/architecture.md says how
 # they fit together.
-members = ["crates/protocol", "crates/storage", "crates/policy", "crates/git-gate", "crates/git-macos", "crates/hypervisor", "crates/engine", "crates/hv-apple", "crates/cli", "crates/guest-agent", "crates/keys-apple", "crates/helper-apple", "crates/keyring", "crates/platform-macos", "crates/firewall", "crates/netbroker", "crates/image", "crates/window-core", "crates/guest-compositor", "crates/guest-check", "crates/guest-files", "crates/desktop-macos", "crates/devlog", "crates/sound", "crates/sound-macos", "crates/listen-macos", "crates/words", "crates/spacefile", "crates/tool", "crates/control", "crates/peer-macos", "crates/ask", "crates/api", "crates/command", "crates/host"]
+members = ["crates/protocol", "crates/storage", "crates/policy", "crates/git-gate", "crates/git-macos", "crates/hypervisor", "crates/engine", "crates/hv-apple", "crates/cli", "crates/guest-agent", "crates/keys-apple", "crates/helper-apple", "crates/keyring", "crates/platform-macos", "crates/firewall", "crates/netbroker", "crates/net-keeper", "crates/net-macos", "crates/shut-in-macos", "crates/image", "crates/window-core", "crates/guest-compositor", "crates/guest-check", "crates/guest-files", "crates/desktop-macos", "crates/devlog", "crates/sound", "crates/sound-macos", "crates/listen-macos", "crates/words", "crates/spacefile", "crates/tool", "crates/control", "crates/peer-macos", "crates/ask", "crates/api", "crates/command", "crates/host"]
 exclude = ["fuzz"]
 
 [workspace.package]

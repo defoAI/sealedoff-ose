@@ -42,6 +42,7 @@
 //!   a Tor gateway its [`Connector`] uses Tor's SOCKS port.
 
 mod addresses;
+mod bell;
 mod broker;
 mod connect;
 mod counters;
@@ -62,14 +63,14 @@ pub use dhcp::answer as dhcp_answer;
 pub use dns::{ResolvConfResolver, Resolver, SystemResolver};
 
 pub use addresses::{
-    is_benchmark_range, is_forbidden, is_near, is_near_this_mac, this_mac_links, Link,
+    is_benchmark_range, is_forbidden, is_near, is_near_this_mac, may_ask, this_mac_links, Link,
 };
-pub use broker::{Broker, PolicySwitch, Serve, Stats, GIT_PORT};
+pub use bell::{Bell, Ringer};
+pub use broker::{is_git, Broker, PolicySwitch, Recent, Serve, Stats, GIT_PORT, MAX_GIT};
 pub(crate) use connect::FlowSlot;
 pub use connect::{Connector, DirectConnector};
 pub use counters::{
-    clean_host_name, on_list, Counters, FlowView, KEEP_CLOSED, MAX_BLOCKED, MAX_CLOSED,
-    RECENT_REFUSED,
+    clean_host_name, on_list, Counters, FlowView, KEEP_CLOSED, MAX_CLOSED, RECENT_REFUSED,
 };
 pub use seen::{seen, Seen};
 
@@ -105,7 +106,7 @@ pub const MAX_RX_QUEUE: usize = 1024;
 /// How many frames are read from a VM before its broker runs again, so that a VM that sends without
 /// pause can't keep its broker from running.
 pub const MAX_FRAMES_PER_PASS: usize = 256;
-/// The most names an allowlist or a firewall remembers for one address.
+/// The most names that are remembered for one address.
 pub const MAX_NAMES_PER_ADDRESS: usize = 16;
 /// The most addresses an allowlist remembers. When there is no room, the address whose last answer
 /// is oldest is forgotten, so random subdomains of an allowed name can't use up memory.

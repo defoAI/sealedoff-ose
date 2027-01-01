@@ -11,7 +11,7 @@
 //! Where it fits:
 //! - `judge.rs` compares a connection with both.
 //! - What a person types or pastes is first brought into this form by
-//!   `crates/engine/src/firewalls/typed.rs`, which also explains what is wrong with it.
+//!   `crates/engine/src/firewall/typed.rs`, which also explains what is wrong with it.
 
 use serde::{Deserialize, Serialize};
 use std::fmt;

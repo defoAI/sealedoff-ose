@@ -32,9 +32,10 @@ fn a_space_reaches_the_internet_its_own_way_through_tor_or_not_at_all() {
     assert_eq!(st.state, NetState::Preparing);
     assert_eq!(st.gate, "closed");
     assert_eq!(st.steps.first().map(|s| s.key), Some("start"));
-    assert_eq!(st.appliances[0].vm, "work.tor");
+    let vms: Vec<_> = st.appliances.iter().map(|a| a.vm.as_str()).collect();
+    assert_eq!(vms, ["work.firewall", "work.tor"], "its firewall is first");
     assert!(
-        st.appliances[0].keeps,
+        st.appliances[1].keeps,
         "a Space that keeps its files keeps Tor's guards"
     );
     assert!(

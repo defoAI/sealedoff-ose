@@ -58,14 +58,14 @@ lint() {
 
   step "Portable crates build for Linux"
   for t in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu; do
-    cargo clippy -p sealedoff-protocol -p sealedoff-storage -p sealedoff-policy -p sealedoff-git-gate -p sealedoff-hypervisor -p sealedoff-engine -p sealedoff-keyring -p sealedoff-firewall -p sealedoff-netbroker -p sealedoff-image -p sealedoff-window-core -p sealedoff-devlog -p sealedoff-sound -p sealedoff-words -p sealedoff-spacefile -p sealedoff-tool -p sealedoff-control \
+    cargo clippy -p sealedoff-protocol -p sealedoff-storage -p sealedoff-policy -p sealedoff-git-gate -p sealedoff-hypervisor -p sealedoff-engine -p sealedoff-keyring -p sealedoff-firewall -p sealedoff-netbroker -p sealedoff-net-keeper -p sealedoff-image -p sealedoff-window-core -p sealedoff-devlog -p sealedoff-sound -p sealedoff-words -p sealedoff-spacefile -p sealedoff-tool -p sealedoff-control \
       --all-targets --target "$t" --locked -- -D warnings
   done
 
   step "Portable crates use no platform API"
   # Only the crates that build on every platform are looked at. The platform crates (hv-*, platform-*) and the CLI are
   # where platform APIs belong.
-  shared="crates/protocol crates/storage crates/policy crates/git-gate crates/hypervisor crates/engine crates/keyring crates/firewall crates/netbroker crates/image crates/window-core crates/devlog crates/sound crates/words crates/spacefile crates/tool crates/control"
+  shared="crates/protocol crates/storage crates/policy crates/git-gate crates/hypervisor crates/engine crates/keyring crates/firewall crates/netbroker crates/net-keeper crates/image crates/window-core crates/devlog crates/sound crates/words crates/spacefile crates/tool crates/control"
   if grep -nE '^(objc2|block2|dispatch2|core-foundation|windows|windows-sys|cocoa)[-a-z]* *=' $(printf '%s/Cargo.toml ' $shared); then
     echo "a shared crate depends on a platform API; put it behind a trait in a platform crate"; exit 1
   fi

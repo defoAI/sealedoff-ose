@@ -66,8 +66,8 @@ program.**
 | Through SealedOff, an assistant can | You are asked for |
 | --- | --- |
 | See your Spaces' names, settings, website lists, apps, templates and snapshot times, and SealedOff's own settings | Touch ID, once for each connection |
-| Make a setting stricter, make an ordinary new Space or a firewall, open an app in a running Space | Nothing more |
-| Loosen a setting or a firewall, change one that a running Space goes through, start or stop a Space, install apps, delete | A yes to a question that lists every change, then Touch ID |
+| Make a setting stricter, make an ordinary new Space, open an app in a running Space | Nothing more |
+| Loosen a setting or a rule, change the rules for every Space, start or stop a Space, install apps, delete | A yes to a question that lists every change, then Touch ID |
 | See passwords, what is inside a Space, or a capture of what it sends | It can't |
 
 What it sees goes to the company that makes it. SealedOff can't tell you which program is asking to connect, so say yes only

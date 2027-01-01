@@ -174,8 +174,10 @@ pub struct SpaceManager {
     /// The captures of Spaces, running or ended, by Space. They are in memory only.
     pub(crate) captures:
         BTreeMap<String, std::sync::Arc<std::sync::Mutex<crate::capture::Capture>>>,
-    /// The firewalls (`firewalls.json`), by id.
-    pub(crate) firewalls: BTreeMap<String, crate::firewalls::Kept>,
+    /// What is blocked for every Space (`firewall.json`).
+    pub(crate) every: crate::firewall::Kept,
+    /// Starts the process that carries a Space's network. Without it no Space is online.
+    pub(crate) net_host: Option<std::sync::Arc<dyn sealedoff_net_keeper::Host>>,
     /// Spaces that forget and have ended, until the app takes them from here.
     pub(crate) ended: Vec<throwaways::EndedSpace>,
     /// Returns how much memory is free now. Tests set their own.
@@ -284,7 +286,8 @@ impl SpaceManager {
             keyring: None,
             clipboard: crossings::Clipboard::default(),
             captures: BTreeMap::new(),
-            firewalls: BTreeMap::new(),
+            every: Default::default(),
+            net_host: None,
             rules: Default::default(),
             dir: dir.to_path_buf(),
             base,

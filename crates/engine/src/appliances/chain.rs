@@ -25,7 +25,7 @@
 use super::guard::{guard, ApplianceRun, Chain, Wiring};
 use super::*;
 use crate::net::{self, NetHandle};
-use crate::{broker_policy, disk, file_rw, monitor, Applied, SpaceManager, SpaceRecord};
+use crate::{disk, file_rw, monitor, Applied, SpaceManager, SpaceRecord};
 use sealedoff_hypervisor::{Device, PlatformError, VmSpec, VsockConnect};
 use sealedoff_storage::{Layered, StorageError, VolumeKey};
 use std::fs;
@@ -44,17 +44,35 @@ fn appliance_key(space: &VolumeKey, vm: &str) -> VolumeKey {
 }
 
 impl SpaceManager {
-    /// Returns a network broker that applies the Space's settings and makes its connections from
-    /// the Mac.
-    pub(crate) fn broker(&self, r: &SpaceRecord) -> sealedoff_netbroker::Broker {
-        let mut b = sealedoff_netbroker::Broker::new(
-            broker_policy(r),
-            Box::new(sealedoff_netbroker::SystemResolver),
-            Arc::new(sealedoff_netbroker::DirectConnector),
-        );
-        // The names the Space blocks must be refused from its first connection on.
-        b.set_blocked(r.blocked.clone());
-        b
+    /// Returns the way out for a Space without appliances: a process of its own, which gets each name
+    /// and connection from the engine under the Space's rules.
+    pub(crate) fn shut_in(&self, r: &SpaceRecord) -> net::Upstream {
+        net::Upstream::ShutIn(Box::new(crate::shut_in::ShutIn::new(
+            crate::shut_in::Parts {
+                host: self.net_host.clone(),
+                names: Arc::new(sealedoff_netbroker::SystemResolver),
+                reaches: Arc::new(sealedoff_netbroker::DirectConnector),
+                rules: self.rules_of(r),
+            },
+        )))
+    }
+
+    /// Sets what starts the Spaces' network processes. Without it no Space is online.
+    pub fn set_net_host(&mut self, host: Arc<dyn sealedoff_net_keeper::Host>) {
+        self.net_host = Some(host);
+    }
+
+    /// Starts Space `id`'s network process again, or runs the checks of its appliances again.
+    pub fn firewall_again(&self, id: &str) -> Result<(), EngineError> {
+        self.record(id)?;
+        if let Some(run) = self.running.get(id) {
+            match (&run.chain, &run.net) {
+                (Some(c), _) => c.recheck(),
+                (None, Some(n)) => n.try_again(),
+                _ => {}
+            }
+        }
+        Ok(())
     }
 
     /// Checks that the template of every appliance in `kinds` is built on the current base. If one
@@ -93,7 +111,6 @@ impl SpaceManager {
         let id = &record.id;
         space_net.set_offline(record.settings().network == sealedoff_policy::Network::None);
         let keeps = !record.disposable;
-        let firewalls = self.lists_of(record)?;
         // Boot the VMs, nearest the Space first.
         let vpn = match kinds.contains(&ApplianceKind::Vpn) {
             true => Some(self.vpn_setup(id, key)?),
@@ -126,12 +143,10 @@ impl SpaceManager {
                 space_net: space_net.clone(),
                 last_counters: last.counters.clone(),
                 appliances: wired,
-                rules: rules_of(&broker_policy(record)),
+                rules: self.rules_of(record),
                 keeps,
                 vpn,
-                blocked: record.blocked.clone(),
                 allowed: record.pihole_allowed.clone(),
-                firewalls,
             };
             let status = Arc::new(Mutex::new(status));
             Ok(guard(wiring, &mut runs, kinds.to_vec(), status)?)
@@ -344,7 +359,16 @@ impl SpaceManager {
         match &r.internet {
             Internet::Off => NetStatus::plain(NetState::Off),
             Internet::Airgapped => NetStatus::plain(NetState::Airgapped),
-            Internet::Normal if kinds.is_empty() => NetStatus::plain(NetState::Normal),
+            // A process on the Mac carries its network. While that is started again, it is offline.
+            Internet::Normal if kinds.is_empty() => {
+                use crate::shut_in::State;
+                let net = running.and_then(|x| x.net.as_ref());
+                NetStatus::plain(match net.map(|n| n.shut_in()) {
+                    None | Some(State::Runs) => NetState::Normal,
+                    Some(State::Starting) => NetState::Checking,
+                    Some(State::Failed) => NetState::Failed,
+                })
+            }
             Internet::Normal | Internet::Through(_) => {
                 let views = kinds
                     .iter()
@@ -474,7 +498,7 @@ impl SpaceManager {
             Internet::Off | Internet::Airgapped => {}
             Internet::Normal if chain.is_empty() => {
                 link.set_gate(net::Gate::Open);
-                link.set_upstream(net::Upstream::Broker(Box::new(self.broker(&record))));
+                link.set_upstream(self.shut_in(&record));
             }
             Internet::Normal | Internet::Through(_) => {
                 link.set_gate(net::Gate::Closed);

@@ -37,7 +37,6 @@ fn given(f: &Field, s: &str) -> Value {
             .filter(|x| !x.is_empty())
             .collect::<Vec<_>>()),
         // What is no JSON is passed on as text, and refused with the field's name.
-        Kind::Firewall => serde_json::from_str(s).unwrap_or(json!(s)),
         _ => json!(s),
     }
 }

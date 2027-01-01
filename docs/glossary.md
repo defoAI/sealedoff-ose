@@ -25,8 +25,9 @@ languages is in [`words/lang/GLOSSARY.md`](../words/lang/GLOSSARY.md).
 | **root**, **home** | A Space's two disks: the system, thrown away at every start, and its files, kept | |
 | **builder** | The VM a template is built in | |
 | **appliance** | A small VM with no windows between a Space and the internet: a firewall, Pi-hole, Tor or a VPN | net qube, gateway, relay |
-| **firewall** | A named list of rules for what the Spaces behind it may connect to | policy, ACL |
-| **starting point** | What a firewall does with a connection that no rule fits: allow or block | default policy |
+| **firewall** | What decides where every Space may connect to. There is one; its rules belong to a Space or to every Space | policy, ACL |
+| **exact rule** | A rule for a place (website, address, range or anywhere) and its ports | |
+| **a stronger wall** | A small VM of its own in front of a Space that enforces its rules, in place of a process on the Mac | |
 | **capture** | What a Space sends and gets, kept because the user asked for it, for a time | sniff, trace |
 | **path**, **chain** | A Space's appliances in order | |
 | **gate** | What holds a Space's traffic back until every network check has passed | |

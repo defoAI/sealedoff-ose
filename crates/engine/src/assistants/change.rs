@@ -315,12 +315,15 @@ impl SpaceManager {
                 l.iter().filter(|x| !covered(than, x)).cloned().collect()
             };
             let added = new(&n.allowlist, &r.allowlist);
+            // A website on the list can be an exception to what is blocked for every Space, so the rules
+            // themselves are compared too.
+            let opens = sealedoff_firewall::opened(&self.rules_of(r), &self.rules_of(n)).any;
             out.push(Differs {
                 field: field::WEBSITES,
                 from: r.allowlist.len().to_string(),
                 to: n.allowlist.len().to_string(),
                 ends: Vec::new(),
-                needs_yes: !(added.is_empty() || (from_any && to_list)),
+                needs_yes: opens || !(added.is_empty() || (from_any && to_list)),
                 removed: r
                     .allowlist
                     .iter()
@@ -587,7 +590,7 @@ impl SpaceManager {
                 self.set_allowlist(id, list)
             }
             // Block all of the names or none.
-            Websites::Block if r.blocked.len() + names.len() > sealedoff_netbroker::MAX_BLOCKED => {
+            Websites::Block if r.blocked.len() + names.len() > crate::firewall::MAX_SITES => {
                 Err(EngineError::TooMany("blocked websites"))
             }
             Websites::Block => names.iter().try_for_each(|n| self.block_site(id, n)),

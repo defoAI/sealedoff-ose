@@ -174,12 +174,12 @@ impl Frame {
                 NetState::Preparing | NetState::Checking => Some("piholeChecking"),
                 _ => Some("piholeFailed"),
             },
-            // The same holds for a firewall.
+            // The same holds for its firewall, which is a process on the Mac if there is no appliance.
             (state, false, false)
                 if st
                     .appliances
                     .iter()
-                    .any(|a| a.kind == ApplianceKind::Firewall) =>
+                    .all(|a| a.kind == ApplianceKind::Firewall) =>
             {
                 match state {
                     NetState::On => None,
