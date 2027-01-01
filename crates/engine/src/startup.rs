@@ -22,6 +22,9 @@
 //! 3. [`SpaceManager::startup_folder`] returns the folder for a start, if the yes stands and the
 //!    folder is the one it was given for.
 //! 4. [`SpaceManager::startup_ran`] keeps how a run went and what it printed, for a few runs.
+//! 5. A clone gets a copy of the folder, the names and the yes ([`SpaceManager::copy_startup`]): it
+//!    is the same script, let run by the same owner on the same Mac. What the runs printed is not
+//!    copied.
 //!
 //! Where it fits:
 //! - `session.rs` sends the folder to the Space's agent and asks how the run goes;
@@ -394,6 +397,21 @@ impl SpaceManager {
         self.forget_startup(id);
         self.judge_space(id);
         Ok(())
+    }
+
+    /// Copies the start-up folder kept for Space `from` to Space `to`, for a clone. Returns whether
+    /// `to` has it now: only a folder whose seal holds, and that is the one `from`'s record names, is
+    /// copied.
+    pub(crate) fn copy_startup(&self, from: &str, to: &str) -> bool {
+        let sha = self.spaces.get(from).and_then(|r| r.startup.as_ref());
+        let Record::Trusted(packed) = self.root.read(&Self::startup_record(from, "folder")) else {
+            return false;
+        };
+        sha.is_some_and(|k| crate::hex(&Sha256::digest(&packed)) == k.sha256)
+            && self
+                .root
+                .write(&Self::startup_record(to, "folder"), &packed)
+                .is_ok()
     }
 
     /// Deletes what is kept of Space `id`'s start-up script beside its record.

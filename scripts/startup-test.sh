@@ -13,7 +13,7 @@
 # 1. A Space on the empty template gets a small start-up folder, made here, and a name of its own.
 # 2. `startup <space> try` starts the Space, runs the folder's `run` as root and then its `check` as the ordinary user.
 #    Each of the two says what it found and ends with an error if something is not as it has to be.
-# 3. The same is done with a script that fails, with one that hangs and leaves a program behind, and with the script
+# 3. A clone of the Space is tried too. Then the same is done with a script that fails, with one that hangs and leaves a program behind, and with the script
 #    off.
 #
 # The folder is left for the system to tidy, and the last line names it. The Space in it is deleted.
@@ -79,6 +79,12 @@ said "as root before the apps, checked as the user, and the log has it"
 # A second start: the script's own test for a new system runs again.
 dev startup work try --no-check >"$work/said" || fails "the system was not new at the second start"
 said "the system is new at every start"
+# A clone has the script and runs it, also after the other Space's script is gone.
+dev clone work "Copy" --apps-only >/dev/null || fails "the Space was not cloned"
+dev startup copy try >"$work/said" || fails "the clone did not run the script it was cloned with"
+grep -q "check: ended well" "$work/said" || fails "the clone's check did not end well"
+dev delete copy >/dev/null
+said "a clone starts set up in the same way"
 
 folder fails <<'IN'
 #!/bin/sh

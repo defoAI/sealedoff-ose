@@ -117,8 +117,7 @@ fn like(r: &SpaceRecord, id: String, name: String, color: Color, files: bool) ->
         language,
         kits,
         without_asking,
-        // A clone has no start-up script: the yes was for the other Space, and a script is root.
-        startup: _,
+        startup,
         // A persona is not cloned.
         persona: _,
         setup: _,
@@ -170,6 +169,10 @@ fn like(r: &SpaceRecord, id: String, name: String, color: Color, files: bool) ->
     new.language = language;
     new.kits = kits;
     new.without_asking = without_asking;
+    // A clone starts set up as the Space it is of: the same script, the same names of its own, and
+    // the yes, which its owner gave for this very folder on this Mac. The folder is copied by
+    // [`SpaceManager::clone_of`]; without it nothing runs.
+    new.startup = startup;
     // These two say where the files came from.
     new.from_data = from_data && files;
     new.origin = origin.filter(|_| files);
@@ -237,7 +240,13 @@ impl SpaceManager {
         let r = self.record(id)?;
         let (space, name) = self.new_space_id(Some(&new.name), r.kind)?;
         let color = new.color.unwrap_or_else(|| self.free_color(r.color));
-        Ok(like(r, space, name, color, files))
+        let mut clone = like(r, space, name, color, files);
+        // The script's folder is a record of its own under the Space's id, so the clone gets a copy.
+        // A clone whose copy could not be made has no script, and not one that can't run.
+        if clone.startup.is_some() && !self.copy_startup(id, &clone.id) {
+            clone.startup = None;
+        }
+        Ok(clone)
     }
 
     /// Returns the first colour that no Space has, leaving out Red. If all are taken, it is the
@@ -744,5 +753,50 @@ mod tests {
             .map(|d| d.field)
             .collect();
         assert_eq!(said, ["files"]);
+    }
+
+    /// A clone, with files or without, has the Space's start-up script, its names and its yes, and
+    /// a folder of its own: it still runs after the other Space's script is taken out. A clone of a
+    /// Space whose folder is not the one kept has no script.
+    #[test]
+    fn a_clone_has_the_start_up_script_and_runs_it() {
+        use crate::startup::StartupFile;
+        let dir = tempfile::tempdir().unwrap();
+        let (mut m, a) = work(dir.path());
+        let folder = vec![StartupFile {
+            path: "run".into(),
+            mode: 0o755,
+            data: b"#!/bin/sh\necho ready\n".to_vec(),
+        }];
+        m.set_startup(&a, folder.clone(), &["files.example.org".to_string()])
+            .unwrap();
+        m.allow_startup(&a).unwrap();
+        let without = m.clone_set_up(&a, &called("Apps only")).unwrap();
+        let job = m
+            .prepare_clone(&a, &Files::Now, &called("With files"))
+            .unwrap();
+        let with = finish(&mut m, job);
+        m.remove_startup(&a).unwrap();
+        for c in [&without, &with] {
+            assert_eq!(
+                m.startup_folder(&c.id).unwrap(),
+                Some(folder.clone()),
+                "{}",
+                c.name
+            );
+            assert_eq!(
+                m.startup(&c.id).unwrap().unwrap().names,
+                ["files.example.org"]
+            );
+            assert!(!m
+                .rules_of(m.record(&c.id).unwrap())
+                .may_look_up("files.example.org"));
+            assert!(m.startup_runs(&c.id).is_empty());
+        }
+        // The folder of the second is lost: a clone of it has no script, and not one that can't run.
+        m.root.remove("startup/with-files/folder").unwrap();
+        let third = m.clone_set_up(&with.id, &called("Third")).unwrap();
+        assert_eq!(m.startup(&third.id).unwrap(), None);
+        assert_eq!(with.id, "with-files");
     }
 }

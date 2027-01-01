@@ -127,8 +127,8 @@ all the time.
 - **None is root, but a start-up script its owner let run.** Apps, Docker and PostgreSQL run as one ordinary user, and an app
   can't gain rights by starting a program that has more. Docker's own two helpers can: they give containers account numbers
   that belong to nobody else. A Space can be given a *start-up script*, which runs as root in it each time it starts,
-  before its apps open. It runs only after a yes for that very script, which a changed script, a clone and a record that can't
-  be trusted lose. Today only a developer's command line gives a Space one; the app can't. The script is kept on the Mac
+  before its apps open. It runs only after a yes for that very script, which a changed script and a record that can't be
+  trusted lose. A clone of the Space has the same script and the same yes. Today only a developer's command line gives a Space one; the app can't. The script is kept on the Mac
   and handed to the Space at each start, so nothing in the Space can change it.
 - **What the wall is.** The Mac and the other Spaces are protected by the virtual machine, not by who a program in it is: a
   root script gets no key, reaches only what the Space's firewall lets out, and what it changes in the Space's system is gone
