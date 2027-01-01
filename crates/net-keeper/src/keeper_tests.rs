@@ -43,7 +43,19 @@ const TO: SocketAddrV4 = SocketAddrV4::new(CHAT, 443);
 /// The tests count what this whole process has open, so only one runs at a time.
 fn alone() -> MutexGuard<'static, ()> {
     static ONE: Mutex<()> = Mutex::new(());
-    ONE.lock().unwrap_or_else(|e| e.into_inner())
+    let one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    end_talks();
+    one
+}
+
+/// Both ends of every *asks* that a test has begun.
+static TALKS: Mutex<Vec<UnixDatagram>> = Mutex::new(Vec::new());
+
+/// Ends them, as the end of a process would, so that no thread of theirs stays.
+fn end_talks() {
+    for s in TALKS.lock().unwrap_or_else(|e| e.into_inner()).drain(..) {
+        let _ = s.shutdown(Shutdown::Both);
+    }
 }
 
 /// A server that keeps every connection open until the other side ends it.
@@ -88,6 +100,8 @@ fn keeper(r: Rules) -> (Arc<Keeper>, UnixDatagram) {
     for s in [&ours, &theirs] {
         crate::apart::roomy(s).unwrap();
     }
+    let ends = [&ours, &theirs].map(|s| s.try_clone().unwrap());
+    TALKS.lock().unwrap().extend(ends);
     let k2 = k.clone();
     std::thread::spawn(move || k2.answer_all(ours));
     (k, theirs)
@@ -211,6 +225,7 @@ fn no_connection_survives_a_rule_that_comes_while_it_opens() {
             assert!(was_cut(&mut c), "{i}");
         }
         assert_eq!(k.open(), 0);
+        end_talks();
     }
 }
 
