@@ -119,23 +119,22 @@ pub(crate) async fn updates_check(app: Shared<'_>) -> Res<usize> {
     Ok(n)
 }
 
-/// Asks the user a yes-or-no question in a sheet that the Mac draws. Returns true for yes. This
+/// Asks the user a yes-or-no question in a sheet that the Mac draws. Returns true for yes, and fails
+/// with `error.resting` while the user can't be asked because they said no too often. This
 /// waits for the answer, so it must not run on the UI thread. In the journeys, the tests that click
 /// through the app, a test may have given the answer.
-pub(crate) fn asked(title: &str, body: &str, yes: &str, no: &str) -> bool {
+pub(crate) fn asked(title: &str, body: &str, yes: &str, no: &str) -> Res<bool> {
     if let Some(a) = crate::journeys::updates_answer() {
-        return a == Ticked::Yes;
+        return Ok(a == Ticked::Yes);
     }
     use crate::control::sure;
-    if sure::resting() {
-        return false;
-    }
+    sure::may_ask()?;
     let said = answer(title, body, yes, no);
     // A question that ended because the Mac locked says nothing about the user.
     if let Some(said) = said {
         sure::answered(said);
     }
-    said == Some(true)
+    Ok(said == Some(true))
 }
 
 /// Asks as [`asked`] does, but the answer is not counted, and earlier ones don't keep the question
@@ -173,7 +172,7 @@ pub(crate) async fn updates_set(app: Shared<'_>, on: bool) -> Res<bool> {
             )
         })
         .await
-        .map_err(Refused::other)?;
+        .map_err(Refused::other)??;
         if !said {
             return Ok(false);
         }
@@ -207,7 +206,7 @@ pub(crate) async fn updates_pause(app: Shared<'_>, how: String) -> Res<bool> {
             )
         })
         .await
-        .map_err(Refused::other)?;
+        .map_err(Refused::other)??;
         if !said {
             return Ok(false);
         }
@@ -338,7 +337,7 @@ pub(crate) enum Finished {
 pub(crate) async fn updates_finish(app: Shared<'_>, only: Option<String>) -> Res<Finished> {
     let d = app.desktop.clone();
     // The sheet waits for the user, so it is asked on a thread that may wait.
-    let choice = crate::shell::spawn_blocking(move || {
+    let choice: Res<(Finished, Vec<PlanLine>)> = crate::shell::spawn_blocking(move || {
         let live = live(&d);
         let mut plan = {
             let m = d.engine.lock().unwrap();
@@ -348,14 +347,14 @@ pub(crate) async fn updates_finish(app: Shared<'_>, only: Option<String>) -> Res
             plan.lines.retain(|l| &l.space == only);
         }
         if plan.lines.is_empty() {
-            return (Finished::Nothing, Vec::new());
+            return Ok((Finished::Nothing, Vec::new()));
         }
         let t = Strings::load();
         let sheet = Sheet::of(&t, &plan.lines);
         let (answer, ticked) = match crate::journeys::updates_answer() {
             Some(a) => (a, vec![true; sheet.ticks.len()]),
-            None if crate::control::sure::resting() => (Ticked::No, vec![false; sheet.ticks.len()]),
             None => {
+                crate::control::sure::may_ask()?;
                 let a = ask_ticks(&sheet.title, &sheet.body, &sheet.ticks, &sheet.words());
                 if a.0 != Ticked::Ended {
                     crate::control::sure::answered(a.0 != Ticked::No);
@@ -372,7 +371,7 @@ pub(crate) async fn updates_finish(app: Shared<'_>, only: Option<String>) -> Res
             .map(|(l, _)| l.space.clone())
             .collect();
         let lines: Vec<PlanLine> = plan.ticked(&chosen).into_iter().cloned().collect();
-        match answer {
+        Ok(match answer {
             _ if lines.is_empty() => (Finished::NotNow, Vec::new()),
             Ticked::No | Ticked::Ended => (Finished::NotNow, Vec::new()),
             Ticked::Later => {
@@ -383,11 +382,11 @@ pub(crate) async fn updates_finish(app: Shared<'_>, only: Option<String>) -> Res
                 (Finished::Tonight, Vec::new())
             }
             Ticked::Yes => (Finished::Done, lines),
-        }
+        })
     })
     .await
     .map_err(Refused::other)?;
-    let (finished, lines) = choice;
+    let (finished, lines) = choice?;
     if finished == Finished::Done {
         // The user has decided now, so an earlier *Tonight* ends, also for Spaces that are not
         // among these.
@@ -546,7 +545,7 @@ pub(crate) async fn updates_undo(app: Shared<'_>, id: String) -> Res<bool> {
         )
     })
     .await
-    .map_err(Refused::other)?;
+    .map_err(Refused::other)??;
     if !said {
         return Ok(false);
     }

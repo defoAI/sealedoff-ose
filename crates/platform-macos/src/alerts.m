@@ -124,7 +124,8 @@ static NSModalResponse so_guarded(NSAlert *a, NSArray<NSButton *> *buttons, NSBu
     p.guard = [[SOGuard alloc] initWithWindow:a.window note:note counts:counts];
     NSModalResponse r = so_run(a);
     [p.guard stop];
-    return r;
+    // A no that was the only button to work, because something was in the way, says nothing about what the user wants.
+    return r == no.tag && p.guard.never ? NSModalResponseCancel : r;
 }
 
 // Asks a question in a modal alert (PO-1). Returns 1 for `yes`, 0 for `no` and SO_ENDED. With an empty `no` it only

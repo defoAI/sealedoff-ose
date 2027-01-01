@@ -155,7 +155,7 @@ pub(super) async fn undo_template(app: Shared<'_>, template: String) -> Res<bool
         )
     })
     .await
-    .map_err(Refused::other)?;
+    .map_err(Refused::other)??;
     if said {
         engine(app, move |m| m.undo(&template)).await?;
     }

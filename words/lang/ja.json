@@ -1310,6 +1310,7 @@
  "error.ownForgets": "「{space}」は停止するたびにファイルを消去するため、使っていない間に保護するものがありません。",
  "error.guessable": "そのパスワードは、単語リストを使えば1回で当てられます。",
  "error.cancelled": "キャンセルしました。",
+ "error.resting": "3回続けて「いいえ」と答えたため、SealedOffは1分間何も質問しません。1分後にもう一度お試しください。",
  "error.siteAddress": "Webサイトのアドレスではありません。「example.social」のように入力してください。",
  "error.fw.nothing": "先にWebサイトまたはアドレスを入力してください。",
  "error.fw.place": "「{space}」は、Webサイトの名前でもアドレスでもありません。",

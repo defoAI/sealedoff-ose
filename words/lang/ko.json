@@ -1310,6 +1310,7 @@
  "error.ownForgets": "{space} 스페이스는 중지할 때마다 파일을 지우므로 사용하지 않는 동안 보호할 것이 없습니다.",
  "error.guessable": "단어 목록으로 한 번에 추측할 수 있는 암호입니다.",
  "error.cancelled": "취소되었습니다.",
+ "error.resting": "세 번 연속으로 거절했기 때문에 SealedOff가 1분 동안 아무것도 묻지 않습니다. 1분 후에 다시 시도하세요.",
  "error.siteAddress": "웹사이트 주소가 아닙니다. example.social과 같은 형식으로 입력하십시오.",
  "error.fw.nothing": "먼저 웹사이트나 주소를 입력하십시오.",
  "error.fw.place": "‘{space}’은(는) 웹사이트 이름도 주소도 아닙니다.",

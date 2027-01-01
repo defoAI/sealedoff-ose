@@ -606,7 +606,8 @@ const UNASKED: &[&str] = &[
 ];
 
 /// Asks the user about the command `name` of the app, if it needs a yes. Fails with
-/// `error.cancelled` unless they said yes, and the command must then not run.
+/// `error.cancelled` unless they said yes, or with `error.resting` if they can't be asked just now,
+/// and the command must then not run.
 ///
 /// Must not be called on the main thread, which draws the question.
 pub(crate) fn first(app: &App, name: &str, args: &Args) -> Res<()> {
@@ -631,9 +632,7 @@ pub(crate) fn first(app: &App, name: &str, args: &Args) -> Res<()> {
         })
     };
     let Some(q) = now()? else { return Ok(()) };
-    if resting() {
-        return Err(keyed("error.cancelled", "", ""));
-    }
+    may_ask()?;
     let said = match crate::journeys::sure(&q.title, &q.body) {
         Some(true) => Said::Yes,
         Some(false) => Said::No,
@@ -729,10 +728,19 @@ static SAID_NO: Mutex<Vec<Instant>> = Mutex::new(Vec::new());
 
 /// Returns whether the user said no so often just now that nothing is asked for a while. An app that
 /// asks again and again must not get a yes by wearing them out.
-pub(crate) fn resting() -> bool {
+fn resting() -> bool {
     let mut all = SAID_NO.lock().unwrap_or_else(|e| e.into_inner());
     all.retain(|t| t.elapsed() < REMEMBERED);
     all.len() >= NOES && all.last().is_some_and(|t| t.elapsed() < REST)
+}
+
+/// Fails with `error.resting` while nothing is asked. That is said to the user, or the button that
+/// they pressed would seem broken.
+pub(crate) fn may_ask() -> Res<()> {
+    match resting() {
+        true => Err(keyed("error.resting", "", "")),
+        false => Ok(()),
+    }
 }
 
 /// Remembers an answer for [`resting`].
@@ -1507,8 +1515,9 @@ mod tests {
             answered(false);
         }
         assert!(resting());
+        assert!(may_ask().is_err_and(|e| e.key() == "error.resting"));
         answered(true);
-        assert!(!resting());
+        assert!(may_ask().is_ok());
     }
 
     /// A yes is used by the one command that it was for.

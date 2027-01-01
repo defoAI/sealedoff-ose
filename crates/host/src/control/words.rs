@@ -298,7 +298,7 @@ pub(super) fn shown(title: &str, body: &str, yes: &str, no: &str) -> Said {
     match ask(title, body, yes, no, question::ends()) {
         Answer::Yes => Said::Yes,
         Answer::No => Said::No,
-        Answer::None | Answer::Busy | Answer::TooMuch => Said::Nothing,
+        Answer::Covered | Answer::None | Answer::Busy | Answer::TooMuch => Said::Nothing,
     }
 }
 

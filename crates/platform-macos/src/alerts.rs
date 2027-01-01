@@ -22,8 +22,8 @@ pub fn ask(title: &str, body: &str, yes: &str, no: &str) -> bool {
     answer(title, body, yes, no) == Some(true)
 }
 
-/// Asks a question; returns what the user answered, or `None` if [`end_questions`] ended it. That is
-/// as good as a no, but says nothing about what the user wants.
+/// Asks a question; returns what the user answered, or `None` if [`end_questions`] ended it, or if
+/// another window kept the yes button off until they said no. That is as good as a no, but says nothing about what the user wants.
 pub fn answer(title: &str, body: &str, yes: &str, no: &str) -> Option<bool> {
     crate::guard::words();
     let (t, b, y, n) = (cstr(title), cstr(body), cstr(yes), cstr(no));

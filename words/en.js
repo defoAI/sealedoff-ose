@@ -1458,6 +1458,7 @@
     'error.ownForgets': '{space} erases its files each time it stops, so there is nothing to protect between uses.',
     'error.guessable': 'A word list finds that password in one guess.',
     'error.cancelled': 'Cancelled.',
+    'error.resting': 'You said no three times in a row, so SealedOff asks nothing for a minute. Try again in a minute.',
     'error.siteAddress': 'That is not a website’s address. Type it like example.social.',
     'error.fw.nothing': 'Type a website or an address first.',
     'error.fw.place': '“{space}” is not a website’s name or an address.',
