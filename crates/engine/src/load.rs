@@ -321,6 +321,9 @@ impl SpaceManager {
         if filled {
             self.write_back("Spaces", Self::save);
         }
+        // The paused Spaces come before the templates, so that an image one of them runs on is not
+        // deleted.
+        self.load_paused();
         // Read the other records.
         self.load_templates()?;
         self.load_device_rules();

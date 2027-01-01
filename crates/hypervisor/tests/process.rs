@@ -33,6 +33,8 @@ fn spec() -> VmSpec {
             Device::Balloon,
         ],
         mac: None,
+        machine: None,
+        pause_dir: None,
     }
 }
 
@@ -239,4 +241,30 @@ fn a_lookup_that_never_answers_is_given_up() {
     let e = hv.mac_restore_image().unwrap_err().to_string();
     assert!(e.contains("did not answer in time"), "{e}");
     assert!(began.elapsed().as_secs() < 30);
+}
+
+/// A VM in a process of its own saves its memory, and a new VM in another process restores it.
+#[test]
+fn a_vm_in_its_own_process_writes_its_memory_and_another_takes_it() {
+    let dir = std::env::temp_dir().join(format!("so-memory-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("memory");
+    let mut vm = hv().create(&spec()).unwrap();
+    vm.start().unwrap();
+    let f = vm.freezer().expect("it can be paused to disk");
+    assert!(f.save(&file).is_err(), "only a paused VM");
+    vm.pause().unwrap();
+    f.save(&file).unwrap();
+    assert!(f.save(&file).is_err(), "never over another");
+    vm.stop().unwrap();
+    let mut again = hv().create(&spec()).unwrap();
+    let f = again.freezer().unwrap();
+    assert!(f.restore(&dir.join("none")).is_err());
+    f.restore(&file).unwrap();
+    assert_eq!(again.state(), VmState::Paused);
+    again.resume().unwrap();
+    assert_eq!(again.state(), VmState::Running);
+    f.end();
+    let _ = std::fs::remove_dir_all(&dir);
 }

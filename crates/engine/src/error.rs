@@ -305,6 +305,30 @@ pub enum EngineError {
     /// An assistant asked for something that this Space cannot have, or that only the user may do.
     #[error("{0}")]
     NotForThisSpace(&'static str),
+    /// The Space is of a kind that can't be paused.
+    #[error("this Space has no Pause: {0:?}")]
+    NoPause(crate::pause::NoPause),
+    /// The Space is being paused or resumed.
+    #[error("{0} is being paused or resumed: wait for it to finish, or stop it")]
+    Turning(String),
+    /// The Space is paused, and this would change what the pause depends on.
+    #[error("{0} is paused: resume it or stop it first")]
+    Paused(String),
+    /// A stop came while the Space was starting, being paused or being resumed.
+    #[error("{0} was stopped on its way")]
+    StoppedMeanwhile(String),
+    /// macOS restores a VM's memory only while the Mac is unlocked. The pause is kept.
+    #[error("{0} can be resumed once the Mac is unlocked")]
+    MacLocked(String),
+    /// The pause, or a disk it belongs to, is not as it was left.
+    #[error("{0}'s pause does not fit it any more")]
+    PauseChanged(String),
+    /// There is not enough room on the disk. Nothing was changed.
+    #[error("not enough room to pause {name}: {need} bytes needed, {free} free")]
+    NoRoomToPause { name: String, need: u64, free: u64 },
+    /// A disk was still in use when its VM had ended, so the pause can't be trusted.
+    #[error("a disk of {0} did not close")]
+    DiskNotClosed(String),
 }
 
 impl EngineError {

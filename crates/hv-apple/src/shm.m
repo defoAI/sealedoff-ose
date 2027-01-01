@@ -70,6 +70,14 @@
     // The guest has nothing to say through this device. Whatever it puts into the queue is taken out unread.
     while ([queue nextElement]) {}
 }
+// Nothing of this device is saved with a pause: the Space's compositor draws the whole region again
+// after it.
+- (NSData *)customVirtioDeviceSaveStateForRestore:(VZCustomVirtioDevice *)device {
+    return [NSData data];
+}
+- (BOOL)customVirtioDeviceShouldRestore:(VZCustomVirtioDevice *)device saveState:(NSData *)state {
+    return YES;
+}
 @end
 
 // Adds the device to a VZVirtualMachineConfiguration, with `memory` of `size` bytes behind it. Returns a handle, which
@@ -85,6 +93,7 @@ void *so_shm_attach(void *configuration, void *memory, uint64_t size, uint16_t d
         device.PCIClassID = 0xFF;
         device.PCISubclassID = 0x00;
         device.virtioQueueCount = 1;
+        device.supportsSaveRestore = YES;
         device.sharedMemoryRegions = @[ [[VZVirtioSharedMemoryRegionConfiguration alloc] initWithRegionID:0 size:size] ];
         dispatch_queue_t q = dispatch_queue_create("sealedoff.shm-device", DISPATCH_QUEUE_SERIAL);
         device.provider = [[VZCustomVirtioDeviceDelegateProvider alloc] initWithDeviceQueue:q delegate:delegate];

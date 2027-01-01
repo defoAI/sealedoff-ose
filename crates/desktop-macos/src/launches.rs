@@ -34,6 +34,8 @@ pub enum Stage {
     Unlocking,
     /// The Space's virtual machine is starting, until its agent answers.
     Starting,
+    /// The Space comes back from its pause, instead of starting.
+    Resuming,
     /// The app was asked to start, and its first window has not drawn yet.
     Opening,
     /// The app is still opening after [`crate::SLOW_AFTER`].
@@ -46,6 +48,7 @@ impl Stage {
         match self {
             Stage::Unlocking => "unlocking",
             Stage::Starting => "starting",
+            Stage::Resuming => "resuming",
             Stage::Opening => "opening",
             Stage::Slow => "slow",
         }
@@ -150,6 +153,11 @@ impl Launches {
         if let Some(o) = owner {
             i.owners.insert(w, o);
         }
+    }
+
+    /// Notes that window `w` belongs to `app`, as it was recorded before a pause.
+    pub fn belongs(&self, w: u32, app: &str) {
+        self.inner.lock().unwrap().owners.insert(w, app.into());
     }
 
     /// Notes that window `w` drew a frame, which ends the wait if the window belongs to the app

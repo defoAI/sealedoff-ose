@@ -26,6 +26,8 @@ pub const MAX_PROJECT_PATH: usize = 1024;
 
 /// The ability to take a project that comes from the Mac (`ProjectStart`).
 pub const ABILITY_PROJECT: &str = "project";
+/// The ability to get ready for a pause and to be told the time after it (`WriteOut`, `Clock`).
+pub const ABILITY_PAUSE: &str = "pause";
 /// The most abilities that an agent may name.
 pub const MAX_ABILITIES: usize = 32;
 

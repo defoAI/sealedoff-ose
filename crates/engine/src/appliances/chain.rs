@@ -207,6 +207,8 @@ impl SpaceManager {
                 Device::BrokerNet,
             ],
             mac: None,
+            machine: None,
+            pause_dir: None,
         };
         let worker = sealedoff_hypervisor::NewWorker::before();
         // Start the VM, and admit its process to the disks.

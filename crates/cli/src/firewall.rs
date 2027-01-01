@@ -700,5 +700,52 @@ fn verify_with(m: &mut SpaceManager, id: &str, wall: bool) -> Done {
         v.lines.iter().rev().for_each(|l| println!("  {}", said(l)));
         return Err("the capture says something else than what happened".into());
     }
+    drop(agent);
+    rules_after_a_pause(m, id, [A, B])
+}
+
+/// Changes the rules while Space `id` is paused. As soon as it is back, the new ones must hold.
+fn rules_after_a_pause(m: &mut SpaceManager, id: &str, names: [&str; 2]) -> Done {
+    for blocked in names {
+        crate::pause::aside(m, id)?;
+        let every = Every {
+            block: vec![blocked.to_string()],
+            ..Every::default()
+        };
+        let own = Own {
+            allow: Vec::new(),
+            block: Vec::new(),
+            rules: Vec::new(),
+            follow: true,
+        };
+        let plan = Plan {
+            every: Some(every),
+            spaces: BTreeMap::from([(id.to_string(), own)]),
+        };
+        m.change_rules(None, plan)?;
+        let began = Instant::now();
+        crate::pause::back(m, id)?;
+        let st = follow_checks(m, id, 300);
+        if !matches!(st.state, NetState::On | NetState::Normal) {
+            return Err("the checks did not pass after the pause".into());
+        }
+        let mut agent = session(m, id)?;
+        for name in names {
+            let probe = Probe::Http {
+                name: name.into(),
+                secs: 10,
+            };
+            let (got, detail) = try_probe(&mut agent, probe)?;
+            let right = got == (name != blocked);
+            println!(
+                "{} {blocked} blocked while paused: {name} ({detail})",
+                if right { "ok " } else { "BAD" }
+            );
+            if !right {
+                return Err(format!("after a pause: {name}").into());
+            }
+        }
+        println!("    {} ms from the resume", began.elapsed().as_millis());
+    }
     Ok(())
 }

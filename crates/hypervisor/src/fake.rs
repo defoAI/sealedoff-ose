@@ -43,6 +43,14 @@ pub struct FakeHypervisor {
     pub sounds: Sounds,
     /// Spaces whose VM does not find the device it is handed.
     pub loses_devices: Arc<Mutex<Vec<String>>>,
+    /// Spaces whose memory is never done being saved or restored, until their VM is ended.
+    pub slow_memory: Arc<Mutex<Vec<String>>>,
+    /// Spaces whose memory can't be restored, as may happen after an update of the computer's
+    /// system.
+    pub refuses_memory: Arc<Mutex<Vec<String>>>,
+    /// Whether a VM with a network device has a link to it, and an agent that never answers, so
+    /// that appliances can be started. Nothing is ever sent on the link.
+    pub links: Arc<Mutex<bool>>,
 }
 
 /// The far ends of sound links, by the Space's name and the link.
@@ -104,7 +112,16 @@ impl Hypervisor for FakeHypervisor {
             loses_devices: self.loses_devices.clone(),
             sounds: self.sounds.clone(),
             card: spec.mac.is_none() && spec.devices.contains(&Device::Audio),
-            state: VmState::Stopped,
+            state: Now(Arc::new(Mutex::new(VmState::Stopped))),
+            machine: spec.machine.clone().unwrap_or_else(|| {
+                format!("machine {}", self.created.lock().unwrap().len()).into()
+            }),
+            make: (spec.cpus, spec.memory_mb, spec.devices.len()),
+            slow_memory: self.slow_memory.clone(),
+            refuses_memory: self.refuses_memory.clone(),
+            links: *self.links.lock().unwrap() && spec.devices.contains(&Device::BrokerNet),
+            silent: *self.links.lock().unwrap(),
+            far_end: None,
             display: display.map(|(p, l)| (p as usize, l)),
             mac: mac.map(Mutex::new),
         }))
@@ -123,9 +140,23 @@ pub struct FakeVm {
     devices: Arc<Mutex<std::collections::HashMap<String, Vec<u8>>>>,
     loses_devices: Arc<Mutex<Vec<String>>>,
     sounds: Sounds,
+    /// Whether it has a network link, and the VM's end of it once the engine took the other.
+    links: bool,
+    /// Whether something that never reaches its agent is given to those who ask.
+    silent: bool,
+    far_end: Option<std::os::unix::net::UnixDatagram>,
     /// Whether the VM was made with [`Device::Audio`].
     card: bool,
-    state: VmState,
+    state: Now,
+    /// The VM's identity, as a real backend would make it.
+    machine: Vec<u8>,
+    /// The number of processors, the memory and the number of devices. A VM that is restored must
+    /// have the same.
+    make: (u32, u64, usize),
+    /// The Spaces whose memory takes a while to save, shared with the hypervisor.
+    slow_memory: Arc<Mutex<Vec<String>>>,
+    /// The Spaces whose memory can't be saved or restored, shared with the hypervisor.
+    refuses_memory: Arc<Mutex<Vec<String>>>,
     /// The address and length of the display memory the engine handed over (in a VMM process). On
     /// start the fake guest writes a marker into it, as a compositor would draw a frame.
     display: Option<(usize, usize)>,
@@ -150,6 +181,78 @@ struct FakeMac {
 /// What the fake guest writes at the start of the display memory.
 pub const FAKE_FRAME_MARKER: &[u8] = b"SealedOff frame";
 
+/// A VM's state, shared with its [`Freezer`].
+#[derive(Clone)]
+struct Now(Arc<Mutex<VmState>>);
+
+impl Now {
+    /// Returns the state.
+    fn get(&self) -> VmState {
+        *self.0.lock().unwrap()
+    }
+    /// Changes the state.
+    fn set(&self, s: VmState) {
+        *self.0.lock().unwrap() = s;
+    }
+}
+
+/// Saves the memory of a fake VM: a file with a text that says which VM it is.
+struct FakeFreezer {
+    /// The VM's Space.
+    space: String,
+    /// The VM's state.
+    state: Now,
+    /// The text that stands for the memory.
+    is: String,
+    /// The hypervisor's `slow_memory`.
+    slow: Arc<Mutex<Vec<String>>>,
+    /// The hypervisor's `refuses_memory`.
+    refuses: Arc<Mutex<Vec<String>>>,
+}
+
+impl FakeFreezer {
+    /// Waits while the test says that this Space's memory is slow. Returns false once the VM was
+    /// ended.
+    fn ready(&self) -> bool {
+        while self.slow.lock().unwrap().contains(&self.space) && self.state.get() != VmState::Failed
+        {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        self.state.get() != VmState::Failed
+    }
+}
+
+impl Freezer for FakeFreezer {
+    fn save(&self, file: &std::path::Path) -> Result<(), PlatformError> {
+        if self.state.get() != VmState::Paused {
+            return Err(PlatformError::State(self.state.get()));
+        }
+        if !self.ready() {
+            return Err(PlatformError::Backend("ended".into()));
+        }
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(file)
+            .and_then(|mut f| std::io::Write::write_all(&mut f, self.is.as_bytes()))
+            .map_err(|e| PlatformError::Backend(e.to_string()))
+    }
+    fn restore(&self, file: &std::path::Path) -> Result<(), PlatformError> {
+        let was = std::fs::read(file).map_err(|e| PlatformError::Backend(e.to_string()))?;
+        if was != self.is.as_bytes() || self.refuses.lock().unwrap().contains(&self.space) {
+            return Err(PlatformError::Backend("not this machine's memory".into()));
+        }
+        if !self.ready() {
+            return Err(PlatformError::Backend("ended".into()));
+        }
+        self.state.set(VmState::Paused);
+        Ok(())
+    }
+    fn end(&self) {
+        self.state.set(VmState::Failed);
+    }
+}
+
 impl FakeVm {
     /// Fails if the test says that this VM is stuck.
     fn wedged(&self) -> Result<(), PlatformError> {
@@ -160,7 +263,28 @@ impl FakeVm {
     }
 }
 
+/// What reaches the agent of a VM that has none.
+struct Silent;
+
+impl VsockConnect for Silent {
+    fn connect_fd(&self, _: u32) -> Result<std::os::fd::OwnedFd, PlatformError> {
+        Err(PlatformError::Backend("no agent".into()))
+    }
+}
+
 impl Vm for FakeVm {
+    fn connector(&self) -> Option<Arc<dyn VsockConnect>> {
+        self.silent
+            .then(|| Arc::new(Silent) as Arc<dyn VsockConnect>)
+    }
+    fn take_network_link(&mut self) -> Option<std::os::fd::OwnedFd> {
+        if !std::mem::take(&mut self.links) {
+            return None;
+        }
+        let (ours, theirs) = std::os::unix::net::UnixDatagram::pair().ok()?;
+        self.far_end = Some(theirs);
+        Some(ours.into())
+    }
     fn sound_link(&mut self, which: SoundLink) -> Option<std::os::fd::OwnedFd> {
         if !self.card {
             return None;
@@ -173,9 +297,9 @@ impl Vm for FakeVm {
         Some(theirs.into())
     }
     fn start(&mut self) -> Result<(), PlatformError> {
-        match self.state {
+        match self.state.get() {
             VmState::Stopped => {
-                self.state = VmState::Running;
+                self.state.set(VmState::Running);
                 if let Some((ptr, len)) = self.display {
                     let n = FAKE_FRAME_MARKER.len().min(len);
                     // SAFETY: `ptr` is the engine's display memory, mapped for `len` bytes for as
@@ -197,9 +321,9 @@ impl Vm for FakeVm {
         }
         self.wedged()?;
         // The process of a VM that ended by itself is gone and can't answer, as with a real VMM.
-        let gone =
-            self.state == VmState::Running && self.ended.lock().unwrap().contains(&self.space);
-        self.state = VmState::Stopped;
+        let gone = self.state.get() == VmState::Running
+            && self.ended.lock().unwrap().contains(&self.space);
+        self.state.set(VmState::Stopped);
         // A stopped VM has no device: in the real framework its USB controller is gone too.
         self.devices.lock().unwrap().remove(&self.space);
         if gone {
@@ -213,18 +337,18 @@ impl Vm for FakeVm {
         if self.ended.lock().unwrap().contains(&self.space) {
             return Err(PlatformError::Backend(format!("{} has ended", self.space)));
         }
-        match self.state {
+        match self.state.get() {
             VmState::Running => {
-                self.state = VmState::Paused;
+                self.state.set(VmState::Paused);
                 Ok(())
             }
             s => Err(PlatformError::State(s)),
         }
     }
     fn resume(&mut self) -> Result<(), PlatformError> {
-        match self.state {
+        match self.state.get() {
             VmState::Paused => {
-                self.state = VmState::Running;
+                self.state.set(VmState::Running);
                 Ok(())
             }
             s => Err(PlatformError::State(s)),
@@ -238,16 +362,30 @@ impl Vm for FakeVm {
                 if m.installing && (m.fraction >= 1.0 || m.fails && m.fraction > 0.0) {
                     VmState::Stopped
                 } else {
-                    self.state
+                    self.state.get()
                 }
             }
-            None if self.state == VmState::Running
+            None if self.state.get() == VmState::Running
                 && self.ended.lock().unwrap().contains(&self.space) =>
             {
                 VmState::Failed
             }
-            None => self.state,
+            None => self.state.get(),
         }
+    }
+    fn machine(&self) -> Option<Vec<u8>> {
+        Some(self.machine.clone())
+    }
+    fn freezer(&self) -> Option<Arc<dyn Freezer>> {
+        self.mac.is_none().then(|| {
+            Arc::new(FakeFreezer {
+                space: self.space.clone(),
+                state: self.state.clone(),
+                is: format!("{:?} {:?}", self.machine, self.make),
+                slow: self.slow_memory.clone(),
+                refuses: self.refuses_memory.clone(),
+            }) as Arc<dyn Freezer>
+        })
     }
     fn mac_identity(&self) -> Option<MacIdentity> {
         self.mac
@@ -260,7 +398,7 @@ impl Vm for FakeVm {
             return Err(PlatformError::Backend("not a Mac".into()));
         };
         let mut m = m.lock().unwrap();
-        if !m.installing || self.state == VmState::Stopped && m.fraction == 0.0 {
+        if !m.installing || self.state.get() == VmState::Stopped && m.fraction == 0.0 {
             return Err(PlatformError::Backend("not installing".into()));
         }
         if m.fails && m.fraction > 0.0 {
@@ -284,7 +422,7 @@ impl Vm for FakeVm {
             .unwrap()
             .contains(&self.space)
         {
-            self.state = VmState::Stopped;
+            self.state.set(VmState::Stopped);
         }
         Ok(())
     }
@@ -297,7 +435,7 @@ impl Vm for FakeVm {
                 self.space
             )));
         }
-        if self.state != VmState::Running {
+        if self.state.get() != VmState::Running {
             return Err(PlatformError::Backend(format!(
                 "{} is not running",
                 self.space
@@ -330,14 +468,15 @@ impl Vm for FakeVm {
         Ok(())
     }
     fn holds_device(&self) -> bool {
-        self.state == VmState::Running && self.devices.lock().unwrap().contains_key(&self.space)
+        self.state.get() == VmState::Running
+            && self.devices.lock().unwrap().contains_key(&self.space)
     }
     fn show(&mut self, look: &WindowLook) -> Result<(), PlatformError> {
         let Some(m) = &self.mac else {
             return Err(PlatformError::Backend("no window of its own".into()));
         };
-        if self.state != VmState::Running {
-            return Err(PlatformError::State(self.state));
+        if self.state.get() != VmState::Running {
+            return Err(PlatformError::State(self.state.get()));
         }
         let m = m.lock().unwrap();
         m.shown
@@ -347,8 +486,8 @@ impl Vm for FakeVm {
         Ok(())
     }
     fn connect_fd(&mut self, _port: u32) -> Result<std::os::fd::OwnedFd, PlatformError> {
-        if self.state != VmState::Running {
-            return Err(PlatformError::State(self.state));
+        if self.state.get() != VmState::Running {
+            return Err(PlatformError::State(self.state.get()));
         }
         // The other end of the socket pair is a guest that echoes what it gets.
         let (ours, theirs) = std::os::unix::net::UnixStream::pair()
@@ -362,8 +501,8 @@ impl Vm for FakeVm {
     }
 
     fn connect(&mut self, _port: u32) -> Result<Box<dyn Channel>, PlatformError> {
-        if self.state != VmState::Running {
-            return Err(PlatformError::State(self.state));
+        if self.state.get() != VmState::Running {
+            return Err(PlatformError::State(self.state.get()));
         }
         Ok(Box::new(Echo::default()))
     }

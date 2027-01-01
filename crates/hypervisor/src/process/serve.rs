@@ -117,6 +117,14 @@ fn create(
     Ok(made)
 }
 
+/// Calls `f` with what saves and restores `v`'s memory. The answer is an error if `v` has none.
+fn freeze(v: &dyn Vm, f: impl FnOnce(&dyn Freezer) -> Result<(), PlatformError>) -> Reply {
+    match v.freezer() {
+        Some(z) => f(z.as_ref()).map_or_else(Reply::err, |()| Reply::ok()),
+        None => Reply::err("this VM's memory can't be kept"),
+    }
+}
+
 /// Carries out `req` on `vm`. Returns the answer and the file descriptor that goes with it, if any.
 fn answer(vm: &mut dyn Vm, req: Request) -> (Reply, Option<OwnedFd>) {
     let done = |r: Result<(), PlatformError>| r.map_or_else(Reply::err, |()| Reply::ok());
@@ -148,6 +156,12 @@ fn answer(vm: &mut dyn Vm, req: Request) -> (Reply, Option<OwnedFd>) {
             holds: Some(vm.holds_device()),
             ..Reply::ok()
         },
+        Request::Machine => Reply {
+            machine: vm.machine().map(|m| to_hex(&m)),
+            ..Reply::ok()
+        },
+        Request::Save { file } => freeze(vm, |f| f.save(&file)),
+        Request::Restore { file } => freeze(vm, |f| f.restore(&file)),
         Request::MacIdentity => Reply {
             identity: vm.mac_identity(),
             ..Reply::ok()

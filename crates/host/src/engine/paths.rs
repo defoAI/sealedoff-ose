@@ -248,6 +248,10 @@ pub(crate) fn open_engine() -> Result<(SpaceManager, bool, PathBuf), Box<dyn std
         memory: |pid| sealedoff_hypervisor::usage::process_usage(pid).map(|u| u.resident),
     }));
     m.output_is(crate::output::now());
+    // The encrypted volumes that a pause is written to. Without them nothing can be paused.
+    m.set_sealed_volumes(std::sync::Arc::new(
+        sealedoff_platform_macos::volumes::DiskImages,
+    ));
     // The apps in Spaces are told this language, region and time zone, unless a Space has its own.
     let (tag, region, zone) = sealedoff_platform_macos::language::own();
     m.set_own_language(tag, &region, zone.as_deref());

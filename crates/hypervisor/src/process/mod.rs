@@ -322,7 +322,10 @@ impl Control {
         // No request may take longer than the socket's own timeout, which is put back after this
         // one.
         let usual = sock.read_timeout().ok().flatten();
-        let wait = usual.map_or(longest(req), |u| u.min(longest(req)));
+        let wait = match req {
+            Request::Save { .. } | Request::Restore { .. } => MEMORY_TIMEOUT,
+            _ => usual.map_or(longest(req), |u| u.min(longest(req))),
+        };
         let asked = std::time::Instant::now();
         let _ = sock.set_read_timeout(Some(wait));
         let answer = write_line(sock, req)
@@ -410,6 +413,23 @@ fn read_reply(sock: &UnixStream) -> Result<Reply, PlatformError> {
     serde_json::from_str(&line).map_err(backend)
 }
 
+/// Saves and restores a VM's memory through its VMM process.
+struct ProcessFreezer(Arc<Control>);
+
+impl Freezer for ProcessFreezer {
+    fn save(&self, file: &std::path::Path) -> Result<(), PlatformError> {
+        let file = file.to_path_buf();
+        self.0.call(&Request::Save { file }, false).map(|_| ())
+    }
+    fn restore(&self, file: &std::path::Path) -> Result<(), PlatformError> {
+        let file = file.to_path_buf();
+        self.0.call(&Request::Restore { file }, false).map(|_| ())
+    }
+    fn end(&self) {
+        self.0.kill();
+    }
+}
+
 /// Opens channels to a VM's guest from any thread, through its VMM process.
 struct ProcessConnector(Arc<Control>);
 
@@ -476,6 +496,12 @@ impl Vm for ProcessVm {
             .call(&Request::SoundLink { which }, true)
             .ok()?
             .1
+    }
+    fn machine(&self) -> Option<Vec<u8>> {
+        from_hex(&self.request(&Request::Machine).ok()?.machine?)
+    }
+    fn freezer(&self) -> Option<Arc<dyn Freezer>> {
+        Some(Arc::new(ProcessFreezer(self.control.clone())))
     }
     fn mac_identity(&self) -> Option<MacIdentity> {
         self.request(&Request::MacIdentity).ok()?.identity

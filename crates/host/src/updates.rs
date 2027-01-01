@@ -84,10 +84,10 @@ pub(crate) async fn updates(app: Shared<'_>) -> Res<serde_json::Value> {
         // The marks on the Spaces' windows are brought up to date along with the page.
         d.chips_shown_everywhere();
         let live = live(&d);
-        let (view, checked) = {
+        let (view, checked, paused) = {
             let m = d.engine.lock().unwrap();
             let view = m.updates_view(&|id| live.get(id).is_some_and(|l| l.0));
-            (view, m.newer_seen().1)
+            (view, m.newer_seen().1, !m.paused_ids().is_empty())
         };
         // The app adds what the engine does not know.
         let mut v = serde_json::to_value(view).map_err(Refused::other)?;
@@ -99,7 +99,7 @@ pub(crate) async fn updates(app: Shared<'_>) -> Res<serde_json::Value> {
         v["tonight"] = tonight.into();
         v["working"] = working.into();
         v["version"] = env!("CARGO_PKG_VERSION").into();
-        v["own"] = crate::newer::view(checked);
+        v["own"] = crate::newer::view(checked, paused);
         Ok(v)
     })
     .await
@@ -676,6 +676,7 @@ pub(crate) fn watch(handle: Handle) {
         h.run_on_main_thread(move || crate::engine::show_main(&h2));
         h.emit("panel-go", ("updates", id));
     });
+    crate::pause::watch(&handle);
     if crate::journeys::enabled() {
         return;
     }

@@ -48,7 +48,8 @@ pub enum NotCloned {
 /// Which of a Space's files a clone gets.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Files {
-    /// Those it has now. The Space must be stopped.
+    /// Those it has now. The Space must be stopped or paused. A paused one has written its files
+    /// out, and what was not saved in its windows does not come along.
     Now,
     /// Those of this snapshot, by its name. The Space may run.
     Snapshot(String),
@@ -271,6 +272,13 @@ impl SpaceManager {
     /// The key it runs with is used for both, so nothing is asked. The Space is started again whether
     /// or not the clone could be prepared.
     pub fn restart_cloning(&mut self, id: &str, new: &NewClone) -> Restarted {
+        // A pause or a resume that has begun is not cut short for a clone. Nothing was closed yet.
+        if let Err(e) = self.settled(id) {
+            return Restarted {
+                job: Err(e),
+                back: Ok(()),
+            };
+        }
         // One copy of the key for the clone, and one to start the Space again.
         let held = |m: &Self| m.running_key(id).filter(|_| !m.is_paused(id));
         let (for_clone, key) = (held(self), held(self));
@@ -315,7 +323,10 @@ impl SpaceManager {
             Files::Now if self.running.contains_key(id) => {
                 return Err(EngineError::Running(source.name))
             }
-            Files::Now => self.top_path(id),
+            Files::Now => {
+                self.settled(id)?;
+                self.top_path(id)
+            }
             Files::Snapshot(name) => {
                 let all = self.snapshots(id);
                 let s = all.iter().find(|s| s.snapshot.name == *name);

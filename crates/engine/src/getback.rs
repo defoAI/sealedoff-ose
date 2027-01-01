@@ -566,6 +566,7 @@ impl SpaceManager {
         if self.running.contains_key(id) {
             return Err(EngineError::Running(record.name));
         }
+        self.not_paused(id)?;
         let was = moved
             .spaces
             .remove(id)

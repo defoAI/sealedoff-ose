@@ -85,6 +85,8 @@ impl SpaceManager {
                 Device::BrokerNet,
             ],
             mac: None,
+            machine: None,
+            pause_dir: None,
         };
         let mut vm = self.hypervisor.create(&spec)?;
         let peer = disk::vm_peer(vm.as_ref());

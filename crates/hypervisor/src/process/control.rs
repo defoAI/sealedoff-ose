@@ -60,6 +60,16 @@ pub enum Request {
     LetGo,
     /// Whether the VM still has its device.
     HoldsDevice,
+    /// Return the VM's identity.
+    Machine,
+    /// Save the VM's memory to this file.
+    Save {
+        file: std::path::PathBuf,
+    },
+    /// Restore the VM's memory from this file.
+    Restore {
+        file: std::path::PathBuf,
+    },
 }
 
 /// The longest device token, in bytes, that either side accepts. A real one is a few hundred bytes.
@@ -105,6 +115,9 @@ pub struct Reply {
     /// The answer to [`Request::HoldsDevice`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub holds: Option<bool>,
+    /// The answer to [`Request::Machine`], as hex.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
 }
 
 impl Reply {
@@ -124,6 +137,10 @@ impl Reply {
         }
     }
 }
+
+/// How long to wait for a VM's memory to be saved or restored. It can be gigabytes, on a slow disk.
+/// A *Stop* does not wait for it, because it ends the VM's process.
+pub(super) const MEMORY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
 /// The longest line either side accepts on the control channel.
 pub(super) const MAX_LINE: usize = 64 * 1024;

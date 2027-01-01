@@ -36,6 +36,7 @@ languages is in [`words/lang/GLOSSARY.md`](../words/lang/GLOSSARY.md).
 | **the feed**, **activity**, **Audit log** | What SealedOff did for you today; the same, kept and sealed | |
 | **activity** (under a page's heading) | What SealedOff is making now: a line of **jobs** | |
 | **start**, **stop**, **restart** | What a person does with a Space. Stopping seals it | open and lock; *Lock all* is *Stop all* |
+| **pause**, **resume** | Keep a Space's apps as they are, sealed on the disk; bring them back, once. In the code a paused Space is put `aside`; `paused` there is one that forgets, hidden behind the Mac's lock with its key in memory | suspend, hibernate, freeze |
 | **lock** | What happens by itself: a stopped Space's key is gone from memory. In the code, `lock` is the stop | |
 | **with SealedOff**, **Touch ID every time**, **its own password** | The three ways a Space opens | |
 | **Touch ID period** | How long a finger opens a Space after its own password was typed | |

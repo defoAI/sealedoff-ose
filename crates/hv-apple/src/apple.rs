@@ -30,6 +30,7 @@ use std::ffi::{c_char, c_void};
 use std::fs::File;
 use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
@@ -37,7 +38,7 @@ use block2::RcBlock;
 use dispatch2::{DispatchObject, DispatchQueue, DispatchRetained};
 use objc2::rc::Retained;
 use objc2::AllocAnyThread;
-use objc2_foundation::{NSArray, NSError, NSFileHandle, NSString, NSURL};
+use objc2_foundation::{NSArray, NSData, NSError, NSFileHandle, NSString, NSURL};
 use objc2_virtualization::*;
 use sealedoff_hypervisor::*;
 
@@ -168,6 +169,18 @@ impl Hypervisor for AppleHypervisor {
                 installing: std::sync::Mutex::new(None),
             });
         }
+        // A Linux VM keeps the identity it was made with, because its saved memory can be restored
+        // only on the same machine. A Mac guest has an identity of its own.
+        let machine = match (&spec.mac, &spec.machine) {
+            (Some(_), _) => None,
+            (None, Some(m)) => Some(m.clone()),
+            // SAFETY: a new object, whose bytes are copied.
+            (None, None) => Some(unsafe {
+                VZGenericMachineIdentifier::new()
+                    .dataRepresentation()
+                    .to_vec()
+            }),
+        };
         // The configuration, with a device for each one in the spec.
         // SAFETY: the memory in `PendingDisplay` was mapped by `process::serve_with`, which unmaps
         // it only if making this VM fails.
@@ -181,6 +194,7 @@ impl Hypervisor for AppleHypervisor {
                 spec,
                 &console,
                 mac.as_ref().map(|m| &m.identity),
+                machine.as_deref(),
                 cpus,
                 memory,
             )?
@@ -217,6 +231,8 @@ impl Hypervisor for AppleHypervisor {
             sound,
             mac,
             usb,
+            machine,
+            restored: Default::default(),
             _console: console,
         }))
     }
@@ -400,6 +416,7 @@ unsafe fn configuration(
     spec: &VmSpec,
     console: &File,
     mac: Option<&MacIdentity>,
+    machine: Option<&[u8]>,
     cpus: u32,
     memory: u64,
 ) -> Result<Built, PlatformError> {
@@ -414,7 +431,7 @@ unsafe fn configuration(
     // The platform: what the guest boots from.
     match (mac, &spec.mac) {
         (Some(identity), Some(guest)) => mac_platform(&config, spec, identity, guest)?,
-        _ => linux_platform(&config, spec),
+        _ => linux_platform(&config, spec, machine)?,
     }
     let mut built = Built {
         config,
@@ -455,7 +472,7 @@ unsafe fn configuration(
                 }
             }
             Device::Disk { nbd } => disks.push(disk(nbd)?),
-            Device::BrokerNet => built.link = Some(network(config)?),
+            Device::BrokerNet => built.link = Some(network(config, machine)?),
             // SAFETY: the caller promises about the memory what `display` requires.
             Device::SharedMemory { bytes } => built.shm = Some(unsafe { display(config, *bytes)? }),
             // A Linux Space has SealedOff's own sound card, a Mac has Apple's.
@@ -510,20 +527,35 @@ fn mac_platform(
         .ok_or_else(|| PlatformError::Backend(text(&err)))
 }
 
-/// Makes `config` a Linux VM, which boots from the kernel and the initramfs in `spec`.
-fn linux_platform(config: &VZVirtualMachineConfiguration, spec: &VmSpec) {
-    let url =
-        |p: &std::path::Path| NSURL::fileURLWithPath(&NSString::from_str(&p.to_string_lossy()));
+/// Makes `config` a Linux VM, which boots from the kernel and the initramfs in `spec`. `machine` is
+/// the VM's identity.
+fn linux_platform(
+    config: &VZVirtualMachineConfiguration,
+    spec: &VmSpec,
+    machine: Option<&[u8]>,
+) -> Result<(), PlatformError> {
     // SAFETY: new objects, each retained by the object it is set on. The framework reads the files
     // when the VM starts, and reports one that is missing.
     unsafe {
-        let boot =
-            VZLinuxBootLoader::initWithKernelURL(VZLinuxBootLoader::alloc(), &url(&spec.kernel));
-        boot.setInitialRamdiskURL(Some(&url(&spec.initramfs)));
+        let boot = VZLinuxBootLoader::initWithKernelURL(
+            VZLinuxBootLoader::alloc(),
+            &file_url(&spec.kernel),
+        );
+        boot.setInitialRamdiskURL(Some(&file_url(&spec.initramfs)));
         boot.setCommandLine(&NSString::from_str("console=hvc0 quiet"));
         config.setBootLoader(Some(&boot));
-        config.setPlatform(&VZGenericPlatformConfiguration::new());
+        let platform = VZGenericPlatformConfiguration::new();
+        if let Some(m) = machine {
+            let id = VZGenericMachineIdentifier::initWithDataRepresentation(
+                VZGenericMachineIdentifier::alloc(),
+                &NSData::with_bytes(m),
+            )
+            .ok_or_else(|| PlatformError::Backend("not a machine of ours".into()))?;
+            platform.setMachineIdentifier(&id);
+        }
+        config.setPlatform(&platform);
     }
+    Ok(())
 }
 
 /// Adds the guest's console, which is written to `log`. Nothing is ever sent to it.
@@ -574,8 +606,12 @@ fn disk(nbd: &str) -> Result<Retained<VZStorageDeviceConfiguration>, PlatformErr
 
 /// Adds the network device and returns the engine's end of it. The device is one end of a socket
 /// pair, with one Ethernet frame in each message. The other end is for the engine's network broker,
-/// so the guest has no path to the Mac's network (NW-2).
-fn network(config: &VZVirtualMachineConfiguration) -> Result<OwnedFd, PlatformError> {
+/// so the guest has no path to the Mac's network (NW-2). The device's address is made from
+/// `machine`, so that it stays the same after a pause.
+fn network(
+    config: &VZVirtualMachineConfiguration,
+    machine: Option<&[u8]>,
+) -> Result<OwnedFd, PlatformError> {
     let (theirs, ours) = datagram_pair(NETWORK_BUFFER)
         .map_err(|e| PlatformError::Backend(format!("network socket pair: {e}")))?;
     // SAFETY: the file handle takes over the descriptor and closes it once. The others are new
@@ -592,6 +628,16 @@ fn network(config: &VZVirtualMachineConfiguration) -> Result<OwnedFd, PlatformEr
         );
         let net = VZVirtioNetworkDeviceConfiguration::new();
         net.setAttachment(Some(&attachment));
+        // A Space that is resumed must have the same network card, so its address is made from the VM's
+        // identity.
+        if let Some(m) = machine {
+            let address = VZMACAddress::initWithString(
+                VZMACAddress::alloc(),
+                &NSString::from_str(&card_address(m)),
+            )
+            .ok_or_else(|| PlatformError::Backend("a network card's address".into()))?;
+            net.setMACAddress(&address);
+        }
         config.setNetworkDevices(&NSArray::from_retained_slice(&[Retained::into_super(net)]));
     }
     Ok(ours)
@@ -699,6 +745,11 @@ struct AppleVm {
     mac: Option<MacState>,
     /// The USB controller, if the spec has one.
     usb: Option<Arc<UsbSocket>>,
+    /// The VM's identity, or `None` for a Mac guest, which has one of its own.
+    machine: Option<Vec<u8>>,
+    /// Whether the VM was restored from a file and does not run yet. Its display memory still has
+    /// to be mapped then.
+    restored: Arc<AtomicBool>,
     /// The pipe that the console is written to. The framework uses its descriptor without owning
     /// it, so it must stay open as long as the VM.
     _console: File,
@@ -734,21 +785,103 @@ impl AppleVm {
         what: &str,
         f: impl FnOnce(&VZVirtualMachine, &block2::DynBlock<dyn Fn(*mut NSError)>) + Send + 'static,
     ) -> Result<(), PlatformError> {
-        let (tx, rx) = mpsc::channel::<Result<(), String>>();
-        let vm = OnQueue(self.vm.0.clone());
-        self.queue.exec_async(move || {
-            let vm = vm;
-            let done = RcBlock::new(move |err: *mut NSError| {
-                // SAFETY: the error belongs to the framework, and lives as long as this block runs.
-                let _ = tx.send(unsafe { why(err) }.map_or(Ok(()), Err));
-            });
-            f(&vm.0, &done);
-        });
-        match rx.recv_timeout(CALL_WITHIN) {
-            Ok(r) => r.map_err(|e| PlatformError::Backend(format!("{what}: {e}"))),
-            Err(_) => Err(PlatformError::Backend(format!("{what}: timed out"))),
-        }
+        ask(&self.queue, &self.vm, what, CALL_WITHIN, f)
     }
+}
+
+/// Runs `f` on the VM's queue and waits until the framework has called its completion handler, for
+/// `most` at the longest.
+fn ask(
+    queue: &DispatchQueue,
+    vm: &OnQueue<VZVirtualMachine>,
+    what: &str,
+    most: Duration,
+    f: impl FnOnce(&VZVirtualMachine, &block2::DynBlock<dyn Fn(*mut NSError)>) + Send + 'static,
+) -> Result<(), PlatformError> {
+    let (tx, rx) = mpsc::channel::<Result<(), String>>();
+    let vm = OnQueue(vm.0.clone());
+    queue.exec_async(move || {
+        let vm = vm;
+        let done = RcBlock::new(move |err: *mut NSError| {
+            // SAFETY: the error belongs to the framework, and lives as long as this block runs.
+            let _ = tx.send(unsafe { why(err) }.map_or(Ok(()), Err));
+        });
+        f(&vm.0, &done);
+    });
+    match rx.recv_timeout(most) {
+        Ok(r) => r.map_err(|e| PlatformError::Backend(format!("{what}: {e}"))),
+        Err(_) => Err(PlatformError::Backend(format!("{what}: timed out"))),
+    }
+}
+
+/// How long saving or restoring a VM's memory may take. Whoever can't wait that long ends the VM's
+/// process.
+const MEMORY_WITHIN: Duration = Duration::from_secs(10 * 60);
+/// How long a VM may take to stop while its memory is being saved or restored.
+const END_WITHIN: Duration = Duration::from_secs(5);
+
+/// Saves a VM's memory to a file and restores it.
+struct AppleFreezer {
+    /// The VM's own queue.
+    queue: DispatchRetained<DispatchQueue>,
+    /// The VM, used only on that queue.
+    vm: OnQueue<VZVirtualMachine>,
+    /// Set after a restore, for `resume`.
+    restored: Arc<AtomicBool>,
+}
+
+// SAFETY: the VM is only ever used on its queue (`ask`), and the other fields may be used from any
+// thread.
+unsafe impl Send for AppleFreezer {}
+// SAFETY: the same reason holds for sharing it.
+unsafe impl Sync for AppleFreezer {}
+
+impl Freezer for AppleFreezer {
+    fn save(&self, file: &std::path::Path) -> Result<(), PlatformError> {
+        let file = file.to_path_buf();
+        // SAFETY: the VM is used on its own queue, where this runs.
+        let f = move |vm: &VZVirtualMachine, done: &block2::DynBlock<dyn Fn(*mut NSError)>| unsafe {
+            vm.saveMachineStateToURL_completionHandler(&file_url(&file), done)
+        };
+        ask(&self.queue, &self.vm, "save", MEMORY_WITHIN, f)
+    }
+    fn restore(&self, file: &std::path::Path) -> Result<(), PlatformError> {
+        let file = file.to_path_buf();
+        // SAFETY: the VM is used on its own queue, where this runs.
+        let f = move |vm: &VZVirtualMachine, done: &block2::DynBlock<dyn Fn(*mut NSError)>| unsafe {
+            vm.restoreMachineStateFromURL_completionHandler(&file_url(&file), done)
+        };
+        ask(&self.queue, &self.vm, "restore", MEMORY_WITHIN, f)?;
+        self.restored.store(true, Ordering::SeqCst);
+        Ok(())
+    }
+    fn end(&self) {
+        // SAFETY: the VM is used on its own queue, where this runs.
+        let f = |vm: &VZVirtualMachine, done: &block2::DynBlock<dyn Fn(*mut NSError)>| unsafe {
+            vm.stopWithCompletionHandler(done)
+        };
+        // If it does not stop, the caller ends its process.
+        let _ = ask(&self.queue, &self.vm, "stop", END_WITHIN, f);
+    }
+}
+
+/// Returns the address of the network card, made from the VM's identity `machine` with the hash
+/// FNV-1a. It is marked as a locally chosen address.
+fn card_address(machine: &[u8]) -> String {
+    let hash = machine.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
+        (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3)
+    });
+    let b = hash.to_be_bytes();
+    let first = b[0] & 0xfc | 0x02;
+    format!(
+        "{first:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}",
+        b[1], b[2], b[3], b[4], b[5]
+    )
+}
+
+/// Returns `p` as a file URL.
+fn file_url(p: &std::path::Path) -> Retained<NSURL> {
+    NSURL::fileURLWithPath(&NSString::from_str(&p.to_string_lossy()))
 }
 
 impl Vm for AppleVm {
@@ -810,6 +943,26 @@ impl Vm for AppleVm {
         // SAFETY: the VM is used on its own queue, where this block runs.
         self.call("resume", |vm, done| unsafe {
             vm.resumeWithCompletionHandler(done)
+        })?;
+        match &self.shm {
+            // The display memory can be mapped only into a VM that runs, so after a restore it is
+            // mapped here.
+            Some(shm) if self.restored.swap(false, Ordering::SeqCst) => shm.map(),
+            _ => Ok(()),
+        }
+    }
+
+    fn machine(&self) -> Option<Vec<u8>> {
+        self.machine.clone()
+    }
+
+    fn freezer(&self) -> Option<Arc<dyn Freezer>> {
+        self.mac.is_none().then(|| {
+            Arc::new(AppleFreezer {
+                queue: self.queue.clone(),
+                vm: OnQueue(self.vm.0.clone()),
+                restored: self.restored.clone(),
+            }) as Arc<dyn Freezer>
         })
     }
 

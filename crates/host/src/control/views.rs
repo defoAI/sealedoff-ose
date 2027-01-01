@@ -89,7 +89,12 @@ fn space(m: &SpaceManager, r: &SpaceRecord) -> serde_json::Map<String, Value> {
     let running = m.is_running(&r.id) && !m.is_paused(&r.id);
     o.insert(
         "state".into(),
-        if running { "running" } else { "stopped" }.into(),
+        match running {
+            true => "running",
+            false if m.paused(&r.id).is_some() => "paused",
+            false => "stopped",
+        }
+        .into(),
     );
     if m.not_shown_yet(&r.id) {
         o.insert("not_opened_yet".into(), true.into());

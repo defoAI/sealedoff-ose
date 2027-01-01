@@ -66,4 +66,9 @@ void so_snd_return(void *element);
 int so_snd_take(void *card, uint16_t queue, void *element);
 int so_snd_tick(void *card);
 void so_snd_reset(void *card);
+// Writes the card's state for a pause into `into`, which has room for `room` bytes, and returns its
+// length. Every buffer is given back to the Space first.
+size_t so_snd_save(void *card, void *into, size_t room);
+// Restores what so_snd_save wrote. Returns 0 if it is something else.
+int so_snd_restore(void *card, const void *from, size_t len);
 void so_snd_free(void *card);

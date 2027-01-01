@@ -23,13 +23,13 @@
 //! - Which Spaces keep running is in `crates/engine/src/keeprunning.rs`. The panel under the icon
 //!   is in `menubar/`.
 
-use crate::engine::{engine, show_main, Refused, Res};
+use crate::engine::{engine, show_main, App, Refused, Res};
 use crate::notify::Click;
 use crate::shell::{Handle, Shared};
 use sealedoff_command::command;
 use sealedoff_desktop_macos::to_mac::Icon;
 use sealedoff_desktop_macos::{Desktop, Strings};
-use sealedoff_engine::SpaceManager;
+use sealedoff_engine::{SpaceManager, SpaceRecord};
 use sealedoff_platform_macos::{
     login_item_state, session_ending, set_login_item, KeepAwake, LoginItem,
 };
@@ -53,10 +53,23 @@ pub(crate) async fn set_keep_running(app: Shared<'_>, id: String, on: bool) -> R
         .map_err(Refused::other)
 }
 
-/// Quits SealedOff, after the user said yes on the page to stopping the Spaces that keep running.
+/// Quits SealedOff in the way the user chose on the page. With `pause`, every Space that can be
+/// paused is kept for the next time; with anything else, all of them stop. A Space that could not
+/// be paused is returned, and SealedOff then stays open.
 #[command]
-pub(crate) fn quit_now(app: Shared<'_>) {
-    quit(&app.handle);
+pub(crate) async fn quit_now(
+    app: Shared<'_>,
+    how: Option<String>,
+) -> Res<Vec<crate::pause::Failed>> {
+    let handle = app.handle;
+    if how.as_deref() == Some("pause") {
+        let failed = crate::pause::pause_all(app).await?;
+        if !failed.is_empty() {
+            return Ok(failed);
+        }
+    }
+    quit(&handle);
+    Ok(Vec::new())
 }
 
 /// Says what becomes of the app when its window is closed: true if it only goes out of sight. If
@@ -90,61 +103,108 @@ pub(crate) fn quit(handle: &Handle) {
     handle.exit();
 }
 
-/// What is known of the Spaces that keep running: whether there is any, and the names of those
-/// running now.
-#[derive(Clone)]
-struct Kept {
+/// What is known of the Spaces, for the questions on quitting and on closing the window.
+#[derive(Clone, Default)]
+struct Found {
     /// Whether any Space keeps running, also while it is stopped.
-    any: bool,
-    /// The names of those that run now.
-    running: Vec<String>,
+    any_kept: bool,
+    /// The names of the Spaces that keep running and run now.
+    kept: Vec<String>,
+    /// The ids of the Spaces that run, or are being paused or resumed.
+    live: Vec<String>,
+    /// The ids of the Spaces that can be paused.
+    pauses: Vec<String>,
+    /// The ids of the Spaces that forget.
+    forgets: Vec<String>,
 }
 
 /// The last known answer, so that the main thread can read it without waiting for the engine's
 /// lock.
-static KEPT: Mutex<Kept> = Mutex::new(Kept {
-    any: false,
-    running: Vec::new(),
-});
+static FOUND: Mutex<Option<Found>> = Mutex::new(None);
 
-/// Reads which Spaces keep running from the engine, and remembers the answer in [`KEPT`].
-fn look_at_kept(m: &SpaceManager) {
+/// Reads what quitting needs to know from the engine, and remembers the answer in [`FOUND`].
+fn look(m: &SpaceManager) {
     let ids = m.kept_ids();
     let running = ids.iter().filter(|id| m.is_running(id));
-    *KEPT.lock().unwrap() = Kept {
-        any: !ids.is_empty(),
-        running: running
+    let those = |f: &dyn Fn(&SpaceRecord) -> bool| -> Vec<String> {
+        m.spaces().filter(|r| f(r)).map(|r| r.id.clone()).collect()
+    };
+    let mut live = m.running_ids();
+    live.extend(m.turning_ids());
+    *FOUND.lock().unwrap() = Some(Found {
+        any_kept: !ids.is_empty(),
+        kept: running
             .filter_map(|id| m.space(id).map(|r| r.name.clone()))
             .collect(),
-    };
+        live,
+        pauses: those(&|r| m.no_pause(&r.id).is_ok_and(|n| n.is_none())),
+        forgets: those(&|r| r.disposable),
+    });
 }
 
-/// Returns what is known of the Spaces that keep running, without waiting for the engine: a Touch
-/// ID prompt can hold its lock, and this is called on the main thread. While the lock is taken, the
-/// last known answer is returned.
-fn kept_now(d: &Desktop) -> Kept {
+/// Returns what is known of the Spaces, without waiting for the engine: a Touch ID prompt can hold
+/// its lock, and this is called on the main thread. While the lock is taken, the last known answer
+/// is returned.
+fn found_now(d: &Desktop) -> Found {
     if let Ok(m) = d.engine.try_lock() {
-        look_at_kept(&m);
+        look(&m);
     }
-    KEPT.lock().unwrap().clone()
+    FOUND.lock().unwrap().clone().unwrap_or_default()
 }
 
-/// Brings the window forward to ask before quitting, if a Space that keeps running runs now or a
-/// job the user waits for is unfinished. Returns whether it asked.
+/// What the question on quitting is about.
+#[derive(serde::Serialize, Clone)]
+pub(crate) struct Quitting {
+    /// The names of the Spaces that keep running.
+    kept: Vec<String>,
+    /// Whether something the user asked for is not ready yet.
+    unfinished: bool,
+    /// Whether any Space runs or is starting.
+    running: bool,
+    /// Whether any of those can be paused.
+    pauses: bool,
+    /// Whether any of those forgets.
+    forgets: bool,
+}
+
+/// Returns what the question on quitting is about now.
+fn quitting(app: &App) -> Quitting {
+    let found = found_now(&app.desktop);
+    let mut ids = crate::pause::on_their_way(&app.busy);
+    ids.extend(found.live);
+    let any = |of: &[String]| ids.iter().any(|id| of.contains(id));
+    Quitting {
+        // A job the user asked for that is not done yet is a reason to ask too.
+        unfinished: app.jobs.wanted(),
+        running: !ids.is_empty(),
+        pauses: any(&found.pauses),
+        forgets: any(&found.forgets),
+        kept: found.kept,
+    }
+}
+
+/// Brings the window forward to ask before quitting, if any Space runs or a job the user waits for
+/// is unfinished. Paused Spaces are no reason to ask, because they stay as they are. Returns whether
+/// it asked.
 ///
 /// The page shows the question when it gets `quit-request`.
 pub(crate) fn ask_before_quit(handle: &Handle) -> bool {
     let Some(app) = handle.try_state() else {
         return false;
     };
-    // A job the user asked for that is not done yet is a reason to ask too.
-    let (names, unfinished) = (kept_now(&app.desktop).running, app.jobs.wanted());
-    if names.is_empty() && !unfinished {
+    let q = quitting(app);
+    if !q.running && !q.unfinished {
         return false;
     }
     show_main(handle);
-    handle.emit("quit-request", (names, unfinished));
+    handle.emit("quit-request", q);
     true
+}
+
+/// Returns whether [`ask_before_quit`] would ask.
+pub(crate) fn asks_before_quit(app: &App) -> bool {
+    let q = quitting(app);
+    q.running || q.unfinished
 }
 
 /// Returns whether the app may exit now, and asks the user if not.
@@ -171,7 +231,7 @@ pub(crate) fn request_quit(handle: &Handle) {
 pub(crate) fn hide_on_close(handle: &Handle) -> bool {
     handle
         .try_state()
-        .is_some_and(|a| a.jobs.wanted() || kept_now(&a.desktop).any)
+        .is_some_and(|a| a.jobs.wanted() || found_now(&a.desktop).any_kept)
 }
 
 /// Starts the keeper and the menu bar icon, and posts the notification about Spaces that wait for
@@ -260,7 +320,7 @@ fn waiting_names(d: &Desktop) -> Vec<String> {
 fn sync(desktop: &Desktop, awake: Option<&mut Option<KeepAwake>>) {
     let (kept, running) = {
         let m = desktop.engine.lock().unwrap();
-        look_at_kept(&m);
+        look(&m);
         // Until the engine's records are opened it is not known which Spaces keep running, so the
         // login item stays as it is.
         if m.is_shut() {

@@ -11,7 +11,8 @@
 # How it works:
 # 1. After each change of a rule, while a Space runs, it asks for two websites, and what happens is compared with what `try`
 #    says and with what the capture shows. Once with the process that carries its network, which is also killed and has to
-#    come back, and once with a virtual machine in front of it.
+#    come back, and once with a virtual machine in front of it. Rules that change while the Space is paused hold once it
+#    is back.
 # 2. A capture is saved to a file, whole and with headers only, and read back with tcpdump.
 # 3. Without the network program, and after somebody changed the record of the rules, a Space stays offline.
 #

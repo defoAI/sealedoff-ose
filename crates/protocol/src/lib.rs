@@ -61,7 +61,7 @@ pub use messages::{
     ApplianceState, CatalogEntry, Circuit, Elsewhere, FetchForm, FieldKind, FlowInfo, GuestMsg,
     HostMsg, InstalledApp, KeyState, KitFetch, KitFile, NetRules, PackageChange, PinchPhase, Probe,
     ProjectEnd, Rect, Relay, SendEntry, SendMode, Service, ServiceInfo, ServiceState, Stage,
-    TextField, ToolEntry, Translated, Validate, VpnKind, VpnSetup, ABILITY_PROJECT,
+    TextField, ToolEntry, Translated, Validate, VpnKind, VpnSetup, ABILITY_PAUSE, ABILITY_PROJECT,
     ABILITY_SERVICES, APPLIANCE_PORT, CATALOG_LANGUAGES, ICON_BYTES, ICON_SIDE, KIT_DIRS,
     KIT_FETCH_DIR, MAX_ABILITIES, MAX_APP_NAME, MAX_BATCH, MAX_CATALOG_BYTES, MAX_CIRCUITS,
     MAX_CLIPBOARD, MAX_CLIPBOARD_CHUNK, MAX_COMPOSED, MAX_DETAIL, MAX_FILE_CHUNK, MAX_FILE_NAME,

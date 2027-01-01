@@ -54,7 +54,7 @@ impl Drop for Ready<'_> {
 impl Desktop {
     /// Returns how `app` in Space `id` appears in the Dock: its name and its icon. The icon comes
     /// from the engine as checked pixels, never as a file from the Space.
-    fn face_of(&self, id: &str, app: &str) -> Face {
+    pub(crate) fn face_of(&self, id: &str, app: &str) -> Face {
         if app == FILES {
             return Face {
                 id: app.into(),
@@ -171,7 +171,12 @@ impl Desktop {
         let paused = self.engine.lock().unwrap().is_paused(id);
         if self.space(id).is_none() || paused {
             stage(Stage::Unlocking);
-            self.open_staged(id, start, &|| stage(Stage::Starting))?;
+            self.open_staged(id, start, &|| {
+                stage(match self.turning(id) {
+                    Some(_) => Stage::Resuming,
+                    None => Stage::Starting,
+                })
+            })?;
         }
         let v = self.space(id).ok_or("the Space closed")?;
         // An app that is open already only comes to the front.

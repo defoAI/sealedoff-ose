@@ -24,7 +24,9 @@
 
 use crate::EngineError;
 use sealedoff_hypervisor::Channel;
-use sealedoff_protocol::{encode, Decoder, GuestMsg, HostMsg, ProjectEnd, RateLimiter, RateLimits};
+use sealedoff_protocol::{
+    encode, Decoder, GuestMsg, HostMsg, ProjectEnd, RateLimiter, RateLimits, ABILITY_PAUSE,
+};
 use sealedoff_spacefile::code::Code;
 use std::time::{Duration, Instant};
 
@@ -530,6 +532,32 @@ impl Session {
             app_id: app_id.into(),
         })?;
         self.reply()
+    }
+
+    /// Has the Space write everything to its disk, before a pause. This waits for five seconds at
+    /// most: what an app has not written by then is in its memory, which the pause keeps too. An agent
+    /// that doesn't know the message is not asked.
+    pub fn write_out(&mut self) -> Result<(), EngineError> {
+        if !self.can(ABILITY_PAUSE)? {
+            return Ok(());
+        }
+        self.send(&HostMsg::WriteOut)?;
+        self.wait_for(Duration::from_secs(5), |m| {
+            matches!(m, GuestMsg::WrittenOut).then_some(())
+        })
+    }
+
+    /// Tells the Space the present time, after a pause, if its agent knows the message.
+    pub fn set_clock(&mut self) -> Result<(), EngineError> {
+        if !self.can(ABILITY_PAUSE)? {
+            return Ok(());
+        }
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default();
+        self.send(&HostMsg::Clock {
+            ms: now.as_millis() as u64,
+        })
     }
 
     /// Starts an app of a kit. The guest is told whether the kit's assistant may work without

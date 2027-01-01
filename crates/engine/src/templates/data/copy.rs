@@ -300,6 +300,7 @@ impl SpaceManager {
         if self.copying.contains_key(id) {
             return Err(EngineError::Copying(record.name));
         }
+        self.not_paused(id)?;
         // Open its home with its stored key.
         let key = self.open_key(id, &record, Unlock::KeyStore)?.key;
         let from = Layered::open(

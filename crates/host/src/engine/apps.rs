@@ -97,20 +97,18 @@ pub(crate) async fn open_staged_if(
     // The app takes the Space's busy mark, or waits in line until it can.
     let clicked = std::time::Instant::now();
     let mut place: Option<Place> = None;
+    let ticket;
     loop {
         {
             let mut b = app.busy.lock().unwrap();
             match b.get(&id) {
                 None => {
-                    b.insert(
-                        id.clone(),
-                        Busy {
-                            key: "busy.opening",
-                            app: Some(app_id.clone()),
-                            stage: None,
-                            from_locked: false,
-                        },
-                    );
+                    let mark = Busy {
+                        app: Some(app_id.clone()),
+                        ..Busy::new("busy.opening")
+                    };
+                    ticket = mark.ticket;
+                    b.insert(id.clone(), mark);
                     break;
                 }
                 // The same app is opening already: one launch is enough.
@@ -162,12 +160,14 @@ pub(crate) async fn open_staged_if(
             let (stage, at) = (s.key(), ms());
             crate::journeys::note_launch(&i, Some(stage), at);
             sealedoff_devlog::event!(Info, "launch", &i, "{shown}: {stage} at={at}ms");
-            if let Some(x) = busy.lock().unwrap().get_mut(&i) {
+            let mut busy = busy.lock().unwrap();
+            if let Some(x) = busy.get_mut(&i).filter(|x| x.ticket == ticket) {
                 x.stage = Some(s.key());
                 if s == sealedoff_desktop_macos::Stage::Unlocking {
                     x.from_locked = true;
                 }
             }
+            drop(busy);
             handle.emit("launch", &i);
         };
         if !wanted() {
@@ -194,8 +194,13 @@ pub(crate) async fn open_staged_if(
         }
         Err(e) => timed.end(Some(e)),
     }
-    // The mark is taken away, which lets the next app in line begin.
-    app.busy.lock().unwrap().remove(&id);
+    // The mark is taken away, which lets the next app in line begin. If a stop had taken the mark
+    // over, a failure here is only what that stop caused, so it is not reported as one.
+    let mine = crate::pause::done(&app.busy, &id, ticket);
+    let out = match out {
+        Err(_) if !mine => Ok("stopped"),
+        out => out,
+    };
     crate::journeys::note_launch(&id, Some(out.as_ref().map_or("failed", |how| how)), ms());
     app.handle.emit("launch", &id);
     out
@@ -216,7 +221,8 @@ pub(crate) async fn switch_to(app: Shared<'_>, id: String) -> Res<&'static str> 
     // The Space was paused when the Mac locked. Starting it asks for Touch ID, and its hidden
     // windows come back.
     let i = id.clone();
-    let paused = engine(app, move |m| Ok(m.is_paused(&i))).await?;
+    // The Space may also be paused to the disk.
+    let paused = engine(app, move |m| Ok(m.is_paused(&i) || m.paused(&i).is_some())).await?;
     if paused {
         start(app, id).await?;
         return Ok("focused");

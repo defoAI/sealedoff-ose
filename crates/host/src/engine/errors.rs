@@ -158,12 +158,6 @@ pub(crate) fn keyed(key: &str, app: &str, space: &str) -> Refused {
     Refused::line(serde_json::json!({ "key": key, "app": app, "space": space }))
 }
 
-/// Returns the text of `e` for a log: an engine error without the names in it.
-pub(crate) fn for_log(e: &sealedoff_desktop_macos::Error) -> String {
-    e.downcast_ref::<EngineError>()
-        .map_or_else(|| e.to_string(), EngineError::for_log)
-}
-
 /// Turns an engine error into a refusal in the app's words.
 pub(crate) fn explain(e: sealedoff_desktop_macos::Error) -> Refused {
     use sealedoff_keyring::KeyringError;
@@ -253,6 +247,22 @@ pub(crate) fn explain(e: sealedoff_desktop_macos::Error) -> Refused {
         })),
         Some(EngineError::CannotClone(name, _)) => keyed("error.cannotClone", "", name),
         Some(EngineError::Copying(name)) => keyed("error.copying", "", name),
+        // What can go wrong with a pause, and what is refused while a Space is paused.
+        Some(EngineError::NoRoomToPause { name, need, free }) => Refused::line(serde_json::json!({
+            "key": "error.noRoomToPause", "app": "", "space": name, "need": need, "free": free,
+        })),
+        Some(EngineError::NoPause(why)) => {
+            use sealedoff_engine::pause::NoPause;
+            plain(match why {
+                NoPause::Forgets => "pause.none.forgets",
+                NoPause::Mac => "pause.none.mac",
+                NoPause::NotHere => "pause.none.notHere",
+            })
+        }
+        Some(EngineError::Paused(name)) => keyed("error.paused", "", name),
+        Some(EngineError::MacLocked(name)) => keyed("error.macLocked", "", name),
+        Some(EngineError::Turning(name)) => keyed("error.turning", "", name),
+        Some(EngineError::StoppedMeanwhile(_)) => keyed("error.cancelled", "", ""),
         Some(EngineError::NotAProject(p)) => keyed("error.notAProject", "", p),
         Some(EngineError::Stopped(sealedoff_engine::jobs::Stop::Cancelled)) => {
             keyed("error.cancelled", "", "")
@@ -285,7 +295,7 @@ pub(crate) fn explain(e: sealedoff_desktop_macos::Error) -> Refused {
         Some(EngineError::Vpn(why)) => plain(sealedoff_engine::vpnfile::refusal(why)),
         _ if e.is::<sealedoff_desktop_macos::OpeningAnother>() => plain("error.opening"),
         _ => {
-            eprintln!("SealedOff: {}", for_log(&e));
+            eprintln!("SealedOff: {}", sealedoff_desktop_macos::for_log(&e));
             plain("error.other")
         }
     }

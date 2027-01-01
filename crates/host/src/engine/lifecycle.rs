@@ -27,7 +27,7 @@ use super::App;
 use crate::shell::Shared;
 use crate::spaces;
 use crate::spaces::Busy;
-use crate::util::{blocking, unix_now};
+use crate::util::unix_now;
 use sealedoff_command::command;
 use sealedoff_desktop_macos::Desktop;
 use sealedoff_engine::SpaceManager;
@@ -45,7 +45,7 @@ pub(crate) async fn busy<T: Send + 'static>(
     what: Option<String>,
     f: impl FnOnce(Arc<Desktop>) -> Res<T> + Send + 'static,
 ) -> Res<T> {
-    let _mark = Mark::with(app, id, key, what).ok_or(Refused::Busy)?;
+    let mark = Mark::with(app, id, key, what).ok_or(Refused::Busy)?;
     let d = app.desktop.clone();
     let timed = sealedoff_devlog::span("app", id, || key.trim_start_matches("busy.").into());
     let out = crate::shell::spawn_blocking(move || f(d))
@@ -53,7 +53,11 @@ pub(crate) async fn busy<T: Send + 'static>(
         .map_err(Refused::other)
         .and_then(|r| r);
     timed.end(out.as_ref().err());
-    out
+    match out {
+        // A stop has taken over, so how this ended is of no interest to the user.
+        Err(_) if !mark.done() => Err(keyed("error.cancelled", "", "")),
+        out => out,
+    }
 }
 
 /// Returns everything the window draws from: the Spaces, the templates, the activity and the work
@@ -94,6 +98,7 @@ pub(super) async fn overview(app: Shared<'_>) -> Res<spaces::Overview> {
                 .filter(|(sp, _)| *sp == s.id)
                 .map(|(_, a)| a.clone())
                 .collect();
+            s.started_fresh = d.fresh(&s.id);
             if let Some(v) = d.space(&s.id) {
                 s.windows = v
                     .app_windows()
@@ -157,10 +162,19 @@ pub(super) async fn overview(app: Shared<'_>) -> Res<spaces::Overview> {
 pub(crate) async fn start(app: Shared<'_>, id: String) -> Res<()> {
     crate::control::look_first(&app.handle, &id).await?;
     let i = id.clone();
-    busy(app, &id, "busy.starting", None, move |d| {
+    busy(app, &id, coming(app, &id), None, move |d| {
         open_by(&d, &i, |eng| eng.start(&i))
     })
     .await
+}
+
+/// Returns the words for what Space `id` does while it is opened: a paused one resumes, any other
+/// starts.
+pub(crate) fn coming(app: &App, id: &str) -> &'static str {
+    match app.desktop.engine.lock().unwrap().paused(id) {
+        Some(_) => "busy.resuming",
+        None => "busy.starting",
+    }
 }
 
 /// Opens Space `id`, unlocking it with `start`: a Linux Space in the desktop session, a Mac Space
@@ -205,7 +219,7 @@ pub(crate) async fn unlock_with(
         sealedoff_keyring::RecoveryKey::parse(&secret).ok()
     };
     let i = id.clone();
-    busy(app, &id, "busy.starting", None, move |d| {
+    busy(app, &id, coming(app, &id), None, move |d| {
         open_by(&d, &i, |eng| match &key {
             Some(k) => eng.start_with_recovery(&i, k),
             None => eng.start_with_master_password(&i, &secret),
@@ -234,9 +248,15 @@ pub(crate) struct Mark {
     /// The app's list of busy Spaces, from which the mark is taken when this is dropped.
     pub(super) busy: Arc<Mutex<HashMap<String, Busy>>>,
     pub(super) id: String,
+    pub(super) ticket: u64,
 }
 
 impl Mark {
+    /// Takes the mark away. Returns false when a stop took it over.
+    fn done(&self) -> bool {
+        crate::pause::done(&self.busy, &self.id, self.ticket)
+    }
+
     /// Marks Space `id`. Returns `None` if something else is being done to it.
     pub(crate) fn take(app: &App, id: &str, key: &'static str) -> Option<Mark> {
         Mark::with(app, id, key, None)
@@ -248,35 +268,30 @@ impl Mark {
         if b.contains_key(id) {
             return None;
         }
-        b.insert(
-            id.into(),
-            Busy {
-                key,
-                app: what,
-                stage: None,
-                from_locked: false,
-            },
-        );
+        let mark = Busy {
+            app: what,
+            ..Busy::new(key)
+        };
+        let ticket = mark.ticket;
+        b.insert(id.into(), mark);
         Some(Mark {
             busy: app.busy.clone(),
             id: id.into(),
+            ticket,
         })
     }
 }
 
 impl Drop for Mark {
     fn drop(&mut self) {
-        self.busy
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(&self.id);
+        self.done();
     }
 }
 
 /// Stops Space `id` if it runs, and deletes it.
 pub(crate) fn delete_now(d: &Arc<Desktop>, id: &str) -> Res<()> {
-    let running = d.engine.lock().unwrap().is_running(id);
-    if running {
+    let there = d.engine.lock().unwrap().not_stopped();
+    if there.iter().any(|x| x == id) {
         d.stop(id).map_err(|e| explain(e.into()))?;
     }
     d.engine
@@ -294,7 +309,7 @@ pub(crate) async fn unlock_own(
 ) -> Res<()> {
     crate::control::look_first(&app.handle, &id).await?;
     let i = id.clone();
-    busy(app, &id, "busy.starting", None, move |d| {
+    busy(app, &id, coming(app, &id), None, move |d| {
         open_by(&d, &i, |eng| eng.start_with_own(&i, &password))
     })
     .await
@@ -307,17 +322,6 @@ pub(crate) async fn unlock_own(
 #[command]
 pub(super) fn startup_notes(app: Shared<'_>) -> Vec<&'static str> {
     std::mem::take(&mut *app.distrusted.lock().unwrap())
-}
-
-/// Stops Space `id`: its windows close, its key is dropped and a snapshot is taken. A Space that
-/// forgets loses its files as it stops.
-#[command]
-pub(crate) async fn stop(app: Shared<'_>, id: String) -> Res<()> {
-    let i = id.clone();
-    busy(app, &id, "busy.stopping", None, move |d| {
-        d.stop(&i).map_err(|e| explain(e.into()))
-    })
-    .await
 }
 
 /// Restarts Space `id`: it starts again from a fresh system with its files kept, without a second
@@ -345,15 +349,4 @@ pub(crate) fn restart_now(d: &Arc<Desktop>, id: &str) -> Res<()> {
         return d.open_mac(id, |_| Ok(())).map_err(explain);
     }
     d.restart(id).map(|_| ()).map_err(explain)
-}
-
-/// Stops every running Space in the way [`stop`] does, and ends every assistant's connection. This
-/// is *Stop all*.
-///
-/// When the Mac locks, `lock_guard.rs` acts instead, and pauses the Spaces that forget.
-#[command]
-pub(crate) async fn stop_all(app: Shared<'_>) -> Res<()> {
-    crate::control::end_all();
-    let d = app.desktop.clone();
-    blocking(move || d.stop_all().map_err(|e| explain(e.into()))).await
 }

@@ -130,6 +130,7 @@ impl Desktop {
         started: &dyn Fn(),
     ) -> Result<(Arc<SpaceView>, bool), Error> {
         let mut timed = sealedoff_devlog::span("space", id, || "open".into());
+        let stops = self.stops_of(id);
         let _one_at_a_time = self.opening.lock().unwrap();
         timed.step("its turn");
         if self.space(id).is_none() {
@@ -147,14 +148,25 @@ impl Desktop {
             timed.end(None::<&Error>);
             return Ok((v, false));
         }
-        // Unlock the key and start the virtual machine.
-        let up = start(&mut self.engine.lock().unwrap());
+        // Unlock the key and start the virtual machine, unless the Space was stopped before its turn
+        // came.
+        let up = {
+            let mut eng = self.engine.lock().unwrap();
+            match self.stops_of(id) == stops {
+                true => start(&mut eng),
+                false => Err(EngineError::StoppedMeanwhile(id.into())),
+            }
+        };
         if let Err(e) = up {
             timed.end(Some(&e));
             return Err(e.into());
         }
         timed.step("started");
         started();
+        if let Err(e) = self.bring_back(id) {
+            timed.end(Some(&e));
+            return Err(e.into());
+        }
         let shown = self.show_started(id, &mut timed);
         timed.end(shown.as_ref().err());
         if shown.is_err() {
@@ -166,7 +178,7 @@ impl Desktop {
 
     /// Connects to Space `id`, which has just started, and makes a place for its windows. Returns
     /// the Space, and whether its links open in a throwaway.
-    fn show_started(
+    pub(crate) fn show_started(
         self: &Arc<Self>,
         id: &str,
         timed: &mut sealedoff_devlog::Span,
@@ -268,7 +280,9 @@ impl Desktop {
             scale: windowhost::scale(),
         });
         self.types_as(&view, &windowhost::layout());
+        let kept = self.as_kept(&view);
         self.read(view.clone(), events);
+        self.windows_back(&view, kept);
         if let Some(w) = watch {
             self.watch(view.clone(), w);
         }

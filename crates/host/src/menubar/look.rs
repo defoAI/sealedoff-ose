@@ -19,7 +19,7 @@
 //!   result.
 //! - The overview of the Spaces is the one SealedOff's window uses (`../spaces.rs`).
 
-use super::jobwords::{app_name, own_work, unfinished};
+use super::jobwords::{app_name, own_work};
 use super::ADVANCED;
 use crate::engine::may_name;
 use crate::microphone::MicLook;
@@ -45,8 +45,8 @@ pub(super) struct Line {
     pub(super) symbol: &'static str,
     pub(super) open: bool,
     pub(super) throwaway: bool,
-    /// Whether its files are erased when it stops.
-    pub(super) forgets: bool,
+    /// Whether it is paused to the disk, so that its button resumes it.
+    pub(super) paused: bool,
     /// What the row says instead of how busy the Space is: that it is starting, stopping, paused or
     /// not ready yet.
     pub(super) instead: Option<String>,
@@ -82,10 +82,6 @@ pub(super) struct Look {
     pub(super) today: Option<u64>,
     /// What about updates waits for the user, in words. Empty if nothing does.
     pub(super) updates: String,
-    /// The names of the Spaces that are set to keep running and run now.
-    pub(super) kept: Vec<String>,
-    /// What the user asked for that is not ready yet, by name.
-    pub(super) unfinished: Vec<String>,
     pub(super) sound: AllSound,
     /// The devices plugged into the Mac, and how far a hand-over has got.
     pub(super) devices: crate::devices::DevLook,
@@ -125,7 +121,7 @@ impl super::Inner {
         let vms = app.monitor.snapshot();
         let there = crate::microphone::there();
         let since = Instant::now();
-        let (mut o, named, kept, devices, sounds, all, microphone) = {
+        let (mut o, named, devices, sounds, all, microphone) = {
             // The lock is tried again every few milliseconds until the time is up.
             let m = loop {
                 match d.engine.try_lock() {
@@ -138,8 +134,6 @@ impl super::Inner {
             // Everything from here to the end of this block is read under the lock.
             let o = spaces::overview_now(app, &m);
             let named: Vec<bool> = o.spaces.iter().map(|s| may_name(&m, &s.id, hide)).collect();
-            let kept = m.kept_ids().into_iter().filter(|id| m.is_running(id));
-            let kept = kept.filter_map(|id| m.space(&id).map(|r| r.name.clone()));
             let devices = crate::devices::read(app, &m, ADVANCED.load(Ordering::SeqCst));
             let of = |s: &spaces::Space| m.sound_now(&s.id).filter(|x| x.can && s.mac.is_none());
             let sounds: Vec<_> = o.spaces.iter().map(of).collect();
@@ -159,7 +153,7 @@ impl super::Inner {
                 }
             }
             let microphone = MicLook::read(&m, there);
-            (o, named, kept.collect(), devices, sounds, all, microphone)
+            (o, named, devices, sounds, all, microphone)
         };
         // The lock is free again. The rest is put into words.
         o.activity = crate::jobs::activity(&work);
@@ -186,7 +180,7 @@ impl super::Inner {
                     symbol: s.symbol,
                     open: s.open,
                     throwaway: s.throwaway,
-                    forgets: s.disposable,
+                    paused: s.aside.is_some(),
                     instead: instead(&o, s, t),
                     busy: s.busy.is_some(),
                     apps: view.map_or(0, |v| v.launched().len()),
@@ -221,8 +215,6 @@ impl super::Inner {
             work: own_work(&o, t),
             today: o.events.first().map(|e| e.at),
             updates: crate::updates::told(d, t).unwrap_or_default(),
-            kept,
-            unfinished: unfinished(&o, t),
             sound: all,
             devices,
             microphone,
@@ -242,6 +234,7 @@ pub(super) fn instead(o: &Overview, s: &spaces::Space, t: &Strings) -> Option<St
         Some(b) if b.key == "busy.opening" => "busy.starting",
         Some(b) => b.key,
         None if s.paused => "throwaway.paused",
+        None if s.aside.is_some() => "status.paused",
         None if !s.open && spaces::not_ready(o, s) => "panel.notReady",
         None => return None,
     };
