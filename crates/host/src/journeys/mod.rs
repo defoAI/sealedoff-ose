@@ -86,6 +86,8 @@ macro_rules! with_commands {
             crate::journeys::files::test_space_file_saved,
             crate::journeys::updates::test_updates_older,
             crate::journeys::updates::test_updates_answer,
+            crate::journeys::updates::test_newer,
+            crate::journeys::updates::test_question,
             crate::journeys::updates::test_updates_look,
             crate::journeys::updates::test_update_mark,
             crate::journeys::updates::test_updates_sheet,

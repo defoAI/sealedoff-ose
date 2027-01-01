@@ -400,8 +400,9 @@ mod mac {
         // A question that nobody answers must not hold up a Space that closes, or the Space's key
         // would stay in memory. A lock answers the question with no, and the one behind it too.
         windowhost::add_memory(slot, &m.read_only().unwrap(), LEN).unwrap();
-        let ask =
-            || std::thread::spawn(|| alerts::ask("Test question", "Ends by itself.", "Yes", "No"));
+        let ask = || {
+            std::thread::spawn(|| alerts::answer("Test question", "Ends by itself.", "Yes", "No"))
+        };
         let (first, second) = (ask(), ask());
         std::thread::sleep(Duration::from_millis(800));
         check(
@@ -422,7 +423,31 @@ mod mac {
         until("a lock ends every question", || {
             first.is_finished() && second.is_finished()
         });
-        check("as a no", !first.join().unwrap() && !second.join().unwrap());
+        check(
+            "as nobody's answer",
+            first.join().unwrap().is_none() && second.join().unwrap().is_none(),
+        );
+    }
+
+    /// Tests that a yes counts only after a second, that its button is off until then, and that one
+    /// press is enough once it is on, also when the question was brought to the front again.
+    fn a_question_takes_the_first_yes_it_can() {
+        let asked = std::thread::spawn(|| alerts::answer("Test question", "", "Yes", "No"));
+        until("the question is up", || {
+            alerts::question_yes(false).is_some()
+        });
+        let up = Instant::now();
+        check(
+            "yes is off at first",
+            alerts::question_yes(true) == Some(false),
+        );
+        check("a press on it does nothing", !asked.is_finished());
+        until("yes comes on", || alerts::question_yes(false) == Some(true));
+        check("after a second", up.elapsed() > Duration::from_millis(800));
+        alerts::show_question();
+        check("it stays on", alerts::question_yes(true) == Some(true));
+        until("one press is enough", || asked.is_finished());
+        check("and it is a yes", asked.join().unwrap() == Some(true));
     }
 
     /// Tests that a Space decides only the size and the number of its window, and nothing else
@@ -558,6 +583,7 @@ mod mac {
         until("this program is in front", || front() == me);
         println!("     in front: {}, this: {me}", front());
         a_closing_space_waits_for_nothing(&memory[0]);
+        a_question_takes_the_first_yes_it_can();
         a_frame_is_the_macs(&memory[0]);
         a_press_that_came_too_soon();
         // The same app in both Spaces, and the number of its window in each.

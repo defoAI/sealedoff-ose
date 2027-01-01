@@ -587,6 +587,7 @@ const UNASKED: &[&str] = &[
     "update_template",
     "updates_copy",
     "newer_restart",
+    "question_show",
     "updates_finish",
     "updates_not_tonight",
     "updates_pause",

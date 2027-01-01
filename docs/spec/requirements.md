@@ -109,6 +109,8 @@ and updates through Tor (UP-21, UP-22, UP-24, UP-25).
 | UP-23 | Undoing an update, turning updates off and pausing until I say are asked in a sheet the Mac draws, and the menu bar panel says the state |
 | UP-26 | Updates turned on, off, paused and resumed, an update that changed something, one undone, and every restart for an update are lines in the Audit log; a line about no Space names none |
 | UP-27 | A running Space given an app by its owner starts again for it by itself when nothing in it can be seen, heard or lost; otherwise a sheet the Mac draws names what closes, and after a yes what was open is opened again, then the app. Another Space on the template is not told to restart for it, and an app an assistant installed restarts nothing |
+| UP-28 | A yes that does not count is never silent: the button is off until it counts, and the question says what is in the way |
+| UP-29 | While the question of *Restart to update* waits, the page, the menu bar panel and the Dock lead back to it; *Not now* and the Mac's lock never make the button dead |
 
 ## Look
 

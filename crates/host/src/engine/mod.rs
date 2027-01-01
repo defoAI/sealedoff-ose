@@ -266,6 +266,7 @@ macro_rules! handlers {
             crate::addapps::put_app_back,
             crate::updates::updates_not_tonight,
             crate::newer::newer_restart,
+            crate::updates::question_show,
             crate::updates::updates_undo,
             crate::updates::updates_row,
             crate::updates::updates_copy,

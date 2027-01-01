@@ -64,8 +64,9 @@ itself, in its own words and in its own window.
 | *Always allow*, an assistant working without asking, assistants being let in, or Docker being added to a Space | pauses updates or the Pi-hole for a while, shows a notification, or lets links open in the same Space instead of a new throwaway |
 | a Space's traffic is recorded, or its VPN file is replaced | installs an app, a tool or a kit other than Docker, or changes which template a Space uses |
 
-A yes counts only if the question was in full view for a whole second, with no other program's window over it. After three
-times no the engine asks nothing for a minute.
+A yes counts only if the question was in full view for a whole second, with no other program's window over it. Until then its
+button is off, and the question names the app that is in the way. After three times no the engine asks nothing for a minute,
+except when you press *Restart to update*.
 
 ## Good to know when you use it
 

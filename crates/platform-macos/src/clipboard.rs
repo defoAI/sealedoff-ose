@@ -71,6 +71,11 @@ pub fn has_text() -> bool {
     so_pb_has_text() != 0
 }
 
+/// Returns whether the clipboard holds a text that was put there with the number `mark`.
+pub fn has_mark(mark: u64) -> bool {
+    so_pb_has_mark(mark) != 0
+}
+
 /// Clears a text left by a SealedOff that ended without clearing. Returns whether there was one.
 pub fn clear_left() -> bool {
     so_pb_clear_left() != 0
@@ -85,6 +90,7 @@ unsafe extern "C" {
     safe fn so_pb_is_ours(count: i64, mark: u64) -> i32;
     safe fn so_pb_clear(count: i64, mark: u64) -> i64;
     safe fn so_pb_has_text() -> i32;
+    safe fn so_pb_has_mark(mark: u64) -> i32;
     safe fn so_pb_clear_left() -> i32;
     safe fn so_wh_pasteboard_count() -> i64;
     safe fn so_wh_pasteboard_text() -> *mut c_char;

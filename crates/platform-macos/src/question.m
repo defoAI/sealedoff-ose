@@ -3,9 +3,9 @@
 
 // Shows a question that stops nothing else: SealedOff goes on working while it is up, and any thread can take it down.
 //
-// A program asks for this question at a moment that the user did not choose, so nothing may answer it by accident. No
-// press counts in its first second or just after another program's window lay over it (guard.m), Return does nothing, and
-// Escape means no.
+// A program asks for this question at a moment that the user did not choose, so nothing may answer it by accident. Its
+// yes button is off in its first second and just after another program's window lay over it (guard.m), Return does
+// nothing, and Escape means no.
 //
 // How it works:
 // 1. so_question_ask runs on a thread of the caller. It has the main thread build an alert (SOQuestion) and show it as
@@ -27,6 +27,9 @@ enum { SO_WAITING = -1, SO_NO = 0, SO_YES = 1, SO_TAKEN_DOWN = 2, SO_BUSY = 3, S
 // One question, and the thread that waits for its answer.
 @interface SOQuestion : NSObject
 @property(strong) NSAlert *alert;
+// The yes button, and the line that says what is in the way.
+@property(strong) NSButton *yes;
+@property(strong) NSTextField *note;
 // Signalled when the question has an answer.
 @property(strong) dispatch_semaphore_t answered;
 // Whether a press counts yet.
@@ -34,13 +37,13 @@ enum { SO_WAITING = -1, SO_NO = 0, SO_YES = 1, SO_TAKEN_DOWN = 2, SO_BUSY = 3, S
 // The answer, SO_WAITING until there is one.
 @property int answer;
 // The two buttons, and what ends the question with the answer `how`. Only the first answer counts.
-- (void)yes:(id)sender;
+- (void)pressedYes:(id)sender;
 - (void)no:(id)sender;
 - (void)end:(int)how;
 @end
 
 @implementation SOQuestion
-- (void)yes:(__unused id)sender {
+- (void)pressedYes:(__unused id)sender {
     if ([self.guard ready]) [self end:SO_YES];
 }
 - (void)no:(__unused id)sender {
@@ -73,15 +76,24 @@ static SOQuestion *so_question(const char *title, const char *body, const char *
     NSButton *y = [a addButtonWithTitle:[NSString stringWithUTF8String:yes] ?: @""];
     NSButton *n = [a addButtonWithTitle:[NSString stringWithUTF8String:no] ?: @""];
     y.target = q;
-    y.action = @selector(yes:);
+    y.action = @selector(pressedYes:);
     y.keyEquivalent = @"";
     n.target = q;
     n.action = @selector(no:);
     n.keyEquivalent = @"\033";
+    q.yes = y;
+    q.note = so_guard_note(kGuardNote);
+    a.accessoryView = q.note;
     [a layout];
     a.window.initialFirstResponder = n;
     q.alert = a;
     return q;
+}
+
+// Brings the window of a question to the front, on the desktop the user is on, with the keyboard.
+static void so_question_forward(NSWindow *w) {
+    [NSApp activateIgnoringOtherApps:YES];
+    [w makeKeyAndOrderFront:nil];
 }
 
 // Shows a question and waits at most `seconds` for its answer (SO_NO to SO_TOO_MUCH). `ends` is what so_question_ends
@@ -111,10 +123,10 @@ int so_question_ask(const char *title, const char *body, const char *yes, const 
             w.level = SO_ASKING_LEVEL;
             w.collectionBehavior = NSWindowCollectionBehaviorMoveToActiveSpace | NSWindowCollectionBehaviorFullScreenAuxiliary;
             [w center];
-            [NSApp activateIgnoringOtherApps:YES];
-            [w makeKeyAndOrderFront:nil];
+            so_question_forward(w);
             [w makeFirstResponder:w.initialFirstResponder];
-            q.guard = [[SOGuard alloc] initWithWindow:w];
+            NSButton *press = q.yes;
+            q.guard = [[SOGuard alloc] initWithWindow:w note:q.note counts:^(BOOL counts) { press.enabled = counts; }];
         }
         free(t); free(b); free(y); free(n);
         dispatch_semaphore_signal(up);
@@ -142,6 +154,13 @@ int so_question_ask(const char *title, const char *body, const char *yes, const 
 void so_question_end(void) {
     gEnds++;
     dispatch_async(dispatch_get_main_queue(), ^{ [gQuestion end:SO_TAKEN_DOWN]; });
+}
+
+// Brings the question to the front again, if one is up. Any thread.
+void so_question_show(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (gQuestion.alert) so_question_forward(gQuestion.alert.window);
+    });
 }
 
 // Returns how often questions were taken down so far. Any thread.

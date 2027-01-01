@@ -33,7 +33,7 @@ use sealedoff_engine::to_mac::{ends_in_a_break, shown_whole, Now, Offer, Went};
 use sealedoff_platform_macos::tomac::{self, Card, Kind, Panel, Press, Written};
 use sealedoff_platform_macos::{apps as windowhost, windowhost::Look};
 use sealedoff_policy::Endpoint;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -136,6 +136,8 @@ pub(crate) struct ToMac {
     rx: Mutex<Option<Receiver<Ev>>>,
     /// The text that SealedOff has put on the Mac's clipboard.
     written: Mutex<Option<Written>>,
+    /// The mark of the text that was put there last, known before it is there.
+    mark: AtomicU64,
     /// The setting *Hide details*: no line appears by itself, and the panel first shows dots
     /// instead of the text.
     quiet: AtomicBool,
@@ -155,6 +157,7 @@ impl Default for ToMac {
             tx,
             rx: Mutex::new(Some(rx)),
             written: Mutex::default(),
+            mark: AtomicU64::new(0),
             quiet: AtomicBool::new(false),
             has_card: AtomicBool::new(false),
             icon: Mutex::default(),
@@ -383,7 +386,14 @@ impl Desktop {
         if std::mem::replace(&mut *self.mac_seen.lock().unwrap(), count) == count {
             return;
         }
-        if tomac::has_text() {
+        // The count alone can't tell. It may be one from before our own text was put there, because
+        // it is read without waiting for another thread, and our text is there a moment before its
+        // count is noted.
+        let ours = || {
+            tomac::has_mark(self.to_mac.mark.load(Ordering::SeqCst))
+                || (*self.to_mac.written.lock().unwrap()).is_some_and(|w| w.is_there())
+        };
+        if tomac::has_text() && !ours() {
             eng.clipboard_offer(Endpoint::Mac, vec![TEXT_TYPES[0].to_string()]);
         }
     }
@@ -393,6 +403,7 @@ impl Desktop {
     fn put_on_mac(&self, seq: u64, text: &[u8], asked: bool) -> bool {
         let mark = (u64::from(crate::clipboard::random_u32()) << 32)
             | u64::from(crate::clipboard::random_u32());
+        self.to_mac.mark.store(mark, Ordering::SeqCst);
         let Some(w) = tomac::put(text, mark) else {
             return false;
         };
@@ -1190,6 +1201,9 @@ mod tests {
     use sealedoff_engine::{devkeys::DevKeyStore, kinds, BaseConfig, SpaceManager};
     use sealedoff_hypervisor::fake::FakeHypervisor;
 
+    /// Held by a test that uses the clipboard: there is one for the whole process.
+    static BOARD: Mutex<()> = Mutex::new(());
+
     /// Returns an engine with one Space, Work, whose copies go to the Mac without asking.
     fn work(dir: &std::path::Path) -> SpaceManager {
         let zeros = "\0".repeat(32 * 4096);
@@ -1225,6 +1239,7 @@ mod tests {
     /// by then.
     #[test]
     fn a_copy_s_text_that_arrives_after_the_mac_locked_stays_off_the_mac() {
+        let _board = BOARD.lock().unwrap_or_else(|e| e.into_inner());
         let id = std::process::id();
         tomac::use_test_clipboard(&format!("com.defoai.sealedoff.test.away.{id}"));
         let dir = std::env::temp_dir().join(format!("so-away-{id}"));
@@ -1271,6 +1286,67 @@ mod tests {
         assert_eq!(windowhost::pasteboard_text().as_deref(), Some("GB00 TEST"));
         t.on(Ev::Away);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// SealedOff's own text is never taken for something the user copied on the Mac, however many
+    /// threads use the clipboard at that moment.
+    #[test]
+    fn our_own_text_on_the_mac_is_never_a_copy_made_there() {
+        let _board = BOARD.lock().unwrap_or_else(|e| e.into_inner());
+        let id = std::process::id();
+        tomac::use_test_clipboard(&format!("com.defoai.sealedoff.test.own.{id}"));
+        let dir = std::env::temp_dir().join(format!("so-own-{id}"));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let d = Arc::new(Desktop::new(Arc::new(sealedoff_devlog::Lock::new(work(
+            &dir,
+        )))));
+        let stop = Arc::new(AtomicBool::new(false));
+        let others: Vec<_> = (0..3)
+            .map(|i| {
+                let (d, stop) = (d.clone(), stop.clone());
+                std::thread::spawn(move || {
+                    while !stop.load(Ordering::SeqCst) {
+                        match i {
+                            0 => d.note_mac_copy(&mut d.engine.lock().unwrap()),
+                            _ => drop(tomac::has_text()),
+                        }
+                    }
+                })
+            })
+            .collect();
+        let (mut taken, mut gone) = (0, 0);
+        for _ in 0..300 {
+            let seq = {
+                let mut eng = d.engine.lock().unwrap();
+                eng.clipboard_offer(sp("work"), vec![TEXT_TYPES[0].to_string()]);
+                let seq = eng.clipboard_take().unwrap().seq;
+                let text = Held::Text(Arc::new(b"GB00 TEST".to_vec().into()));
+                eng.clipboard_hold(seq, text);
+                seq
+            };
+            assert!(d.put_on_mac(seq, b"GB00 TEST", true));
+            d.note_mac_copy(&mut d.engine.lock().unwrap());
+            let eng = d.engine.lock().unwrap();
+            taken += eng.clipboard_latest().is_none_or(|l| l.seq != seq) as u32;
+            drop(eng);
+            gone += !d.to_mac.written.lock().unwrap().unwrap().is_there() as u32;
+        }
+        stop.store(true, Ordering::SeqCst);
+        others.into_iter().for_each(|t| t.join().unwrap());
+        // What the user does copy on the Mac is still seen.
+        tomac::put(b"copied on the Mac", 7).unwrap();
+        d.note_mac_copy(&mut d.engine.lock().unwrap());
+        let latest = d
+            .engine
+            .lock()
+            .unwrap()
+            .clipboard_latest()
+            .unwrap()
+            .from
+            .clone();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!((taken, gone, latest), (0, 0, Endpoint::Mac));
     }
 
     /// The panel says what the user can't see at once in the text.

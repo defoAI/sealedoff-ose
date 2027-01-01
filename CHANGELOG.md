@@ -4,6 +4,7 @@ What is in each release, as the app tells it. The newest first.
 
 | Version | Date | Notes |
 | --- | --- | --- |
+| 0.10.1 | 2027-01-01 | [Restart to update takes your first yes](release/notes/0.10.1/en-GB.md) |
 | 0.10.0 | 2027-01-01 | [One firewall for all your Spaces, and a sidebar as wide as you like](release/notes/0.10.0/en-GB.md) |
 | 0.9.0 | 2026-12-31 | [Tools, Docker and PostgreSQL in a Space](release/notes/0.9.0/en-GB.md) |
 | 0.8.1 | 2026-12-31 | [SealedOff keeps itself up to date](release/notes/0.8.1/en-GB.md) |

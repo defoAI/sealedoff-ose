@@ -127,6 +127,14 @@ int so_pb_is_ours(int64_t count, uint64_t n) {
     }
 }
 
+// Returns whether the clipboard holds a text written with mark `n`, whatever its change count.
+int so_pb_has_mark(uint64_t n) {
+    @autoreleasepool {
+        SO_BOARD_HELD;
+        return [so_board().types containsObject:so_mark(n)];
+    }
+}
+
 // Clears that text. Returns the new change count, or -1 if something else is on the clipboard, which then stays.
 int64_t so_pb_clear(int64_t count, uint64_t n) {
     @autoreleasepool {
