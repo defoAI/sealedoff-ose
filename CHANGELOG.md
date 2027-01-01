@@ -4,6 +4,7 @@ What is in each release, as the app tells it. The newest first.
 
 | Version | Date | Notes |
 | --- | --- | --- |
+| 0.11.0 | 2027-01-01 | [Pause a Space, and find it as you left it](release/notes/0.11.0/en-GB.md) |
 | 0.10.2 | 2027-01-01 | [You can answer SealedOff’s questions again](release/notes/0.10.2/en-GB.md) |
 | 0.10.1 | 2027-01-01 | [Restart to update takes your first yes](release/notes/0.10.1/en-GB.md) |
 | 0.10.0 | 2027-01-01 | [One firewall for all your Spaces, and a sidebar as wide as you like](release/notes/0.10.0/en-GB.md) |

@@ -123,6 +123,8 @@ impl CatalogJob {
                 Device::BrokerNet,
             ],
             mac: None,
+            machine: None,
+            pause_dir: None,
         };
         let progress = self.progress.clone();
         let result = (|| -> Result<Catalog, EngineError> {

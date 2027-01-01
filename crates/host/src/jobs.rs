@@ -588,20 +588,19 @@ fn on<'a>(n: &'a Snapshot, template: &'a str) -> impl Iterator<Item = &'a Job> {
 /// it has no job.
 pub fn busy_with(n: &Snapshot, template: &str) -> Option<Busy> {
     on(n, template).next().map(|j| Busy {
-        key: match j.task.kind() {
+        app: j.task.item().map(Into::into),
+        stage: match state_of(j) {
+            "working" => None,
+            s => Some(s),
+        },
+        ..Busy::new(match j.task.kind() {
             "prepare" | "language" => "busy.preparing",
             "update" => "busy.updating",
             "reset" => "busy.resetting",
             "install" | "kit" => "busy.installing",
             "check" => "busy.checking",
             _ => "busy.removing",
-        },
-        app: j.task.item().map(Into::into),
-        stage: match state_of(j) {
-            "working" => None,
-            s => Some(s),
-        },
-        from_locked: false,
+        })
     })
 }
 

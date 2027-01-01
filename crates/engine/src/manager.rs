@@ -22,10 +22,10 @@
 use crate::error::said;
 use crate::{
     accounts, appliances, crossings, devices, disk, keeprunning, language, macs, microphone,
-    monitor, net, opening, private_dir, raise_open_file_limit, ready, run_dir, sealed, size, sound,
-    templates, terms, throwaways, updates, EngineError, Shut, SpaceRecord,
+    monitor, net, opening, pause, private_dir, raise_open_file_limit, ready, run_dir, sealed, size,
+    sound, templates, terms, throwaways, updates, EngineError, Shut, SpaceRecord,
 };
-use sealedoff_hypervisor::{Hypervisor, KeyStore, Vm, VmState};
+use sealedoff_hypervisor::{Hypervisor, KeyStore, Vm, VmSpec, VmState};
 use sealedoff_policy::Endpoint;
 use sealedoff_storage::VolumeKey;
 use std::collections::{BTreeMap, BTreeSet};
@@ -52,14 +52,24 @@ pub struct BaseConfig {
 pub(crate) struct Running {
     pub(crate) vm: Box<dyn Vm>,
     // The disks, and the keys inside them, live only in the engine. The VM reaches them through
-    // these NBD servers and gets no key (VM-1). The root's key is not stored anywhere. A Mac Space
-    // has no root disk; its one disk is `private`.
+    // these NBD servers and gets no key (VM-1). A Mac Space has no root disk; its one disk is
+    // `private`.
     pub(crate) root: Option<disk::DiskServer>,
     pub(crate) private: disk::DiskServer,
     /// What makes its disks wait while the Mac is full. `None` for a Mac Space.
     pub(crate) hold: Option<std::sync::Arc<disk::Hold>>,
     /// The key of its home. For a Space that forgets, it is in no file, only here.
     pub(crate) key: VolumeKey,
+    /// The root disk's key, or `None` for a Mac Space. It is stored only inside a pause, sealed.
+    pub(crate) root_key: Option<VolumeKey>,
+    /// What the VM was made as.
+    pub(crate) spec: VmSpec,
+    /// The memory its programs are held to, in MiB.
+    pub(crate) size_mb: u64,
+    /// The process that holds the VM's memory, if it was found.
+    pub(crate) worker: Option<u32>,
+    /// The image file of the template's version it booted, or `None` for the signed base.
+    pub(crate) image: Option<String>,
     /// The apps in the version of its template this Space booted.
     pub(crate) booted_apps: Vec<String>,
     /// What plays its sound. `None` for a Mac Space or an airgapped one.
@@ -228,6 +238,23 @@ pub struct SpaceManager {
     pub(crate) sound: sound::Sound,
     /// Which Space hears the microphone.
     pub(crate) listening: microphone::Listening,
+    /// What makes the encrypted volumes of pauses. Without it nothing can be paused.
+    pub(crate) volumes: Option<std::sync::Arc<dyn sealedoff_hypervisor::SealedVolumes>>,
+    /// The Spaces that are paused to the disk.
+    pub(crate) paused: BTreeMap<String, pause::Paused>,
+    /// The Spaces that are being paused or resumed now.
+    pub(crate) turning: BTreeMap<String, pause::Turning>,
+    /// The resumes that have begun, and that the caller still has to run.
+    pub(crate) resumes: BTreeMap<String, pause::ResumeJob>,
+    /// Whether the caller runs a resume itself, without the engine's lock.
+    pub(crate) in_steps: bool,
+    /// The Spaces that had to start fresh, until the app has asked for them, with what the window
+    /// host had kept.
+    pub(crate) fresh: BTreeMap<String, serde_json::Value>,
+    /// The version and the build of the computer's own system.
+    pub(crate) system: String,
+    /// How much room a pause must leave free on the disk, in bytes.
+    pub(crate) pause_spare: u64,
 }
 
 impl SpaceManager {
@@ -331,6 +358,14 @@ impl SpaceManager {
             devices: Default::default(),
             sound: Default::default(),
             listening: Default::default(),
+            volumes: None,
+            paused: Default::default(),
+            turning: Default::default(),
+            resumes: Default::default(),
+            in_steps: false,
+            fresh: Default::default(),
+            system: pause::system(),
+            pause_spare: pause::SPARE,
         };
         m.load()?;
         Ok(m)
@@ -418,6 +453,12 @@ impl SpaceManager {
         self.free_room = f;
     }
 
+    /// Returns what makes the disks of the running Space `id` wait. For tests.
+    #[cfg(any(test, feature = "dev-keys"))]
+    pub fn hold_of(&self, id: &str) -> Option<std::sync::Arc<disk::Hold>> {
+        self.running.get(id)?.hold.clone()
+    }
+
     /// Sets how large a home may be. For tests, which also need one as an older version made it.
     #[cfg(any(test, feature = "dev-keys"))]
     pub fn set_home_size(&mut self, f: fn(Option<u64>) -> u64) {
@@ -428,6 +469,13 @@ impl SpaceManager {
     #[cfg(any(test, feature = "dev-keys"))]
     pub fn set_build_room(&mut self, bytes: u64) {
         self.build_room = bytes;
+    }
+
+    /// Sets how much room on the disk a pause must leave free. For tests, where a full disk is
+    /// tried with 0.
+    #[cfg(any(test, feature = "dev-keys"))]
+    pub fn set_pause_spare(&mut self, bytes: u64) {
+        self.pause_spare = bytes;
     }
 
     /// Sets where the amount of free memory is read from. For tests.

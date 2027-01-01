@@ -30,6 +30,8 @@ use std::time::Duration;
 /// flash.
 const SPEAKER_STAYS: Duration = Duration::from_secs(2);
 
+/// Stands for ⌥⌘., which the Mac's window reports in the same way as a press on one of its buttons.
+const EVERYTHING: &str = "stop-everything";
 /// The key of the speaker button.
 pub(crate) const SPEAKER: &str = "sound";
 /// The key of the button on a Space that runs with older apps than its template has now.
@@ -83,6 +85,13 @@ impl Desktop {
         // A press on a button may need the engine's lock, so it is handled on a thread of its own.
         let d = self.clone();
         windowhost::on_chip(move |window, key| {
+            if key == EVERYTHING {
+                let pressed = d.everything_pressed.lock().unwrap().clone();
+                if let Some(f) = pressed {
+                    f();
+                }
+                return;
+            }
             let Some(v) = d.view(split(window).0) else {
                 return;
             };
@@ -217,6 +226,12 @@ impl Desktop {
     pub fn play_here(&self) {
         self.engine.lock().unwrap().play_here();
         self.chips_shown_everywhere();
+    }
+
+    /// Sets what the keys that stop everything do when they are pressed in a Space's window. `f`
+    /// has to return at once.
+    pub fn on_stop_everything(&self, f: impl Fn() + Send + Sync + 'static) {
+        *self.everything_pressed.lock().unwrap() = Some(Arc::new(f));
     }
 
     /// Sets what a press on the button about older apps does. The app sets it, since it has the

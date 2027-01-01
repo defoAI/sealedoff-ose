@@ -302,6 +302,15 @@ impl Case<'_> {
         self.up(r) && !self.m.is_paused(&r.id)
     }
 
+    /// Refuses with [`Code::NotNow`] if the Space is paused: only the user may end what is open in
+    /// it.
+    fn not_aside(&self, r: &SpaceRecord) -> Result<(), Refusal> {
+        match self.m.paused(&r.id) {
+            Some(_) => Err(no(Code::NotNow)),
+            None => Ok(()),
+        }
+    }
+
     /// Returns whether the Space's VM is up, also while it is paused.
     fn up(&self, r: &SpaceRecord) -> bool {
         self.m.is_running(&r.id)
@@ -790,6 +799,7 @@ impl Case<'_> {
     /// Keeps a Space's files as they are now, as a snapshot.
     fn take_snapshot(&self) -> Result<Act, Refusal> {
         let r = self.space()?;
+        self.not_aside(&r)?;
         if r.disposable || r.is_mac() {
             return Err(no(Code::NotForThis));
         }
@@ -814,6 +824,7 @@ impl Case<'_> {
         let m = self.m;
         let a = self.a;
         let r = self.space()?;
+        self.not_aside(&r)?;
         let said = a.text("snapshot").unwrap_or_default();
         let all = m.snapshots(&r.id);
         let s = all

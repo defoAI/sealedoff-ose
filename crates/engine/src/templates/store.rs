@@ -280,6 +280,24 @@ impl SpaceManager {
         self.verified_base(&self.version_path(v), &Self::version_sha(id, v)?)
     }
 
+    /// Opens the version that a paused Space runs on: the image `image` with the hash `sha`, or the
+    /// signed base if that still has this hash.
+    pub(crate) fn booted_base(
+        &self,
+        sha: &str,
+        image: Option<&str>,
+    ) -> Result<BaseImage<File>, EngineError> {
+        let v = Version {
+            sha256: sha.into(),
+            image: image.map(Into::into),
+            ..self.base_version()
+        };
+        if v.image.is_none() && sha != self.base_version().sha256 {
+            return Err(EngineError::VersionDamaged(sha.into()));
+        }
+        self.verified_base(&self.version_path(&v), &Self::version_sha(sha, &v)?)
+    }
+
     /// Deletes what a build or a fetch left behind when the app stopped in the middle: a throwaway
     /// layer or a half-written version, gigabytes each. This runs when the engine opens, before
     /// anything else can use the files.
@@ -309,6 +327,7 @@ impl SpaceManager {
             .flat_map(|t| [Some(&t.current), t.previous.as_ref()])
             .flatten()
             .filter_map(|v| v.image.clone())
+            .chain(self.paused_images())
             .collect();
         let Ok(dir) = fs::read_dir(self.images_dir()) else {
             return;

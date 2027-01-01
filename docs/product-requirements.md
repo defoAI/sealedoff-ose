@@ -51,7 +51,7 @@ settings.
 | Airgapped (the Vault), for good | No internet: no network device, ever | Ask me / allow, forgotten by SealedOff after 30 seconds | Ask me | Never: no sound device |
 
 On its way to the Mac a copy asks even where the table says *Allow*, until its owner allows that for good. A Space has no camera, hears the microphone only after a yes each time, and has no device plugged into the Mac
-but the one its owner hands it ([Devices](spec/requirements.md#devices-0057)). Opening a Space unwraps its key with
+but the one its owner hands it ([Devices](spec/requirements.md#devices)). Opening a Space unwraps its key with
 the Mac's key store (Touch ID with Secure Enclave keys).
 
 ## Qualities

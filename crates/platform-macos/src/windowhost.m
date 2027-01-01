@@ -201,6 +201,13 @@ static NSString *so_window_title(NSString *space, NSString *guest) {
 // Sends keys pressed with Command to the guest and not to the Mac's menus. windowhost.rs turns Command into Ctrl.
 - (BOOL)performKeyEquivalent:(NSEvent *)e {
     if (self.window.firstResponder != self || self.window != NSApp.keyWindow) return NO;
+    // ⌥⌘. stops every Space. The app in the window does not get these keys.
+    NSEventModifierFlags held = e.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagOption | NSEventModifierFlagControl | NSEventModifierFlagShift);
+    if (e.type == NSEventTypeKeyDown && held == (NSEventModifierFlagCommand | NSEventModifierFlagOption)
+        && (e.keyCode == 47 || [e.charactersIgnoringModifiers isEqualToString:@"."])) {
+        if (gChip && !e.isARepeat) gChip(self.guestWindow, "stop-everything");
+        return YES;
+    }
     if (e.type != NSEventTypeKeyDown || so_ty_shortcut(self, e)) return YES;
     [self keyDown:e];
     return YES;

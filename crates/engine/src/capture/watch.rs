@@ -160,6 +160,12 @@ fn now_ms() -> u64 {
 }
 
 impl Watch {
+    /// Returns the rules it has.
+    #[cfg(test)]
+    pub(crate) fn rules(&self) -> Option<&Rules> {
+        self.rules.as_ref()
+    }
+
     /// Sets the rules that hold for the Space from now on.
     pub fn set_rules(&mut self, rules: Rules) {
         self.rules = Some(rules);

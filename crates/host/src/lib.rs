@@ -122,6 +122,9 @@ mod microphone;
 mod newer;
 mod notify;
 mod output;
+#[cfg(target_os = "macos")]
+mod pause;
+#[cfg(target_os = "macos")]
 mod ready;
 #[cfg(target_os = "macos")]
 mod renew;

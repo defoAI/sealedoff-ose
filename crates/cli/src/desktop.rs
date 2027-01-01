@@ -25,6 +25,9 @@
 //!   languages and what a page is told. Before that, `--type=<text>` runs a command in its
 //!   terminal, `--page=<file.html>` opens a page in its browser, and `--steps=<file>` does what the
 //!   file lists ([`walk`]).
+//! - With `--pauses=<n>` as well, the Space is first paused and resumed that many times. Its windows,
+//!   their apps and their titles must be the same each time. A picture from before the first pause is
+//!   saved beside the other one as `before.png`.
 //! - At the end, the latest entries of the activity feed are printed and every Space is locked.
 //!
 //! Where it fits:
@@ -76,6 +79,7 @@ pub fn run(m: SpaceManager, args: &[String]) -> Result<(), Error> {
     let picture = given("--picture=").map(std::path::PathBuf::from);
     let shown = given("--page=").map(std::fs::read_to_string).transpose()?;
     let typed = given("--type=").map(str::to_string);
+    let pauses: u32 = given("--pauses=").map_or(Ok(0), str::parse)?;
     let steps = given("--steps=").map(std::fs::read_to_string).transpose()?;
     if picture.is_some() {
         let name = format!("com.sealedoff.picture.{}", std::process::id());
@@ -157,6 +161,12 @@ pub fn run(m: SpaceManager, args: &[String]) -> Result<(), Error> {
                 walk(&views[0], &steps);
             }
             std::thread::sleep(Duration::from_secs(seconds));
+            for round in 1..=pauses {
+                if let Err(e) = paused_and_back(&d2, &mut views[0], round, &file) {
+                    println!("round {round}: FAILED: {e}");
+                    break;
+                }
+            }
             match save(&views[0], &file) {
                 Ok(()) => println!("{}", file.display()),
                 Err(e) => println!("no picture: {e}"),
@@ -479,4 +489,44 @@ fn print_feed(d: &Desktop) {
             d.strings.t(&e.key, &[("from", &from), ("to", &to)])
         );
     }
+}
+
+/// Pauses the Space of `v` and resumes it, and fails if its windows are not what they were. In the
+/// first round a picture is saved before.
+fn paused_and_back(
+    d: &Arc<Desktop>,
+    v: &mut Arc<SpaceView>,
+    round: u32,
+    file: &std::path::Path,
+) -> Result<(), Error> {
+    let id = v.id.clone();
+    let was = v.open_items();
+    if round == 1 {
+        save(v, &file.with_file_name("before.png"))?;
+    }
+    let t = Instant::now();
+    d.pause(&id)?;
+    let paused = t.elapsed();
+    let bytes = {
+        let eng = d.engine.lock().unwrap();
+        eng.paused(&id).ok_or("not paused")?.bytes
+    };
+    let t = Instant::now();
+    *v = d.open(&id).map_err(|e| e.to_string())?;
+    let back = t.elapsed();
+    if let Some(apps) = d.fresh(&id) {
+        return Err(format!("started fresh; {} had been open", apps.join(", ")).into());
+    }
+    let now = v.open_items();
+    println!(
+        "round {round}: paused {:.1} s, {} MB on the disk, back with its windows {:.1} s: {now:?}",
+        paused.as_secs_f64(),
+        bytes >> 20,
+        back.as_secs_f64()
+    );
+    if now.len() != was.len() || now.iter().zip(&was).any(|(a, b)| a.0 != b.0) {
+        return Err(format!("its windows were {was:?}").into());
+    }
+    std::thread::sleep(Duration::from_secs(3));
+    Ok(())
 }

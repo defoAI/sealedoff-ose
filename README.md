@@ -132,7 +132,7 @@ The [security model](docs/security-model.md) is a short read, with the known lim
 ```bash
 claude mcp add sealedoff -- "<path that SealedOff shows>/sealedoff-ask" mcp            # connects Claude Code
 
-sealedoff-ask show spaces                                                              # your Spaces, running or stopped
+sealedoff-ask show spaces                                                              # your Spaces, running, paused or stopped
 sealedoff-ask do   make-space Research work --internet listed --websites example.org   # makes a Space
 sealedoff-ask ask  start-space research                                                # asks you, then starts it
 ```

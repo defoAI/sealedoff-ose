@@ -107,6 +107,8 @@ fn a_vmm_reads_its_own_images_and_nothing_else() {
             },
         ],
         mac: None,
+        machine: None,
+        pause_dir: None,
     };
     let p =
         profile(&spec, &dir.join("logs")) + &starting(&["/bin/cat", "/bin/ls", "/usr/bin/curl"]);
@@ -164,6 +166,8 @@ fn a_macs_vmm_reaches_its_nvram_and_image_and_nothing_else() {
             identity: None,
             install_from: Some(dir.join("27.ipsw")),
         }),
+        machine: None,
+        pause_dir: None,
     };
     let p = profile(&spec, &dir.join("logs"))
         + &starting(&["/bin/cat", "/bin/ls", "/usr/bin/curl", "/usr/bin/touch"]);
@@ -251,6 +255,8 @@ fn only_a_space_with_the_device_socket_may_open_a_device() {
             initramfs: dir.join("initramfs.cpio"),
             devices,
             mac: None,
+            machine: None,
+            pause_dir: None,
         }
     };
     for f in ["other.key", "Image"] {
@@ -273,4 +279,52 @@ fn only_a_space_with_the_device_socket_may_open_a_device() {
     let read = |f: &str| run(&with, &["/bin/cat", dir.join(f).to_str().unwrap()]);
     assert!(read("Image"), "its kernel");
     assert!(!read("other.key"));
+}
+
+/// A VM process can write its memory into the pause folder of its own Space, only while it is given
+/// one, and never into that of another Space.
+#[test]
+fn a_vmm_reaches_its_own_pause_folder_and_no_other_spaces() {
+    let dir = std::env::temp_dir().join(format!("sosbx-pause-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    for d in ["logs", "work", "vault"] {
+        std::fs::create_dir_all(dir.join(d)).unwrap();
+    }
+    std::fs::write(dir.join("vault/memory"), b"another Space's").unwrap();
+    std::fs::write(dir.join("Image"), b"kernel").unwrap();
+    std::fs::write(dir.join("initramfs.cpio"), b"initramfs").unwrap();
+    let spec = |pause: bool| VmSpec {
+        space: "work".into(),
+        settings: Level::AskFirst.settings(),
+        cpus: 1,
+        memory_mb: 256,
+        kernel: dir.join("Image"),
+        initramfs: dir.join("initramfs.cpio"),
+        devices: vec![Device::Console],
+        mac: None,
+        machine: None,
+        pause_dir: pause.then(|| dir.join("work")),
+    };
+    let tools = "(allow process-exec* (literal \"/bin/cat\") (literal \"/usr/bin/touch\"))\n(allow file-read* (literal \"/bin/cat\") (literal \"/usr/bin/touch\"))\n";
+    let with = profile(&spec(true), &dir.join("logs")) + tools;
+    let without = profile(&spec(false), &dir.join("logs")) + tools;
+    let at = |f: &str| dir.join(f).to_str().unwrap().to_string();
+    assert!(
+        run(&with, &["/usr/bin/touch", &at("work/memory")]),
+        "its own"
+    );
+    assert!(
+        run(&with, &["/bin/cat", &at("work/memory")]),
+        "its own, read"
+    );
+    assert!(
+        !run(&without, &["/bin/cat", &at("work/memory")]),
+        "no pause"
+    );
+    assert!(!run(&with, &["/bin/cat", &at("vault/memory")]), "another's");
+    assert!(
+        !run(&with, &["/usr/bin/touch", &at("vault/new")]),
+        "written"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -392,6 +392,43 @@ unsafe extern "C" fn so_snd_reset(card: *mut c_void) {
 ///
 /// # Safety
 ///
+/// `card` as for [`with`]. `into` must be a place for `room` bytes.
+#[no_mangle]
+unsafe extern "C" fn so_snd_save(card: *mut c_void, into: *mut c_void, room: usize) -> usize {
+    let mut state = Vec::new();
+    // SAFETY: the caller promises about the card what `with` requires.
+    unsafe {
+        with(card, |c| {
+            state = c.card.save();
+            c.after = 0;
+            c.settle()
+        })
+    };
+    if state.len() > room {
+        return 0;
+    }
+    // SAFETY: the state fits, as was just checked, and the two can't overlap, because `state` was
+    // made here.
+    unsafe { std::ptr::copy_nonoverlapping(state.as_ptr(), into.cast(), state.len()) };
+    state.len()
+}
+
+/// # Safety
+///
+/// `card` as for [`with`]. `from` must hold `len` bytes, and may be null when `len` is 0.
+#[no_mangle]
+unsafe extern "C" fn so_snd_restore(card: *mut c_void, from: *const c_void, len: usize) -> i32 {
+    let state = match len {
+        0 => &[][..],
+        // SAFETY: the caller promises that `from` holds `len` bytes.
+        _ => unsafe { std::slice::from_raw_parts(from.cast::<u8>(), len) },
+    };
+    // SAFETY: the caller promises about the card what `with` requires.
+    unsafe { with(card, |c| c.card.restore(state)) }
+}
+
+/// # Safety
+///
 /// `card` as for [`with`]. It must not be used again.
 #[no_mangle]
 unsafe extern "C" fn so_snd_free(card: *mut c_void) {

@@ -122,6 +122,17 @@ enum {
     self.paused = NO;
     [self clock:YES];
 }
+// For a pause to the disk. The buffers that the Space lent go back to it, and what each stream was
+// doing is saved.
+- (NSData *)customVirtioDeviceSaveStateForRestore:(VZCustomVirtioDevice *)device {
+    uint8_t b[512];
+    size_t n = self.card ? so_snd_save(self.card, b, sizeof b) : 0;
+    return [NSData dataWithBytes:b length:n];
+}
+- (BOOL)customVirtioDeviceShouldRestore:(VZCustomVirtioDevice *)device saveState:(NSData *)state {
+    self.paused = YES;
+    return self.card && so_snd_restore(self.card, state.bytes, state.length);
+}
 @end
 
 // Returns how many bytes of the buffer `e` can still be read.
@@ -158,6 +169,7 @@ void *so_snd_attach(void *configuration, void *card, const void *config, size_t 
     d.PCIClassID = 0x04;  // multimedia
     d.PCISubclassID = 0x01;
     d.virtioQueueCount = kQueues;
+    d.supportsSaveRestore = YES;
     d.deviceSpecificConfiguration = [[VZVirtioDeviceSpecificConfiguration alloc]
         initWithConfigurationData:[NSData dataWithBytes:config length:config_len]];
     d.provider = [[VZCustomVirtioDeviceDelegateProvider alloc] initWithDeviceQueue:s.queue delegate:s];

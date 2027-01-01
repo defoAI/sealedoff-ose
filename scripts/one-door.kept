@@ -17,6 +17,7 @@ hears | crates/platform-macos/src/windowhost.m | selector:@selector(changed:) | 
 hears | crates/platform-macos/src/services.m | servicesProvider | Finder's Send to a SealedOff Space: files its person chose there, and a question before any moves
 starts | crates/hypervisor/src/process/mod.rs | Command::new(&self.vmm) | our own VM process, by its full path in the app
 starts | crates/hypervisor/src/process/mod.rs | Command::new(program) | the same, for a Space
+starts | crates/platform-macos/src/volumes.rs | Command::new(DISKUTIL) | macOS's own disk image tool, by its full path, for a paused Space's sealed volume; its secret goes on a pipe
 starts | crates/engine/src/macs.rs | "/usr/bin/curl" | the macOS download from Apple, with no settings and nothing of ours in its environment
 starts | crates/host/src/renew.rs | "/usr/bin/curl" | the signed release note, one small file a day from SealedOff's website, and the disk image that it names, with no settings and nothing of ours in its environment
 starts | crates/host/src/renew.rs | "/usr/bin/codesign" | the Mac's own check of who signed a newer SealedOff

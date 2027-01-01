@@ -75,6 +75,9 @@ const BAD_MSG: u32 = 0x8001;
 const NOT_SUPP: u32 = 0x8002;
 const IO_ERR: u32 = 0x8003;
 
+/// The version of the form that [`Card::save`] writes.
+const SAVED: u8 = 1;
+
 /// The size in bytes of the information about one stream.
 const INFO_SIZE: usize = 32;
 // The only sample format and rate there are, by the standard's numbers.
@@ -289,6 +292,50 @@ impl<E: Element> Card<E> {
         self.limiter = Limiter::default();
         self.tail.fill(0);
         self.sounding = 0;
+    }
+
+    /// Returns what the card has to remember for a pause to the disk: what each stream was doing.
+    ///
+    /// Every buffer is given back first, as if it had been played, or as silence. An app that was
+    /// playing goes on with its next piece.
+    pub fn save(&mut self) -> Vec<u8> {
+        let mut out = vec![SAVED];
+        for (i, s) in self.streams.iter_mut().enumerate() {
+            s.let_go(i < OUTS);
+            out.push(s.state as u8);
+            out.extend((s.period as u32).to_le_bytes());
+        }
+        self.events.clear();
+        self.tail.fill(0);
+        self.sounding = 0;
+        out
+    }
+
+    /// Restores what [`Self::save`] returned. For anything else it returns false, and the card is
+    /// then like a new one.
+    pub fn restore(&mut self, saved: &[u8]) -> bool {
+        self.reset();
+        if saved.len() != 1 + STREAMS * 5 || saved[0] != SAVED {
+            return false;
+        }
+        for (s, b) in self.streams.iter_mut().zip(saved[1..].chunks_exact(5)) {
+            let state = [
+                State::Idle,
+                State::Set,
+                State::Prepared,
+                State::Running,
+                State::Stopped,
+            ]
+            .into_iter()
+            .find(|s| *s as u8 == b[0]);
+            let period = u32_at(b, 1) as usize;
+            let (Some(state), true) = (state, period <= MAX_BUFFER) else {
+                self.reset();
+                return false;
+            };
+            (s.state, s.period) = (state, period);
+        }
+        true
     }
 
     /// Returns what the Space does with its card at this moment.

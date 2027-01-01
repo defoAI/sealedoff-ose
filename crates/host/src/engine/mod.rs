@@ -70,7 +70,7 @@ use crate::util::blocking;
 pub(crate) use apps::{open_staged, open_staged_if};
 pub(crate) use create::{appliances_missing, parse_color, prepare_appliances};
 pub(crate) use errors::{explain, keyed, Refused, Res};
-pub(crate) use lifecycle::{busy, delete_now, open_by, restart_now, start, stop_all, Mark};
+pub(crate) use lifecycle::{busy, delete_now, open_by, restart_now, start, Mark};
 pub(crate) use lifecycle::{unlock_own, unlock_with};
 use lock_guard::lock_guard;
 use menu::remove_quick_actions;
@@ -192,9 +192,14 @@ macro_rules! handlers {
             crate::control::assistants_disconnect,
             crate::spacefile::space_file_offer_ended,
             lifecycle::start,
-            lifecycle::stop,
+            crate::pause::stop,
+            crate::pause::stop_now,
+            crate::pause::pause,
+            crate::pause::pause_all,
+            crate::pause::fresh_read,
             lifecycle::restart,
-            lifecycle::stop_all,
+            crate::pause::stop_all,
+            crate::pause::stop_everything,
             apps::open_app,
             apps::stop_waiting,
             apps::switch_to,

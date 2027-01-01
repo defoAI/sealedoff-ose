@@ -265,7 +265,11 @@ impl Sections for MenuBar {
             }
             "open" => return me.show_in_window(about),
             "assistant" => crate::control::assistants_disconnect(about.parse().ok()),
-            "stop-all" => me.clone().stop_all(),
+            // SealedOff's window asks, and says what would be lost.
+            "stop-all" => {
+                me.screen("stop-all", "");
+                return true;
+            }
             "sound" => {
                 let (me, of) = (me.clone(), about.to_string());
                 std::thread::spawn(move || me.app().desktop.toggle_sound(&me.meant(&of)));
@@ -338,6 +342,15 @@ impl Sections for MenuBar {
             }
             "open-app" => {
                 me.on_main(show_main);
+                return true;
+            }
+            // While Spaces run, SealedOff's window asks whether to pause or to stop them.
+            "quit" if crate::alwayson::asks_before_quit(me.app()) => {
+                me.on_main(|handle| {
+                    if !crate::alwayson::ask_before_quit(handle) {
+                        crate::alwayson::quit(handle);
+                    }
+                });
                 return true;
             }
             "quit" => me.state.lock().unwrap().asking = true,
@@ -646,28 +659,5 @@ impl Inner {
         }
         let says = (e.said(&self.words), Instant::now() + NOTE_STAYS);
         self.state.lock().unwrap().notes.insert(id.into(), says);
-    }
-
-    /// Stops every Space, after ending every assistant's connection.
-    fn stop_all(self: Arc<Self>) {
-        crate::control::end_all();
-        crate::shell::spawn(async move {
-            let h = self.handle;
-            let Err(e) = crate::engine::stop_all(h.state()).await else {
-                return;
-            };
-            eprintln!("SealedOff: stop all: {}", e.for_log());
-            // The reason is shown under each Space that is still open.
-            let me = self.clone();
-            let _ = crate::shell::spawn_blocking(move || {
-                let app = me.app();
-                let open = app.desktop.engine.lock().unwrap().running_ids();
-                for id in open {
-                    let throwaway = app.desktop.engine.lock().unwrap().is_throwaway(&id);
-                    me.went_wrong(if throwaway { THROWAWAYS } else { &id }, &e);
-                }
-            })
-            .await;
-        });
     }
 }

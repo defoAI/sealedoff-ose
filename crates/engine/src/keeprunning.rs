@@ -185,7 +185,13 @@ impl SpaceManager {
         }
         self.kept_ids()
             .into_iter()
-            .filter(|id| !self.is_running(id) && !self.kept.left_stopped.contains(id))
+            .filter(|id| {
+                // A Space that the user paused stays paused.
+                !self.is_running(id)
+                    && self.paused(id).is_none()
+                    && self.turning(id).is_none()
+                    && !self.kept.left_stopped.contains(id)
+            })
             .collect()
     }
 

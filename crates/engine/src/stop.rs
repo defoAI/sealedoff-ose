@@ -28,7 +28,7 @@ use sealedoff_hypervisor::VmState;
 use sealedoff_policy::Endpoint;
 
 /// The feed's line for a Space that the user stopped.
-const FEED_STOPPED: &str = "feed.open.stopped";
+pub(crate) const FEED_STOPPED: &str = "feed.open.stopped";
 
 /// The feed's line for a Space that closed because the Mac locked.
 pub const FEED_CLOSED_WITH_MAC: &str = "feed.open.closedWithMac";
@@ -50,6 +50,17 @@ pub(crate) enum Closing {
     WithMac,
     /// The Space's VM ended by itself.
     Ended,
+}
+
+impl Closing {
+    /// Returns the feed's line for a Space that was closed for this reason.
+    fn line(self) -> &'static str {
+        match self {
+            Closing::WithMac => FEED_CLOSED_WITH_MAC,
+            Closing::Asked => FEED_STOPPED,
+            Closing::Ended => FEED_ENDED,
+        }
+    }
 }
 
 impl SpaceManager {
@@ -78,6 +89,10 @@ impl SpaceManager {
         why: Closing,
     ) -> Result<(), EngineError> {
         let forgets = self.record(id)?.disposable;
+        // A Space that is paused, or is being paused or resumed, is ended by a stop as well.
+        if self.end_pause(id, why.line())? {
+            return Ok(());
+        }
         // A Space that stops or is paused no longer hears the microphone.
         self.listening_ends_for(id);
         // A device handed to the Space goes back before anything else, whether the Space is stopped
@@ -92,7 +107,7 @@ impl SpaceManager {
         // A Space that forgets is paused behind a lock, never stopped, because stopping would erase
         // its files. The window host hides its windows.
         if forgets {
-            return self.pause(id, why);
+            return self.pause_in_memory(id, why);
         }
         // What was copied in the Space can't be pasted elsewhere once the Space is closed.
         self.clipboard.forget(&Endpoint::Space(id.into()));
@@ -114,8 +129,8 @@ impl SpaceManager {
         Ok(())
     }
 
-    /// Pauses Space `id`, if it runs, and its appliances with it.
-    fn pause(&mut self, id: &str, why: Closing) -> Result<(), EngineError> {
+    /// Pauses Space `id` in memory, if it runs, and its appliances with it.
+    fn pause_in_memory(&mut self, id: &str, why: Closing) -> Result<(), EngineError> {
         let Some(r) = self.running.get_mut(id) else {
             return Ok(());
         };
@@ -184,11 +199,9 @@ impl SpaceManager {
         stopped?;
         self.note_space(
             id,
-            match why {
-                _ if cut_short => FEED_STOPPED_EARLY,
-                Closing::WithMac => FEED_CLOSED_WITH_MAC,
-                Closing::Asked => FEED_STOPPED,
-                Closing::Ended => FEED_ENDED,
+            match cut_short {
+                true => FEED_STOPPED_EARLY,
+                false => why.line(),
             },
         );
         Ok(())
@@ -220,7 +233,10 @@ impl SpaceManager {
     /// a failure is returned only after that. A Space that forgets and can't be paused is ended
     /// instead, so that nothing stays open.
     pub fn lock_all(&mut self) -> Result<(), EngineError> {
-        let ids = self.running_ids();
+        let mut ids = self.running_ids();
+        // A pause or a resume under way is ended, so that it does not hold up quitting. A Space
+        // that is paused stays paused.
+        ids.extend(self.turning_ids());
         let first = self.close(&ids, Closing::Asked);
         self.clear_captures();
         self.end_session();
@@ -291,7 +307,7 @@ impl SpaceManager {
         self.ask_macs_to_shut_down(ids);
         let mut first = None;
         for id in ids {
-            if !self.running.contains_key(id) {
+            if !self.running.contains_key(id) && !self.turning.contains_key(id) {
                 continue;
             }
             if let Err(e) = self.close_one(id, Some(snapshots::Reason::Lock), why) {
@@ -326,6 +342,8 @@ impl SpaceManager {
         }
         // An assistant that was let into this Space loses it.
         self.record(id)?;
+        self.settled(id)?;
+        self.end_pause(id, FEED_STOPPED)?;
         let mut door = self.door();
         if door.forget(id) {
             self.keep_door(&door)?;
