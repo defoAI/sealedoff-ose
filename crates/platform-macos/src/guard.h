@@ -23,5 +23,8 @@ static const CGFloat kGuardNote = 242;
 - (instancetype)initWithWindow:(NSWindow *)w note:(NSTextField *)note counts:(void (^)(BOOL))counts;
 // Whether the question was up, and in full view, for the whole last second. If not, the second begins anew.
 - (BOOL)ready;
+// Whether no press has counted so far because something is in the way. A no then says nothing about what the user wants:
+// it was the only button that worked.
+- (BOOL)never;
 - (void)stop;
 @end

@@ -1310,6 +1310,7 @@
  "error.ownForgets": "“{space}”每次停止时都会抹掉其中的文件，因此两次使用之间没有需要保护的内容。",
  "error.guessable": "用词表一次就能猜中该密码。",
  "error.cancelled": "已取消。",
+ "error.resting": "您已连续三次选择“否”，因此 SealedOff 在一分钟内不会再询问。请在一分钟后重试。",
  "error.siteAddress": "这不是网站地址。请按 example.social 这样的格式键入。",
  "error.fw.nothing": "请先键入网站或地址。",
  "error.fw.place": "“{space}”不是网站名称，也不是地址。",

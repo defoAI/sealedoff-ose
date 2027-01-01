@@ -1310,6 +1310,7 @@
  "error.ownForgets": "「{space}」每次停止時都會清除其中的檔案，所以在兩次使用之間沒有需要保護的內容。",
  "error.guessable": "用單字表猜一次就能猜中這組密碼。",
  "error.cancelled": "已取消。",
+ "error.resting": "您已連續三次選擇「否」，因此 SealedOff 在一分鐘內不會再詢問。請在一分鐘後再試一次。",
  "error.siteAddress": "這不是網站的網址。請以 example.social 這樣的格式輸入。",
  "error.fw.nothing": "請先輸入網站或位址。",
  "error.fw.place": "「{space}」不是網站名稱，也不是位址。",

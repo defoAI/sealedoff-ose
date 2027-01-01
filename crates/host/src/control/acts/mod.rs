@@ -132,7 +132,7 @@ fn code_of(said: &Refused) -> Code {
             Code::NotReady
         }
         "error.copying" | "error.opening" => Code::Busy,
-        "error.cancelled" | "error.notAsked" => Code::SaidNo,
+        "error.cancelled" | "error.notAsked" | "error.resting" => Code::SaidNo,
         "error.touchLockout" => Code::NoAnswer,
         "error.termsRequired" => Code::Terms,
         "error.appOff" => Code::NoSuchThing,

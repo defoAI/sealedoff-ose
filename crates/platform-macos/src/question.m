@@ -21,8 +21,8 @@
 #import "guard.h"
 
 // What became of a question. question.rs has the same numbers. SO_BUSY: another question or a sheet is up. SO_TOO_MUCH:
-// the question is too tall for the screen.
-enum { SO_WAITING = -1, SO_NO = 0, SO_YES = 1, SO_TAKEN_DOWN = 2, SO_BUSY = 3, SO_TOO_MUCH = 4 };
+// the question is too tall for the screen. SO_COVERED: no, but something was in the way of a yes all the time.
+enum { SO_WAITING = -1, SO_NO = 0, SO_YES = 1, SO_TAKEN_DOWN = 2, SO_BUSY = 3, SO_TOO_MUCH = 4, SO_COVERED = 5 };
 
 // One question, and the thread that waits for its answer.
 @interface SOQuestion : NSObject
@@ -48,7 +48,7 @@ enum { SO_WAITING = -1, SO_NO = 0, SO_YES = 1, SO_TAKEN_DOWN = 2, SO_BUSY = 3, S
 }
 - (void)no:(__unused id)sender {
     // A no can do no harm, so a window that covers the question does not keep it up.
-    [self end:SO_NO];
+    [self end:self.guard.never ? SO_COVERED : SO_NO];
 }
 - (void)end:(int)how {
     if (self.answer != SO_WAITING) return;
@@ -167,6 +167,74 @@ void so_question_show(void) {
 uint32_t so_question_ends(void) { return gEnds; }
 
 #ifdef SO_SELF_TEST
+// Where a test puts a window: past the right edge of the last screen, with two points of it on the screen. macOS then
+// treats it like any other window, and nobody is disturbed.
+static NSPoint so_edge(void) {
+    NSScreen *last = NSScreen.screens.firstObject;
+    for (NSScreen *s in NSScreen.screens)
+        if (NSMaxX(s.frame) > NSMaxX(last.frame)) last = s;
+    return NSMakePoint(NSMaxX(last.frame) - 2, NSMinY(last.frame) + 200);
+}
+static void so_at_edge(NSWindow *w, NSInteger level) {
+    w.level = level;
+    w.ignoresMouseEvents = YES;
+    [w setFrameOrigin:so_edge()];
+    [w orderFrontRegardless];
+    [w setFrameOrigin:so_edge()];
+}
+// Lets AppKit work for `seconds`. Main thread only.
+static void so_pump(double seconds) {
+    NSDate *end = [NSDate dateWithTimeIntervalSinceNow:seconds];
+    while (end.timeIntervalSinceNow > 0) {
+        NSEvent *e = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:[NSDate dateWithTimeIntervalSinceNow:0.02] inMode:NSDefaultRunLoopMode dequeue:YES];
+        if (e) [NSApp sendEvent:e];
+    }
+}
+// Shows a window of this process at the edge for `seconds`, in front of a question or behind it. Returns 0, or -1 if this
+// Mac has no screen.
+int so_question_test_window(int front, double seconds) {
+    [NSApplication sharedApplication];
+    [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+    if (!NSScreen.screens.count) return -1;
+    NSWindow *w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 300, 300) styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
+    w.releasedWhenClosed = NO;
+    so_at_edge(w, front ? SO_ASKING_LEVEL + 1 : NSNormalWindowLevel);
+    so_pump(seconds);
+    [w orderOut:nil];
+    return 0;
+}
+// Shows a real question at the edge, with its guard, without taking the front. Returns 0, or -1 without a screen.
+int so_question_test_show(void) {
+    [NSApplication sharedApplication];
+    [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+    if (!NSScreen.screens.count) return -1;
+    gQuestion = so_question("test", "at the edge", "yes", "no");
+    NSButton *press = gQuestion.yes;
+    so_at_edge(gQuestion.alert.window, SO_ASKING_LEVEL);
+    gQuestion.guard = [[SOGuard alloc] initWithWindow:gQuestion.alert.window note:gQuestion.note counts:^(BOOL counts) { press.enabled = counts; }];
+    return 0;
+}
+// Waits at most `seconds` until the yes button is on, or off. Returns whether it is, and whether the question names a
+// window in the way exactly while there is one.
+int so_question_test_until(int on, double seconds) {
+    NSDate *end = [NSDate dateWithTimeIntervalSinceNow:seconds];
+    BOOL is = NO;
+    while (!is && end.timeIntervalSinceNow > 0) {
+        so_pump(0.05);
+        is = gQuestion.yes.enabled == (BOOL)on && (gQuestion.note.stringValue.length == 0) == (BOOL)on;
+    }
+    return is;
+}
+// Presses yes or no and returns what became of the question.
+int so_question_test_press(int yes) {
+    SOQuestion *q = gQuestion;
+    [yes ? q.yes : q.alert.buttons.lastObject performClick:nil];
+    int answer = q.answer;
+    [q end:SO_TAKEN_DOWN];
+    gQuestion = nil;
+    return answer;
+}
+
 // Draws a question into a PNG at `path` without showing it, for a look by eye. Returns 0 if the file was written.
 int so_question_picture(const char *title, const char *body, const char *yes, const char *no, const char *path) {
     __block int rc = -1;

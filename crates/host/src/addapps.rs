@@ -176,7 +176,7 @@ pub(crate) async fn restart_for_apps(
     let yes = crate::shell::spawn_blocking(move || {
         let (apps, facts) = standing(&d, &i);
         if apps.is_empty() || facts.by_itself() {
-            return true;
+            return Ok(true);
         }
         let t = Strings::load();
         let named =
@@ -191,7 +191,7 @@ pub(crate) async fn restart_for_apps(
         asked(&title, &body, &yes, &t.t("updates.sheet.notNow", &[]))
     })
     .await
-    .map_err(Refused::other)?;
+    .map_err(Refused::other)??;
     if !yes {
         return Ok(false);
     }

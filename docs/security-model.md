@@ -65,8 +65,9 @@ itself, in its own words and in its own window.
 | a Space's traffic is recorded, or its VPN file is replaced | installs an app, a tool or a kit other than Docker, or changes which template a Space uses |
 
 A yes counts only if the question was in full view for a whole second, with no other program's window over it. Until then its
-button is off, and the question names the app that is in the way. After three times no the engine asks nothing for a minute,
-except when you press *Restart to update*.
+button is off, and the question names the app that is in the way. After three times no the engine asks nothing for a minute and
+says so, except when you press *Restart to update*. A no doesn't count towards these three if something was in the way of a yes
+all the time.
 
 ## Good to know when you use it
 

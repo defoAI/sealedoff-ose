@@ -42,3 +42,7 @@ path = "src/bin/sealedoff-window.rs"
 [[test]]
 name = "apps"
 harness = false
+
+[[test]]
+name = "in_front"
+harness = false

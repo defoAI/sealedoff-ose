@@ -9,7 +9,8 @@
 //
 // How it works:
 // 1. A timer looks ten times a second for windows over the question, also while an alert is modal.
-// 2. Each time there is one, the second begins anew. so_covers decides which windows count.
+// 2. Each time there is one, the second begins anew. so_ahead finds the windows in front of the question, and so_covers
+//    decides which of them count.
 // 3. While no press would count, the question's buttons are off. If a window is in the way, a line in the question says
 //    so, with the name of its app.
 // 4. The second also begins anew when a look comes late. Another program can stop this one for a while, and a window could have
@@ -71,15 +72,38 @@ static pid_t so_covers(NSArray<NSDictionary *> *windows, CGRect frame, pid_t me,
     return SO_CLEAR;
 }
 
+// Returns those of `windows`, which are all on the screen from front to back, that are in front of the question at `frame`
+// of program `me`. Returns nil if the question is not among them.
+//
+// The question is not looked for by its number. macOS 27 puts an alert on the screen as another window, which is larger
+// than the alert's own and has a number that AppKit does not tell. Asked for what is above a window that is not on the
+// screen, it names every window there is, and then no yes would ever count. So the question is the window of this program
+// that lies around `frame`, as high as only a question is. If there are several, it is the one furthest back, so that
+// nothing between them is missed.
+static NSArray<NSDictionary *> *so_ahead(NSArray<NSDictionary *> *windows, CGRect frame, pid_t me) {
+    // Half a point less on each side, as the window server may round.
+    CGRect inner = CGRectInset(frame, 0.5, 0.5);
+    NSUInteger at = NSNotFound;
+    for (NSUInteger i = 0; i < windows.count; i++) {
+        NSDictionary *w = windows[i];
+        CGRect has = CGRectNull;
+        NSDictionary *bounds = w[(id)kCGWindowBounds];
+        if ([w[(id)kCGWindowOwnerPID] intValue] != me || [w[(id)kCGWindowLayer] longLongValue] < SO_ASKING_LEVEL) continue;
+        if (bounds && CGRectMakeWithDictionaryRepresentation((CFDictionaryRef)bounds, &has) && CGRectContainsRect(has, inner)) at = i;
+    }
+    return at == NSNotFound ? nil : [windows subarrayWithRange:NSMakeRange(0, at)];
+}
+
 // Returns the program whose window lies over the window `w` now, as so_covers does.
 static pid_t so_covered(NSWindow *w) {
     if (gQuiet) return SO_CLEAR; // nothing is on the screen
     // Reading where windows are, without their titles or pictures, needs no permission.
-    NSArray *above = CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenAboveWindow, (CGWindowID)w.windowNumber));
-    if (!above) return SO_SOMEBODY;
+    NSArray *all = CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly, kCGNullWindowID));
     // The window server counts from the top of the first screen, AppKit from its bottom.
     CGRect f = NSRectToCGRect(w.frame);
     f.origin.y = NSMaxY(NSScreen.screens.firstObject.frame) - NSMaxY(w.frame);
+    NSArray *above = all ? so_ahead(all, f, getpid()) : nil;
+    if (!above) return SO_SOMEBODY;
     return so_covers(above, f, getpid(), ^NSString *(pid_t pid) { return so_path(pid); });
 }
 
@@ -144,6 +168,8 @@ NSTextField *so_guard_note(CGFloat width) {
 // Whether `counts` was last told that a press counts, and whose window was in the way at the last look.
 @property BOOL open;
 @property pid_t over;
+// Whether a press has counted at any time so far.
+@property BOOL opened;
 // Keeps macOS from slowing this program's timers down while the question is up. The user may be in another app, and each
 // look that came late would begin the second anew.
 @property(strong) id<NSObject> awake;
@@ -206,8 +232,10 @@ NSTextField *so_guard_note(CGFloat width) {
     BOOL open = self.looked - self.since >= kGuard;
     if (open == self.open) return;
     self.open = open;
+    if (open) self.opened = YES;
     self.counts(open);
 }
+- (BOOL)never { return !self.opened && self.over != SO_CLEAR; }
 - (BOOL)ready {
     NSTimeInterval seen = self.seen;
     BOOL open = [self look];
@@ -267,6 +295,18 @@ int so_guard_check(void) {
     NSString * (^real)(pid_t) = ^NSString *(pid_t pid) { return so_path(pid); };
     if (so_covers(@[ at(200, pointer) ], q, getpid(), real) != SO_CLEAR) return 15;
     if (so_covers(@[ at(200, 1) ], q, getpid(), real) != 1) return 16; // another program of macOS
+    // Which windows are in front of the question, and that those behind it don't count.
+    NSDictionary * (^mine)(CGFloat, int, long long) = ^(CGFloat more, int pid, long long layer) {
+        CGRect r = CGRectInset(q, -more, -more);
+        return @{ (id)kCGWindowBounds : CFBridgingRelease(CGRectCreateDictionaryRepresentation(r)), (id)kCGWindowOwnerPID : @(pid), (id)kCGWindowLayer : @(layer) };
+    };
+    NSDictionary *ask = mine(75, 1, SO_ASKING_LEVEL), *page = mine(75, 1, 0), *other = at(200, 3);
+    if (so_ahead(@[ ask, other, page ], q, 1).count != 0) return 19;         // all else is behind it
+    if (so_ahead(@[ other, ask, at(200, 4) ], q, 1).count != 1) return 20;   // one is in front
+    if (so_ahead(@[ ask, other, mine(0, 1, SO_ASKING_LEVEL) ], q, 1).count != 2) return 21; // between two of its own
+    if (so_ahead(@[ other, page ], q, 1)) return 22;                         // the question is not there
+    if (so_ahead(@[ mine(75, 3, SO_ASKING_LEVEL) ], q, 1)) return 23;        // another program's, in its place
+    if (so_ahead(@[ mine(-20, 1, SO_ASKING_LEVEL) ], q, 1)) return 24;       // a smaller one of its own
     // The words, and a name that tries to be more than a name.
     so_guard_words("covered", "covered by {app}");
     if (![so_says(SO_CLEAR) isEqualToString:@""] || ![so_says(SO_SOMEBODY) isEqualToString:@"covered"]) return 17;

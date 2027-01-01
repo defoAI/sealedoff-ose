@@ -1346,6 +1346,7 @@
  "error.ownForgets": "{space} borra sus archivos cada vez que se detiene, así que no hay nada que proteger entre un uso y otro.",
  "error.guessable": "Una lista de palabras encuentra esa contraseña al primer intento.",
  "error.cancelled": "Cancelado.",
+ "error.resting": "Has dicho que no tres veces seguidas, así que SealedOff no pregunta nada durante un minuto. Vuelve a intentarlo dentro de un minuto.",
  "error.siteAddress": "Eso no es la dirección de un sitio web. Escríbela así: example.social.",
  "error.fw.nothing": "Escribe primero un sitio web o una dirección.",
  "error.fw.place": "«{space}» no es el nombre de un sitio web ni una dirección.",

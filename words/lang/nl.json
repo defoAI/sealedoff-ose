@@ -1346,6 +1346,7 @@
  "error.ownForgets": "{space} wist de bestanden bij elke stop, dus tussendoor valt er niets te beschermen.",
  "error.guessable": "Met een woordenlijst is dat wachtwoord in één keer te raden.",
  "error.cancelled": "Geannuleerd.",
+ "error.resting": "Je hebt drie keer achter elkaar nee gezegd, dus SealedOff vraagt een minuut lang niets. Probeer het over een minuut opnieuw.",
  "error.siteAddress": "Dat is geen adres van een website. Typ het zoals example.social.",
  "error.fw.nothing": "Typ eerst een website of een adres.",
  "error.fw.place": "“{space}” is geen naam van een website en geen adres.",

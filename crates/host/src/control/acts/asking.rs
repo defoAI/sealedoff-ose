@@ -140,7 +140,7 @@ pub(super) fn question(who: &Who, list: &[(&Asked, Act)]) -> Result<(), Refusal>
             serve::asked(who.id);
             return Err(no(Code::TooMuch));
         }
-        Answer::No => Said::No,
+        Answer::No | Answer::Covered => Said::No,
         Answer::None => Said::Nothing,
         Answer::Yes if !serve::stands(who.id) => Said::Nothing,
         Answer::Yes => finger(who, &t.t("touch.assistants.yes", &[])),

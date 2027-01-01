@@ -1346,6 +1346,7 @@
  "error.ownForgets": "{space} löscht die eigenen Dateien bei jedem Stoppen, dazwischen gibt es also nichts zu schützen.",
  "error.guessable": "Eine Wortliste findet dieses Passwort beim ersten Versuch.",
  "error.cancelled": "Abgebrochen.",
+ "error.resting": "Du hast dreimal hintereinander Nein gesagt, deshalb fragt SealedOff eine Minute lang nichts. Versuch es in einer Minute noch einmal.",
  "error.siteAddress": "Das ist keine Website-Adresse. Schreibe sie wie example.social.",
  "error.fw.nothing": "Gib zuerst eine Website oder eine Adresse ein.",
  "error.fw.place": "„{space}“ ist weder der Name einer Website noch eine Adresse.",
