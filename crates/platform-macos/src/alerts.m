@@ -9,16 +9,22 @@
 // How it works:
 // 1. so_wh_ask and so_wh_ask_ticks may be called on any thread. so_modal lets one of them at a time run its alert on
 //    the main thread, and the caller waits.
-// 2. A yes counts only once the question was in full view for a second (guard.m). An alert with one button only tells
-//    something, and takes a press at once.
-// 3. so_wh_end_questions answers no to the alert that is up, and to those that wait for their turn.
+// 2. A yes counts only once the question was in full view for a second (guard.m), and its button is off until then. An
+//    alert with one button only tells something, and takes a press at once.
+// 3. so_wh_end_questions ends the alert that is up, and those that wait for their turn. Their callers learn that it was
+//    not the user who answered.
+// 4. so_wh_show_question brings the alert that is up to the front again, for a user who lost sight of it.
 //
 // Where it fits:
 // - alerts.rs is the Rust half, and the only caller.
 // - question.m has the question that does not stop the app.
 
 #import "guard.h"
+#import "quiet.h"
 #include <stdatomic.h>
+
+// What a question returns when so_wh_end_questions ended it. alerts.rs has the same number.
+enum { SO_ENDED = -1 };
 
 // The alert that is up. Main thread only.
 static NSAlert *gAlert;
@@ -49,15 +55,34 @@ static void so_modal(void (^ask)(void)) {
 }
 
 // Runs the alert and returns which button ended it. gAlert names it meanwhile.
+//
+// SealedOff often has no window in front when it asks, because its page is another program to macOS. So it comes forward
+// for the alert, which opens on the desktop the user is on, and gives its place back afterwards.
 static NSModalResponse so_run(NSAlert *a) {
     NSAlert *before = gAlert;
     gAlert = a;
+    NSRunningApplication *was = gQuiet ? nil : NSWorkspace.sharedWorkspace.frontmostApplication;
+    a.window.collectionBehavior = NSWindowCollectionBehaviorMoveToActiveSpace | NSWindowCollectionBehaviorFullScreenAuxiliary;
+    [NSApp activateIgnoringOtherApps:YES];
     NSModalResponse r = [a runModal];
     gAlert = before;
+    if (was && was.processIdentifier != getpid() && NSApp.active && !gAlert) {
+        [NSApp yieldActivationToApplication:was];
+        [was activateFromApplication:NSRunningApplication.currentApplication options:0];
+    }
     return r;
 }
 
-// Answers no to every question that is up or waits for its turn. Called when the Mac locks. Any thread; returns at
+// Brings the alert that is up to the front again, if there is one. Any thread; returns at once.
+void so_wh_show_question(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!gAlert || NSApp.modalWindow != gAlert.window) return;
+        [NSApp activateIgnoringOtherApps:YES];
+        [gAlert.window makeKeyAndOrderFront:nil];
+    });
+}
+
+// Ends every question that is up or waits for its turn. Called when the Mac locks. Any thread; returns at
 // once.
 void so_wh_end_questions(void) {
     gQuestionsEnded++;
@@ -84,8 +109,9 @@ void so_wh_end_questions(void) {
 }
 @end
 
-// Runs the question `a`, whose buttons are `buttons` in their order, with a guard, and returns which one ended it.
-static NSModalResponse so_guarded(NSAlert *a, NSArray<NSButton *> *buttons, NSButton *no) {
+// Runs the question `a`, whose buttons are `buttons` in their order, with a guard, and returns which one ended it. `note`
+// is the line that says what is in the way, and `counts` turns the buttons on and off that need the guard.
+static NSModalResponse so_guarded(NSAlert *a, NSArray<NSButton *> *buttons, NSButton *no, NSTextField *note, void (^counts)(BOOL)) {
     SOPresses *p = [SOPresses new];
     p.no = no;
     NSInteger tag = NSAlertFirstButtonReturn;
@@ -95,18 +121,18 @@ static NSModalResponse so_guarded(NSAlert *a, NSArray<NSButton *> *buttons, NSBu
         b.action = @selector(pressed:);
     }
     a.window.level = SO_ASKING_LEVEL;
-    p.guard = [[SOGuard alloc] initWithWindow:a.window];
+    p.guard = [[SOGuard alloc] initWithWindow:a.window note:note counts:counts];
     NSModalResponse r = so_run(a);
     [p.guard stop];
     return r;
 }
 
-// Asks a question in a modal alert (PO-1). Returns 1 for `yes` and 0 for `no`. With an empty `no` it only tells
-// something, and has one button, which Return presses. Any thread.
+// Asks a question in a modal alert (PO-1). Returns 1 for `yes`, 0 for `no` and SO_ENDED. With an empty `no` it only
+// tells something, and has one button, which Return presses. Any thread.
 int so_wh_ask(const char *title, const char *body, const char *yes, const char *no) {
     // On another thread, wait for a turn and call this function again on the main thread.
     if (!NSThread.isMainThread) {
-        __block int answer = 0;
+        __block int answer = SO_ENDED;
         so_modal(^{ answer = so_wh_ask(title, body, yes, no); });
         return answer;
     }
@@ -120,17 +146,26 @@ int so_wh_ask(const char *title, const char *body, const char *yes, const char *
     // No.
     y.keyEquivalent = @"";
     n.keyEquivalent = @"\033";
+    NSTextField *note = so_guard_note(kGuardNote);
+    a.accessoryView = note;
     [a layout];
     a.window.initialFirstResponder = n;
-    return so_guarded(a, @[ y, n ], n) == NSAlertFirstButtonReturn ? 1 : 0;
+    NSModalResponse r = so_guarded(a, @[ y, n ], n, note, ^(BOOL counts) { y.enabled = counts; });
+    return r == NSAlertFirstButtonReturn ? 1 : r == NSAlertSecondButtonReturn ? 0 : SO_ENDED;
 }
 
-// The checkboxes of one question. They decide the title of the yes button, and turn it off while none is ticked.
+// The checkboxes of one question. They decide the title of the yes button, which is off while none is ticked or while no
+// press counts.
 @interface SOTicks : NSObject
 @property(strong) NSArray<NSButton *> *boxes;
 // Whether each line erases something.
 @property(strong) NSArray<NSNumber *> *erases;
 @property(strong) NSButton *yes;
+// The middle button, or nil.
+@property(strong) NSButton *middle;
+// The line that says what is in the way, and whether a press counts.
+@property(strong) NSTextField *note;
+@property(nonatomic) BOOL counts;
 // The yes button's title, and its title while a ticked line erases something.
 @property(copy) NSString *plain;
 @property(copy) NSString *erasing;
@@ -146,7 +181,12 @@ int so_wh_ask(const char *title, const char *body, const char *yes, const char *
         if (self.erases[i].boolValue) erase = YES;
     }
     self.yes.title = erase ? self.erasing : self.plain;
-    self.yes.enabled = any;
+    self.yes.enabled = any && self.counts;
+    self.middle.enabled = self.counts;
+}
+- (void)setCounts:(BOOL)counts {
+    _counts = counts;
+    [self changed:nil];
 }
 @end
 
@@ -182,6 +222,8 @@ static NSAlert *so_ticks_alert(const char *title, const char *body, const char *
         [boxes addObject:b];
         [erases addObject:@((ticks[i] & 4) != 0)];
     }
+    t.note = so_guard_note(width);
+    [stack addArrangedSubview:t.note];
     [stack.widthAnchor constraintEqualToConstant:width].active = YES;
     [stack layoutSubtreeIfNeeded];
     stack.frame = NSMakeRect(0, 0, width, stack.fittingSize.height);
@@ -199,9 +241,10 @@ static NSAlert *so_ticks_alert(const char *title, const char *body, const char *
     t.boxes = boxes;
     t.erases = erases;
     t.yes = y;
+    t.middle = m;
     t.plain = [NSString stringWithUTF8String:yes];
     t.erasing = [NSString stringWithUTF8String:yes_erasing];
-    [t changed:nil];
+    t.counts = YES;
     [a layout];
     a.window.initialFirstResponder = nn;
     *held = t;
@@ -210,7 +253,7 @@ static NSAlert *so_ticks_alert(const char *title, const char *body, const char *
 }
 
 // Asks a question with a checkbox for each of `n` lines (UP-13). Returns 1 for `yes`, 2 for `middle` (left out when it
-// is empty) and 0 for `no`. Any thread.
+// is empty), 0 for `no` and SO_ENDED. Any thread.
 //
 // `ticks[i]` comes in as the sum of 1 (ticked), 2 (can't be changed) and 4 (erases something), and goes out as 1 or 0.
 // The yes button reads `yes_erasing` while a ticked line erases something, and is off while nothing is ticked.
@@ -218,7 +261,7 @@ int so_wh_ask_ticks(const char *title, const char *body, const char *const *line
                     uint32_t n, const char *yes, const char *yes_erasing, const char *middle,
                     const char *no) {
     if (!NSThread.isMainThread) {
-        __block int answer = 0;
+        __block int answer = SO_ENDED;
         so_modal(^{
             answer = so_wh_ask_ticks(title, body, lines, ticks, n, yes, yes_erasing, middle, no);
         });
@@ -227,14 +270,28 @@ int so_wh_ask_ticks(const char *title, const char *body, const char *const *line
     SOTicks *t = nil;
     NSButton *m = nil;
     NSAlert *a = so_ticks_alert(title, body, lines, ticks, n, yes, yes_erasing, middle, no, &t, &m);
-    NSModalResponse r = so_guarded(a, a.buttons, a.buttons.lastObject);
+    NSModalResponse r = so_guarded(a, a.buttons, a.buttons.lastObject, t.note, ^(BOOL counts) { t.counts = counts; });
     for (uint32_t i = 0; i < n; i++) ticks[i] = t.boxes[i].state == NSControlStateValueOn ? 1 : 0;
     if (r == NSAlertFirstButtonReturn) return 1;
     if (m && r == NSAlertSecondButtonReturn) return 2;
-    return 0;
+    return r >= NSAlertSecondButtonReturn ? 0 : SO_ENDED;
 }
 
 #ifdef SO_SELF_TEST
+// Looks at the yes button of the question that is up, or at the one for no if `no` is 1, and presses it if `press` is 1,
+// as a click would. Returns 1 if the button was on, 0 if it was off and -1 if no question is up. For tests; not on the
+// main thread.
+int so_wh_question_button(int no, int press) {
+    __block int was = -1;
+    dispatch_sync(dispatch_get_main_queue(), ^{
+        NSButton *b = no ? gAlert.buttons.lastObject : gAlert.buttons.firstObject;
+        if (!b || NSApp.modalWindow != gAlert.window) return;
+        was = b.enabled;
+        if (press) [b performClick:nil];
+    });
+    return was;
+}
+
 // Draws the same question into a PNG at `path` without showing or asking it, for tests and a look by eye. Returns 0 if
 // the file was written, -1 if there was no picture, -2 if it could not be written.
 int32_t so_wh_ask_ticks_picture(const char *title, const char *body, const char *const *lines,

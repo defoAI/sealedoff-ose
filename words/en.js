@@ -594,6 +594,7 @@
     'updates.told.untrusted': 'Needs your answer',
     'updates.told.off': 'Off',
     'updates.told.paused': 'Paused',
+    'updates.told.asking': 'Waits for your answer',
     'updates.told.finish': 'Finish updating',
     'updates.told.look': 'Have a look',
     'updates.told.undone': 'An update is undone',
@@ -885,6 +886,9 @@
     'sure.project.more': '{n} more',
     'sure.project.ok': 'Copy it',
     // There is a newer SealedOff. The first line is also the panel's.
+    // In a question that the Mac shows, while another program's window lies over it.
+    'covered.unknown': 'Another window is in front of this question. Move or close it, then answer.',
+    'covered.by': 'A window of {app} is in front of this question. Move or close it, then answer.',
     'newer.title': 'SealedOff {version} is available',
     'newer.body': 'Get it at sealedoff.app. SealedOff can’t update itself where it is now.',
     'newer.ready': 'SealedOff {version} is ready',

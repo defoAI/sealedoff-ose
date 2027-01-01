@@ -1213,7 +1213,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-api"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "libc",
  "serde",
@@ -1222,7 +1222,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-ask"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "libc",
  "sealedoff-control",
@@ -1233,7 +1233,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-cli"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "getrandom 0.3.4",
  "png",
@@ -1261,7 +1261,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-command"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1270,7 +1270,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-control"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1279,7 +1279,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-desktop-macos"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "getrandom 0.3.4",
  "libc",
@@ -1299,7 +1299,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-devlog"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "libc",
  "tempfile",
@@ -1307,7 +1307,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-engine"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -1342,7 +1342,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-firewall"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1350,7 +1350,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-git-gate"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "base64",
  "serde",
@@ -1361,7 +1361,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-git-macos"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "libc",
  "rustls",
@@ -1375,7 +1375,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-guest-agent"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "flate2",
  "libc",
@@ -1393,7 +1393,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-guest-check"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "libc",
  "sealedoff-protocol",
@@ -1403,7 +1403,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-guest-compositor"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "libc",
  "sealedoff-protocol",
@@ -1414,7 +1414,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-guest-files"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "ab_glyph_rasterizer",
  "icu_collator",
@@ -1435,14 +1435,14 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-helper-apple"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "sealedoff-host"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "getrandom 0.3.4",
  "libc",
@@ -1475,7 +1475,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-hv-apple"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "block2",
  "cc",
@@ -1493,7 +1493,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-hypervisor"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "libc",
  "sealedoff-devlog",
@@ -1508,7 +1508,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-image"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "data-encoding",
  "ed25519-dalek",
@@ -1523,7 +1523,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-keyring"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -1544,7 +1544,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-keys-apple"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "getrandom 0.3.4",
  "sealedoff-engine",
@@ -1556,7 +1556,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-listen-macos"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "cc",
  "libc",
@@ -1568,7 +1568,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-net-keeper"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "libc",
  "sealedoff-firewall",
@@ -1579,7 +1579,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-net-macos"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "libc",
  "sealedoff-firewall",
@@ -1590,7 +1590,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-netbroker"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "getrandom 0.3.4",
  "heapless",
@@ -1605,7 +1605,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-peer-macos"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "cc",
  "libc",
@@ -1613,7 +1613,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-platform-macos"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "cc",
  "libc",
@@ -1630,14 +1630,14 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-policy"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "sealedoff-protocol"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "postcard",
  "sealedoff-firewall",
@@ -1652,18 +1652,18 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-shut-in-macos"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "sealedoff-sound"
-version = "0.10.0"
+version = "0.10.1"
 
 [[package]]
 name = "sealedoff-sound-macos"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "libc",
  "sealedoff-hypervisor",
@@ -1672,7 +1672,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-spacefile"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -1695,7 +1695,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-storage"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "aes",
  "getrandom 0.3.4",
@@ -1709,7 +1709,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-tool"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "libc",
  "sealedoff-spacefile",
@@ -1720,7 +1720,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-window-core"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "sealedoff-protocol",
  "thiserror",
@@ -1728,7 +1728,7 @@ dependencies = [
 
 [[package]]
 name = "sealedoff-words"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "serde",
  "serde_json",

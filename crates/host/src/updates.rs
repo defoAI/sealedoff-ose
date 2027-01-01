@@ -36,7 +36,7 @@ use sealedoff_command::command;
 use sealedoff_desktop_macos::{sends, Desktop, Strings};
 use sealedoff_engine::jobs::Task;
 use sealedoff_engine::updates::{After, Busy, PlanLine, Tonight, ALONE_FOR, UNTIL_I_SAY};
-use sealedoff_platform_macos::apps::{ask, ask_ticks, Tick, TickWords, Ticked};
+use sealedoff_platform_macos::apps::{answer, ask_ticks, Tick, TickWords, Ticked};
 use sealedoff_platform_macos::tomac;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -130,9 +130,29 @@ pub(crate) fn asked(title: &str, body: &str, yes: &str, no: &str) -> bool {
     if sure::resting() {
         return false;
     }
-    let said = ask(title, body, yes, no);
-    sure::answered(said);
-    said
+    let said = answer(title, body, yes, no);
+    // A question that ended because the Mac locked says nothing about the user.
+    if let Some(said) = said {
+        sure::answered(said);
+    }
+    said == Some(true)
+}
+
+/// Asks as [`asked`] does, but the answer is not counted, and earlier ones don't keep the question
+/// from being asked. Only for a button that the user has to be able to press again at once, and
+/// whose yes makes nothing less protected.
+pub(crate) fn asked_each_time(title: &str, body: &str, yes: &str, no: &str) -> bool {
+    match crate::journeys::updates_answer() {
+        Some(a) => a == Ticked::Yes,
+        None => answer(title, body, yes, no) == Some(true),
+    }
+}
+
+/// Brings the question that the Mac shows to the front again, if there is one. The app calls it
+/// when the user presses its icon in the Dock.
+#[command]
+pub(crate) fn question_show() {
+    sealedoff_platform_macos::apps::show_question();
 }
 
 /// Turns *Keep the apps in my Spaces up to date* on or off. Returns false if the user kept it on
@@ -337,7 +357,9 @@ pub(crate) async fn updates_finish(app: Shared<'_>, only: Option<String>) -> Res
             None if crate::control::sure::resting() => (Ticked::No, vec![false; sheet.ticks.len()]),
             None => {
                 let a = ask_ticks(&sheet.title, &sheet.body, &sheet.ticks, &sheet.words());
-                crate::control::sure::answered(a.0 != Ticked::No);
+                if a.0 != Ticked::Ended {
+                    crate::control::sure::answered(a.0 != Ticked::No);
+                }
                 a
             }
         };
@@ -352,7 +374,7 @@ pub(crate) async fn updates_finish(app: Shared<'_>, only: Option<String>) -> Res
         let lines: Vec<PlanLine> = plan.ticked(&chosen).into_iter().cloned().collect();
         match answer {
             _ if lines.is_empty() => (Finished::NotNow, Vec::new()),
-            Ticked::No => (Finished::NotNow, Vec::new()),
+            Ticked::No | Ticked::Ended => (Finished::NotNow, Vec::new()),
             Ticked::Later => {
                 *TONIGHT.lock().unwrap() = Some(Tonight {
                     spaces: chosen,
@@ -720,6 +742,11 @@ pub(crate) fn by_itself(d: &Desktop) -> bool {
 /// The panel must never wait for the engine. If the engine is busy, the line is left out this time.
 pub(crate) fn told(d: &Arc<Desktop>, t: &Strings) -> Option<String> {
     use sealedoff_engine::updates::Told;
+    if crate::newer::asking() {
+        let page = t.t("nav.updates", &[]);
+        let what = t.t("updates.told.asking", &[]);
+        return Some(t.t("updates.side", &[("page", &page), ("what", &what)]));
+    }
     if let Some(line) = crate::newer::told(t) {
         return Some(line);
     }

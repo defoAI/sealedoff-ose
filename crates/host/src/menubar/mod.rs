@@ -330,6 +330,10 @@ impl Sections for MenuBar {
             }
             "updates" => {
                 me.screen("updates", "");
+                // The page alone would not answer a question that the Mac shows.
+                if crate::newer::asking() {
+                    sealedoff_platform_macos::apps::show_question();
+                }
                 return true;
             }
             "open-app" => {

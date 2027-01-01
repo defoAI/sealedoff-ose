@@ -50,6 +50,7 @@ const NOT_WORDS = {
   'SealedOff sleep': 'a queue’s name',
   'SealedOff: a Space keeps running': 'why the Mac stays awake, in `pmset -g assertions`',
   'SealedOff: a Space listens': 'why the Mac stays awake, in `pmset -g assertions`',
+  'A question waits for its answer': 'why the Mac may not nap, in Activity Monitor’s sample',
   'Apps open in Spaces': 'why the Mac may not nap, in Activity Monitor’s sample',
   'Nothing would change: it is so already': 'told to an assistant, in English always',
   'SealedOff does not trust its own record of updates': 'told to an assistant, in English always',

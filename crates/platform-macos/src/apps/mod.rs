@@ -59,11 +59,11 @@ use std::time::Instant;
 
 #[cfg(feature = "self-test")]
 pub use crate::alerts::ask_ticks_picture;
-pub use crate::alerts::{end_questions, Tick, TickWords, Ticked};
+pub use crate::alerts::{end_questions, show_question, Tick, TickWords, Ticked};
 pub use crate::clipboard::{pasteboard_count, pasteboard_text};
 pub use crate::files::trash;
 pub use crate::wire::Chip;
-pub use front::{ask, ask_ticks, come_forward, tell};
+pub use front::{answer, ask, ask_ticks, come_forward, tell};
 use front::{bring, Target};
 #[cfg(feature = "self-test")]
 pub use simulate::*;

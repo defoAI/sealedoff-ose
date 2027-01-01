@@ -40,6 +40,27 @@ pub fn test_updates_answer(answer: Option<String>) {
     });
 }
 
+/// Makes the page believe that this version of SealedOff is ready, or with `null` that none is.
+#[command]
+pub fn test_newer(handle: Handle, version: Option<String>) {
+    crate::newer::pretend(&handle, version);
+}
+
+/// Returns whether the yes button of the question that the Mac shows is on, or `null` if none is
+/// up. With `no` it presses the button for no first.
+#[command]
+pub async fn test_question(no: bool) -> Result<Option<bool>, String> {
+    use sealedoff_platform_macos::alerts;
+    crate::shell::spawn_blocking(move || {
+        if no {
+            alerts::question_no();
+        }
+        alerts::question_yes(false)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// Does once what updates may do without asking, as if the Mac were on power and nobody had used it
 /// for `alone` seconds. `locked` means that it was locked just now.
 #[command]

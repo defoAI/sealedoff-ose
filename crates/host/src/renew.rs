@@ -480,6 +480,15 @@ pub(crate) fn put(new: &Renewal, place: &Path) -> Result<(), Why> {
     })
 }
 
+/// Returns an app that does not exist, for the journeys.
+#[cfg(feature = "ui-test")]
+pub(crate) fn nothing() -> Renewal {
+    Renewal {
+        app: PathBuf::from("/nonexistent/SealedOff.app"),
+        holds: Default::default(),
+    }
+}
+
 /// Exchanges two folders on the same disk in one step.
 fn exchange(a: &Path, b: &Path) -> std::io::Result<()> {
     let [a, b] = [a, b].map(|p| CString::new(p.as_os_str().as_bytes()));

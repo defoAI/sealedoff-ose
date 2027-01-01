@@ -161,6 +161,12 @@ pub fn come_forward() {
 /// Asks a question as [`alerts::ask`] does, in front of the app it is about. That app comes back
 /// after the answer.
 pub fn ask(title: &str, body: &str, yes: &str, no: &str) -> bool {
+    answer(title, body, yes, no) == Some(true)
+}
+
+/// Asks as [`ask`] does; returns `None` if the question ended without the user, as
+/// [`alerts::answer`] does.
+pub fn answer(title: &str, body: &str, yes: &str, no: &str) -> Option<bool> {
     let front = windowhost::front();
     let from = router()
         .processes
@@ -170,7 +176,7 @@ pub fn ask(title: &str, body: &str, yes: &str, no: &str) -> bool {
     if from.is_some() {
         come_forward();
     }
-    let answer = alerts::ask(title, body, yes, no);
+    let answer = alerts::answer(title, body, yes, no);
     if let Some(p) = from {
         bring(Target::App(p), None);
     }

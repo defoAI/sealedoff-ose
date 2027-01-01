@@ -381,6 +381,8 @@ pub mod devices;
 #[cfg(target_os = "macos")]
 pub mod files;
 #[cfg(target_os = "macos")]
+mod guard;
+#[cfg(target_os = "macos")]
 pub mod helper;
 #[cfg(target_os = "macos")]
 pub mod language;

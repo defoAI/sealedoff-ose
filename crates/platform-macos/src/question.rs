@@ -33,8 +33,7 @@ unsafe extern "C" {
     ) -> i32;
     safe fn so_question_ends() -> u32;
     safe fn so_question_end();
-    #[cfg(all(test, feature = "self-test"))]
-    safe fn so_guard_check() -> i32;
+    safe fn so_question_show();
     #[cfg(feature = "self-test")]
     fn so_question_picture(
         title: *const c_char,
@@ -71,6 +70,7 @@ pub fn ends() -> u32 {
 /// taken down since `ends` was read. Must not be called on the main thread, which would only return
 /// [`Answer::Busy`].
 pub fn ask(title: &str, body: &str, yes: &str, no: &str, wait: Duration, ends: u32) -> Answer {
+    crate::guard::words();
     let (t, b, y, n) = (cstr(title), cstr(body), cstr(yes), cstr(no));
     let seconds = wait.min(LONGEST).as_secs() as u32;
     // SAFETY: C strings that outlive the call, which copies them.
@@ -98,6 +98,11 @@ pub fn take_down() {
     so_question_end()
 }
 
+/// Brings the question to the front again, if one is up. Any thread.
+pub(crate) fn show_again() {
+    so_question_show()
+}
+
 /// Draws a question into a PNG at `path` without showing it. Returns whether the file was written.
 #[cfg(feature = "self-test")]
 pub fn picture(title: &str, body: &str, yes: &str, no: &str, path: &std::path::Path) -> bool {
@@ -110,13 +115,4 @@ pub fn picture(title: &str, body: &str, yes: &str, no: &str, path: &std::path::P
     );
     // SAFETY: C strings that outlive the call, which copies them.
     unsafe { so_question_picture(t.as_ptr(), b.as_ptr(), y.as_ptr(), n.as_ptr(), p.as_ptr()) == 0 }
-}
-
-#[cfg(all(test, feature = "self-test"))]
-mod tests {
-    /// A yes does not count while another program's window lies over the question.
-    #[test]
-    fn a_window_over_the_question_is_found() {
-        assert_eq!(super::so_guard_check(), 0);
-    }
 }

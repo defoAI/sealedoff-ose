@@ -296,7 +296,7 @@ pub(crate) fn view(checked: u64) -> serde_json::Value {
         Standing::NeedsMac(v) => ("needsMac", Some(v)),
         Standing::Refused => ("refused", None),
     };
-    serde_json::json!({ "is": is, "version": version, "checked": checked })
+    serde_json::json!({ "is": is, "version": version, "checked": checked, "asking": asking() })
 }
 
 /// Returns the line for the menu bar panel, if there is a newer version to tell of.
@@ -310,21 +310,64 @@ pub(crate) fn told(t: &Strings) -> Option<String> {
     }
 }
 
-/// Ends SealedOff, puts the newer version in its place and starts it (*Restart to update*). Returns
-/// false if there is none ready, or if the user decided against it.
+/// Set while the question of *Restart to update* waits for its answer.
+static ASKING: AtomicBool = AtomicBool::new(false);
+
+/// Returns whether the question of *Restart to update* waits for its answer.
+pub(crate) fn asking() -> bool {
+    ASKING.load(Ordering::SeqCst)
+}
+
+/// The question while it waits. The page is told when it comes and when it goes, however it goes.
+struct Asking(Handle);
+
+impl Asking {
+    /// Begins it. Returns `None` if one waits already.
+    fn begin(host: Handle) -> Option<Asking> {
+        if ASKING.swap(true, Ordering::SeqCst) {
+            return None;
+        }
+        host.emit("updates-changed", ());
+        Some(Asking(host))
+    }
+}
+
+impl Drop for Asking {
+    fn drop(&mut self) {
+        ASKING.store(false, Ordering::SeqCst);
+        self.0.emit("updates-changed", ());
+    }
+}
+
+/// What became of a press on *Restart to update*.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Pressed {
+    /// SealedOff ends now, and starts again as the newer version.
+    Restarts,
+    /// The user decided against it, or the Mac locked before they answered.
+    NotNow,
+    /// The question was up already, and was brought to the front.
+    Waits,
+    /// No version is ready any more.
+    Nothing,
+}
+
+/// Ends SealedOff, puts the newer version in its place and starts it (*Restart to update*).
 ///
 /// The Mac asks first if a Space runs or SealedOff works on something, because that ends. It also
 /// asks if the version has new terms, or if updates are off or paused: the page could press its own
-/// button, and none of this is its to decide.
+/// button, and none of this is its to decide. A second press while it asks shows the question again.
 #[command]
-pub(crate) async fn newer_restart(app: Shared<'_>) -> crate::engine::Res<bool> {
+pub(crate) async fn newer_restart(app: Shared<'_>) -> crate::engine::Res<Pressed> {
     let terms = match standing() {
         Standing::Ready { terms, ends, .. } if unix_now() < ends => terms,
-        _ => return Ok(false),
+        _ => return Ok(Pressed::Nothing),
     };
     let d = app.desktop.clone();
+    let host = app.handle;
     let works = app.jobs.wanted();
-    let yes = crate::shell::spawn_blocking(move || {
+    let pressed = crate::shell::spawn_blocking(move || {
         let names: Vec<String> = {
             let m = d.engine.lock().unwrap();
             let ids = m.running_ids();
@@ -334,8 +377,12 @@ pub(crate) async fn newer_restart(app: Shared<'_>) -> crate::engine::Res<bool> {
         };
         let own_will = terms || !crate::updates::by_itself(&d);
         if names.is_empty() && !works && !own_will {
-            return true;
+            return Pressed::Restarts;
         }
+        let Some(_asking) = Asking::begin(host) else {
+            sealedoff_platform_macos::apps::show_question();
+            return Pressed::Waits;
+        };
         let t = Strings::load();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
         let mut body = Vec::new();
@@ -349,20 +396,41 @@ pub(crate) async fn newer_restart(app: Shared<'_>) -> crate::engine::Res<bool> {
             body.push(t.t("newer.ask.work", &[]));
         }
         let body = body.join("\n\n");
-        crate::updates::asked(
+        // Three times *Not now* must not make the button dead: the user saves their work and presses
+        // it again.
+        match crate::updates::asked_each_time(
             &t.t("newer.ask", &[]),
             &body,
             &t.t("newer.ask.yes", &[]),
             &t.t("updates.sheet.notNow", &[]),
-        )
+        ) {
+            true => Pressed::Restarts,
+            false => Pressed::NotNow,
+        }
     })
     .await
     .map_err(crate::engine::Refused::other)?;
-    if yes {
+    if pressed == Pressed::Restarts {
         RESTART.store(true, Ordering::SeqCst);
         crate::alwayson::quit(&app.handle);
     }
-    Ok(yes)
+    Ok(pressed)
+}
+
+/// Makes the page believe that `version` is ready, or that nothing is. Nothing of it exists, so it
+/// can't be put in place.
+#[cfg(feature = "ui-test")]
+pub(crate) fn pretend(host: &Handle, version: Option<String>) {
+    now(match version {
+        Some(version) => Standing::Ready {
+            version,
+            terms: false,
+            ends: unix_now() + 3600,
+            new: renew::nothing(),
+        },
+        None => Standing::Quiet,
+    });
+    host.emit("updates-changed", ());
 }
 
 /// Returns whether SealedOff starts again after it has ended.

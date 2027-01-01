@@ -1,8 +1,8 @@
 // Copyright (c) 2026 DefoAI UG (haftungsbeschränkt).
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Asks the user questions in the Mac's own alerts, one at a time, and answers them all with no
-//! when the Mac locks.
+//! Asks the user questions in the Mac's own alerts, one at a time, and ends them all when the Mac
+//! locks.
 //!
 //! This is the Rust half of `alerts.m`, which shows the alerts. They stop SealedOff's other windows
 //! until they are answered. Return never says yes. Every function here may be called on any thread,
@@ -19,20 +19,54 @@ use std::ffi::{c_char, CString};
 
 /// Asks a question; returns true for `yes`.
 pub fn ask(title: &str, body: &str, yes: &str, no: &str) -> bool {
-    let (t, b, y, n) = (cstr(title), cstr(body), cstr(yes), cstr(no));
-    // SAFETY: C strings that outlive the call, which copies them.
-    unsafe { so_wh_ask(t.as_ptr(), b.as_ptr(), y.as_ptr(), n.as_ptr()) == 1 }
+    answer(title, body, yes, no) == Some(true)
 }
 
-/// Answers no to every question that is up or waits for its turn, because the Mac locks. Returns at
-/// once.
+/// Asks a question; returns what the user answered, or `None` if [`end_questions`] ended it. That is
+/// as good as a no, but says nothing about what the user wants.
+pub fn answer(title: &str, body: &str, yes: &str, no: &str) -> Option<bool> {
+    crate::guard::words();
+    let (t, b, y, n) = (cstr(title), cstr(body), cstr(yes), cstr(no));
+    // SAFETY: C strings that outlive the call, which copies them.
+    match unsafe { so_wh_ask(t.as_ptr(), b.as_ptr(), y.as_ptr(), n.as_ptr()) } {
+        1 => Some(true),
+        0 => Some(false),
+        _ => None,
+    }
+}
+
+/// Ends every question that is up or waits for its turn, because the Mac locks. Returns at once.
 pub fn end_questions() {
     so_wh_end_questions()
+}
+
+/// Brings the question that is up to the front again, if there is one, for a user who lost sight of
+/// it. Returns at once.
+pub fn show_question() {
+    so_wh_show_question();
+    crate::question::show_again();
 }
 
 /// Tells the user something, with one button. Returns when the user has pressed it.
 pub fn tell(title: &str, body: &str, ok: &str) {
     ask(title, body, ok, "");
+}
+
+/// Returns whether the yes button of the question that is up is on, and presses it if `press`.
+/// Returns `None` if no question is up. Not on the main thread.
+#[cfg(feature = "self-test")]
+pub fn question_yes(press: bool) -> Option<bool> {
+    match so_wh_question_button(0, press as i32) {
+        -1 => None,
+        on => Some(on == 1),
+    }
+}
+
+/// Presses the button for no of the question that is up. Returns whether there was one. Not on the
+/// main thread.
+#[cfg(feature = "self-test")]
+pub fn question_no() -> bool {
+    so_wh_question_button(1, 1) == 1
 }
 
 /// One line of [`ask_ticks`], with its checkbox.
@@ -54,6 +88,8 @@ pub enum Ticked {
     /// The middle button (*Tonight*).
     Later,
     No,
+    /// [`end_questions`] ended it. As good as a no, but not the user's.
+    Ended,
 }
 
 /// The titles of [`ask_ticks`]'s buttons.
@@ -136,6 +172,7 @@ pub fn ask_ticks(
     ticks: &[Tick],
     words: &TickWords,
 ) -> (Ticked, Vec<bool>) {
+    crate::guard::words();
     let mut sheet = Sheet::of(title, body, ticks, words);
     let lines = sheet.lines();
     let [yes, erasing, later, no] = &sheet.buttons;
@@ -157,7 +194,8 @@ pub fn ask_ticks(
     let answer = match answer {
         1 => Ticked::Yes,
         2 => Ticked::Later,
-        _ => Ticked::No,
+        0 => Ticked::No,
+        _ => Ticked::Ended,
     };
     (answer, sheet.states.iter().map(|s| *s == 1).collect())
 }
@@ -166,6 +204,9 @@ pub fn ask_ticks(
 // could use wrongly, and goes to the main thread itself when it needs it.
 unsafe extern "C" {
     safe fn so_wh_end_questions();
+    safe fn so_wh_show_question();
+    #[cfg(feature = "self-test")]
+    safe fn so_wh_question_button(no: i32, press: i32) -> i32;
     fn so_wh_ask_ticks(
         title: *const c_char,
         body: *const c_char,
