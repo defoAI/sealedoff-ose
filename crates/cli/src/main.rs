@@ -43,6 +43,7 @@ mod guest;
 mod help;
 mod mac;
 mod network;
+mod pause;
 #[cfg(target_os = "macos")]
 mod show;
 #[cfg(target_os = "macos")]
@@ -354,6 +355,10 @@ fn open(state: &Path, opts: &Opts) -> Result<SpaceManager, Error> {
     {
         let (tag, region, zone) = sealedoff_platform_macos::language::own();
         m.set_own_language(tag, &region, zone.as_deref());
+        // Without this no Space can be paused.
+        m.set_sealed_volumes(std::sync::Arc::new(
+            sealedoff_platform_macos::volumes::DiskImages,
+        ));
     }
     Ok(m)
 }
@@ -403,6 +408,8 @@ fn run(state: &Path, opts: &Opts, args: &[String]) -> Done {
         Some("memory-check") => guest::memory_check(m, args),
         Some("start") => Ok(m.start(args.space()?)?),
         Some("lock") => Ok(m.lock(args.space()?)?),
+        Some("pause") => pause::pause(m, args),
+        Some("pause-check") => pause::check(m, state, args),
         Some("lock-all") => Ok(m.lock_all()?),
         Some("delete") => Ok(m.delete(args.space()?)?),
         Some("look") => spaces::look(m, args),

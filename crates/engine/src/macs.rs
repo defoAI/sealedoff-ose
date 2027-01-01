@@ -997,6 +997,11 @@ impl SpaceManager {
             private: disk,
             hold: None,
             key,
+            root_key: None,
+            size_mb: spec.memory_mb,
+            spec,
+            worker: None,
+            image: None,
             booted_apps: Vec::new(),
             sound: None,
             mac_sound: Some(record.settings().sound),
@@ -1097,6 +1102,8 @@ impl SpaceManager {
                 identity,
                 install_from,
             }),
+            machine: None,
+            pause_dir: None,
         }
     }
 

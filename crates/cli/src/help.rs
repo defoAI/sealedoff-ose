@@ -32,6 +32,14 @@ const COMMANDS: &[Subject] = &[
             ),
             ("start <space>", "open it, until this command ends"),
             ("lock <space>", "close it"),
+            (
+                "pause <space>",
+                "put it aside as it is; the next start brings it back",
+            ),
+            (
+                "pause-check <space> [rounds] [app]",
+                "pause a real one and bring it back, and hold it to what it was",
+            ),
             ("lock-all", "close every Space"),
             ("delete <space>", "it and what is in it"),
             (
@@ -228,7 +236,7 @@ const COMMANDS: &[Subject] = &[
         "Windows and checks on a real VM",
         &[
             (
-                "services <space> [--run] [--empty docker|postgres] [--cut]",
+                "services <space> [--run] [--empty docker|postgres] [--pause] [--cut]",
                 "open it, wait for its services, run projects/check/run.sh in it, close it",
             ),
             (

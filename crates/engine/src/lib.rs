@@ -172,6 +172,7 @@ pub mod netview;
 pub mod only_one;
 pub mod opening;
 pub mod packets;
+pub mod pause;
 pub mod personas;
 pub mod pictures;
 pub mod pins;

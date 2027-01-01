@@ -192,7 +192,7 @@ impl Desktop {
                                 "stopped answering: closed"
                             );
                             if let Err(e) = d.end(&v.id, Ended::Forgotten) {
-                                eprintln!("SealedOff: {} did not close: {e}", v.id);
+                                eprintln!("SealedOff: {} did not close: {}", v.id, e.for_log());
                             }
                         }
                         return;

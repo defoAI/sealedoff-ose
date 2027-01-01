@@ -15,9 +15,14 @@ use sealedoff_command::command;
 /// Closes the Spaces that ask before they open, as happens when the Mac locks, and returns their
 /// ids. One that forgets is paused instead. Every other Space keeps running.
 #[command]
-pub fn test_mac_lock(app: Shared<'_>) -> Result<Vec<String>, String> {
+pub async fn test_mac_lock(app: Shared<'_>) -> Result<Vec<String>, String> {
     let again = app.settings_now().touch_id_after_lock;
-    app.desktop.close_asking(again).map_err(|e| e.to_string())
+    let d = app.desktop.clone();
+    // On a thread of its own, as when the Mac really locks, because the windows are closed on the
+    // main thread.
+    crate::shell::spawn_blocking(move || d.close_asking(again).map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Locks the Mac's Spaces while the VM process of Space `id` hangs and its disks' sockets are gone.

@@ -23,6 +23,8 @@ fn spec(level: Level, devices: Vec<Device>) -> VmSpec {
         initramfs: "initramfs.cpio".into(),
         devices,
         mac: None,
+        machine: None,
+        pause_dir: None,
     }
 }
 

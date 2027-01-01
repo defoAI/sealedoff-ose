@@ -424,7 +424,9 @@ impl App {
             | HostMsg::ApplianceStopped
             | HostMsg::ApplianceFirewalls { .. }
             | HostMsg::ExitCheck
-            | HostMsg::Hold { .. } => {}
+            | HostMsg::Hold { .. }
+            | HostMsg::WriteOut
+            | HostMsg::Clock { .. } => {}
         }
     }
 

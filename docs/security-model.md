@@ -23,7 +23,7 @@ No software is totally secure. This page says what SealedOff protects, what it d
 | You open a bad link, file or browser extension in a Space | It can't read your other Spaces, your files or your Mac's passwords |
 | An AI agent or a package in a Space does something harmful | It has that Space and its internet, not your Mac. Unless you hold the Space to a list of websites, that is the whole internet |
 | Your Mac is lost or stolen while it is off | Your Spaces' files are encrypted. They open with Touch ID, your Mac's password, or your master password or recovery key |
-| It is stolen while it is on, but locked | Spaces that ask each time have closed. Spaces that open with SealedOff stay open, protected by your Mac's lock like your other apps |
+| It is stolen while it is on, but locked | Spaces that ask each time have been paused and sealed, or stopped. Spaces that open with SealedOff stay open, protected by your Mac's lock like your other apps |
 | Another app on your Mac looks into SealedOff's folder | It finds your Spaces' files encrypted. Their settings, website lists, password hints and the Audit log are encrypted too. **It can see file names, which are made from your Spaces' names**, and sizes and times. If it changes them, SealedOff uses the strictest settings. The same goes for an older copy put back, in a released engine ([L-01](#known-limits)) |
 | Tor or your VPN stops working | A Space that uses it goes offline. It does not fall back to your normal internet |
 | You want something never to go online | An airgapped Space, such as the Vault, has no network at all, and that can't be changed |
@@ -96,6 +96,13 @@ all the time.
 
 **Afterwards**
 - A throwaway leaves nothing in SealedOff. macOS, websites and your internet provider may still have traces.
+
+**Pausing and stopping**
+- A paused Space keeps more on your disk than a stopped one: what was in its memory too, such as open documents, passwords
+  and sign-ins. It is sealed under that Space's own key, so only someone who can open the Space can read it.
+- Stop is the stronger choice. A Space that is Locked down always stops when your Mac locks.
+- A pause can be used once, and an old copy put back is refused.
+- For the seconds a Space is being paused or resumed, another app running as you could read what was in its memory.
 
 ## How it works
 

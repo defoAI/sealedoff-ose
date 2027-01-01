@@ -496,6 +496,7 @@ const UNASKED: &[&str] = &[
     "ask_again",
     "ask_own_again",
     "forget_now",
+    "fresh_read",
     "get_ready",
     "give_more_memory",
     "new_throwaway",
@@ -504,6 +505,8 @@ const UNASKED: &[&str] = &[
     "open_files",
     "open_site",
     "open_when_ready",
+    "pause",
+    "pause_all",
     "quit_asked",
     "quit_now",
     "recheck_network",
@@ -515,6 +518,8 @@ const UNASKED: &[&str] = &[
     "start",
     "stop",
     "stop_all",
+    "stop_everything",
+    "stop_now",
     "stop_waiting",
     "switch_to",
     "window_closing",
@@ -1291,6 +1296,8 @@ impl Now<'_> {
                     );
                 } else if self.m.is_running(&r.id) {
                     lines.push(self.t.t("sure.clone.stops", &vars));
+                } else if self.m.paused(&r.id).is_some() {
+                    lines.push(self.t.t("sure.clone.paused", &vars));
                 }
                 if r.airgapped() {
                     lines.push(self.t.t("sure.clone.offline", &vars));

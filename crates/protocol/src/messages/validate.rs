@@ -44,6 +44,7 @@ impl Validate for GuestMsg {
     fn validate(&self) -> Result<(), &'static str> {
         match self {
             GuestMsg::Hello { agent } => check(text(agent, 64), "agent name"),
+            GuestMsg::WrittenOut => Ok(()),
             GuestMsg::WindowCreated {
                 window,
                 width,
@@ -374,7 +375,9 @@ impl Validate for HostMsg {
             | HostMsg::ProjectDone { .. }
             | HostMsg::Abilities
             | HostMsg::ServiceEmpty { .. }
-            | HostMsg::FetchTools => Ok(()),
+            | HostMsg::FetchTools
+            | HostMsg::WriteOut
+            | HostMsg::Clock { .. } => Ok(()),
         }
     }
 }

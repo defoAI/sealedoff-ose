@@ -43,7 +43,7 @@ const SHUT_DOWN: Duration = Duration::from_secs(8);
 const SHUT_DOWN_SERVICES: Duration = Duration::from_secs(10);
 
 /// The same limit when the Mac locks or is about to sleep, which can't wait as long.
-const SHUT_DOWN_WITH_MAC: Duration = Duration::from_secs(5);
+pub(crate) const SHUT_DOWN_WITH_MAC: Duration = Duration::from_secs(5);
 
 impl Desktop {
     /// Notes that window `w` of Space `v` is gone from the Mac's screen. If it was the last window
@@ -63,6 +63,8 @@ impl Desktop {
     /// erased, with its keys; any other is locked and keeps its files. `how` is the reason, for the
     /// record.
     pub fn end(&self, id: &str, how: Ended) -> Result<(), EngineError> {
+        // An app that is opening in the Space stops waiting for its turn.
+        self.told_to_stop(id);
         self.device_leaves_with(id);
         if let Some(v) = self.space(id) {
             // Another thread is ending this Space already.
@@ -72,7 +74,9 @@ impl Desktop {
             self.close_windows(&v);
             self.settle(&[v], SHUT_DOWN);
         }
-        self.engine.lock().unwrap().forget(id, how)
+        let done = self.engine.lock().unwrap().forget(id, how);
+        self.turned(id);
+        done
     }
 
     /// Stops Space `id`, for *Stop* and *Forget now*. A Space that forgets loses everything; any
@@ -87,7 +91,17 @@ impl Desktop {
     /// Each Space is tried even if the one before failed, and the first failure is returned. What
     /// happens when the Mac locks is [`Self::close_asking`].
     pub fn stop_all(&self) -> Result<(), EngineError> {
-        let ids = self.engine.lock().unwrap().running_ids();
+        // Paused Spaces are stopped too, and any that is being paused or resumed.
+        let ids = self.engine.lock().unwrap().not_stopped();
+        self.stop_these(&ids)
+    }
+
+    /// Stops the Spaces `ids` as [`Self::stop_all`] does. They may be running, paused, or about to
+    /// start.
+    pub fn stop_these(&self, ids: &[String]) -> Result<(), EngineError> {
+        for id in ids {
+            self.told_to_stop(id);
+        }
         // The Spaces that keep their files write them out all at the same time, not one after the
         // other.
         let keep: Vec<_> = self
@@ -101,8 +115,8 @@ impl Desktop {
         self.settle(&keep, SHUT_DOWN);
         let mut first = None;
         for id in ids {
-            if let Err(e) = self.stop(&id) {
-                eprintln!("SealedOff: {id} did not stop: {e}");
+            if let Err(e) = self.stop(id) {
+                eprintln!("SealedOff: {id} did not stop: {}", e.for_log());
                 first.get_or_insert(e);
             }
         }
@@ -113,14 +127,17 @@ impl Desktop {
     /// Closes the Spaces that ask before they open, because the Mac locked, is about to sleep or
     /// switched user (SE-4).
     ///
-    /// They stop, or are paused with hidden windows if they forget. Every other Space keeps running
-    /// with its windows. With `end_session`, the next Space that opens "with SealedOff" asks for
-    /// Touch ID again. Returns the ids of the Spaces it closed.
-    pub fn close_asking(&self, end_session: bool) -> Result<Vec<String>, EngineError> {
+    /// They are paused to the disk or stopped, or, if they forget, paused in memory with hidden
+    /// windows. Every other Space keeps running with its windows. With `end_session`, the next
+    /// Space that opens "with SealedOff" asks for Touch ID again. Returns the ids of the Spaces it
+    /// closed.
+    pub fn close_asking(self: &Arc<Self>, end_session: bool) -> Result<Vec<String>, EngineError> {
         // Every device goes back to the Mac, also from a Space that stays open.
         self.devices_home(sealedoff_engine::devices::Left::MacLocked);
         self.off_the_mac();
-        let ids = self.engine.lock().unwrap().asking_ids();
+        let asked = self.engine.lock().unwrap().asking_ids();
+        // The Spaces that can be paused are paused. The others are closed below.
+        let ids = self.pause_with_mac(&asked);
         let views: Vec<_> = ids.iter().filter_map(|id| self.space(id)).collect();
         for id in &ids {
             self.let_go(id);
@@ -129,7 +146,8 @@ impl Desktop {
         self.engine
             .lock()
             .unwrap()
-            .close_with_mac(&ids, end_session)
+            .close_with_mac(&ids, end_session)?;
+        Ok(asked)
     }
 
     /// Stops Space `id` before its data is copied. Takes no snapshot.
@@ -150,7 +168,7 @@ impl Desktop {
     /// would lose the last half minute of what was written. A Space that is still running after
     /// `limit` is stopped as it is. A Space that forgets has nothing to keep and is left out. One with
     /// services gets [`SHUT_DOWN_SERVICES`], unless the Mac itself is waiting.
-    fn settle(&self, spaces: &[Arc<SpaceView>], limit: Duration) {
+    pub(crate) fn settle(&self, spaces: &[Arc<SpaceView>], limit: Duration) {
         let serves = |v: &Arc<SpaceView>| {
             let engine = self.engine.lock().unwrap();
             !engine.services(&v.id).is_empty()
@@ -221,7 +239,7 @@ impl Desktop {
     }
 
     /// Closes Space `id`'s windows and frees its display slot, before it starts again.
-    fn close_view(&self, id: &str) {
+    pub(crate) fn close_view(&self, id: &str) {
         if let Some(v) = self.space(id) {
             self.close_windows(&v);
         }
@@ -276,7 +294,10 @@ impl Desktop {
                 }
                 Ok(false) => done.left_stopped.push(id),
                 Err(e) => {
-                    eprintln!("SealedOff: {id}: ended by itself and could not be stopped: {e}")
+                    eprintln!(
+                        "SealedOff: {id}: ended by itself and could not be stopped: {}",
+                        e.for_log()
+                    )
                 }
             }
         }
@@ -332,7 +353,7 @@ impl Desktop {
         self.settle(&all, SHUT_DOWN);
         for v in all {
             if let Err(e) = self.lock(&v.id) {
-                eprintln!("SealedOff: {} did not lock: {e}", v.id);
+                eprintln!("SealedOff: {} did not lock: {}", v.id, e.for_log());
                 first.get_or_insert(e);
             }
         }

@@ -392,6 +392,9 @@ impl Desktop {
         let ours = || {
             tomac::has_mark(self.to_mac.mark.load(Ordering::SeqCst))
                 || (*self.to_mac.written.lock().unwrap()).is_some_and(|w| w.is_there())
+                // Our next text can arrive between these two looks. The first then saw the old text and
+                // the second the new one, so the mark is looked for once more.
+                || tomac::has_mark(self.to_mac.mark.load(Ordering::SeqCst))
         };
         if tomac::has_text() && !ours() {
             eng.clipboard_offer(Endpoint::Mac, vec![TEXT_TYPES[0].to_string()]);

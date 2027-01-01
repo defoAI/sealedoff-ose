@@ -368,6 +368,7 @@ impl SpaceManager {
             .into_iter()
             .find(|s| s.name == name)
             .ok_or_else(|| EngineError::NoSuchSnapshot(name.into()))?;
+        self.not_paused(id)?;
         // Save the present files, then put the snapshot's copy in their place with one rename.
         let before = self.snapshot_with(id, Reason::BeforeRestore, Some(target.at))?;
         let src = self.snapshots_dir(id).join(format!("{}.top", target.name));

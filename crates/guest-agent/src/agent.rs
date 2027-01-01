@@ -48,6 +48,7 @@ const PORT: u32 = 1024;
 const ABILITIES: &[&str] = &[
     sealedoff_protocol::ABILITY_PROJECT,
     sealedoff_protocol::ABILITY_SERVICES,
+    sealedoff_protocol::ABILITY_PAUSE,
 ];
 /// What the agent calls itself in its hello.
 const VERSION: &str = concat!("sealedoff-agent ", env!("CARGO_PKG_VERSION"));
@@ -452,6 +453,15 @@ fn handle(msg: HostMsg, out: &mut Out, session: &mut Session) -> bool {
             send(out, &GuestMsg::ApplianceFlows { flows, circuits })
         }
         HostMsg::ApplianceStopped => send(out, &appliance::stopped()),
+        // Before a pause every file is written to the disk, and after it the clock is set.
+        HostMsg::WriteOut => {
+            crate::sys::sync();
+            send(out, &GuestMsg::WrittenOut)
+        }
+        HostMsg::Clock { ms } => {
+            set_clock(ms);
+            true
+        }
         HostMsg::ApplianceClose { id } => {
             appliance::close(id);
             true
@@ -578,6 +588,27 @@ fn home_pull(out: &mut Out, session: &mut Session) -> bool {
             left_out,
         },
     )
+}
+
+/// Sets the clock to `ms` milliseconds after 1970, after a pause, during which the Space's clock
+/// stood still.
+fn set_clock(ms: u64) {
+    let was = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64);
+    let now = libc::timespec {
+        tv_sec: (ms / 1000) as _,
+        tv_nsec: (ms % 1000 * 1_000_000) as libc::c_long,
+    };
+    // SAFETY: `now` is one whole `timespec`, and the call only reads it.
+    if unsafe { libc::clock_settime(libc::CLOCK_REALTIME, &now) } != 0 {
+        eprintln!(
+            "sealedoff-agent: the clock was not set: {}",
+            std::io::Error::last_os_error()
+        );
+    } else {
+        println!("sealedoff-agent: the clock went on {} ms", ms as i64 - was);
+    }
 }
 
 /// Carries out `Shutdown`: ends the VM.

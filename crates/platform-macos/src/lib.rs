@@ -404,6 +404,7 @@ pub mod services;
 pub mod tomac;
 #[cfg(target_os = "macos")]
 mod typing;
+pub mod volumes;
 #[cfg(target_os = "macos")]
 pub mod windowhost;
 #[cfg(target_os = "macos")]

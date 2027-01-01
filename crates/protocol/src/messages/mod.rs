@@ -331,6 +331,8 @@ pub enum GuestMsg {
         entries: Vec<ToolEntry>,
         last: bool,
     },
+    /// Every file is on the disk. The answer to `WriteOut`.
+    WrittenOut,
 }
 
 /// A message from the Mac to a guest. It goes to the agent, or to the compositor where the comment
@@ -748,5 +750,14 @@ pub enum HostMsg {
     /// before. Nothing answers it.
     ApplianceFirewalls {
         rules: String,
+    },
+    /// Asks the agent to write every file to the disk, because the Space is about to be paused.
+    /// Answered with `WrittenOut`. This message and the next are only for an agent with
+    /// [`ABILITY_PAUSE`].
+    WriteOut,
+    /// Tells the agent the present time, in milliseconds since 1970, after a pause. There is no
+    /// answer.
+    Clock {
+        ms: u64,
     },
 }

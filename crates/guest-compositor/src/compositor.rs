@@ -296,17 +296,7 @@ impl App {
         };
         self.next_id += 1;
         let id = self.next_id;
-        let title = with_states(root, |s| {
-            s.data_map
-                .get::<smithay::wayland::shell::xdg::XdgToplevelSurfaceData>()
-                .and_then(|d| d.lock().ok().and_then(|d| d.title.clone()))
-        })
-        .unwrap_or_default();
-        let title: String = title
-            .chars()
-            .filter(|c| !c.is_control())
-            .take(sealedoff_protocol::MAX_TITLE)
-            .collect();
+        let title = title_of(root);
         let placed = Placed {
             id,
             title,
@@ -533,6 +523,21 @@ impl App {
         pointer.unset_grab(self, SERIAL_COUNTER.next_serial(), time);
         self.compose(&root);
     }
+}
+
+/// Returns the title that the app gave its window, without control characters and cut to the length
+/// the host accepts.
+fn title_of(root: &WlSurface) -> String {
+    with_states(root, |s| {
+        s.data_map
+            .get::<smithay::wayland::shell::xdg::XdgToplevelSurfaceData>()
+            .and_then(|d| d.lock().ok().and_then(|d| d.title.clone()))
+    })
+    .unwrap_or_default()
+    .chars()
+    .filter(|c| !c.is_control())
+    .take(sealedoff_protocol::MAX_TITLE)
+    .collect()
 }
 
 /// The size that a new window is asked to have, and the first size of the screen, in logical units.
@@ -968,10 +973,17 @@ impl App {
             *decoder = Decoder::new();
             self.send(&GuestMsg::TakesText);
             self.fields.clear();
-            // The windows opened before this host connected, so it has to be told of them now.
-            let windows: Vec<GuestMsg> = self.placed.values().map(Placed::created).collect();
-            for window in &windows {
+            // The host has to be told of every window that is open, oldest first. Each is drawn
+            // again too, because after a pause the display memory starts empty.
+            let mut windows: Vec<(u32, WlSurface, GuestMsg)> = self
+                .placed
+                .iter()
+                .map(|(s, p)| (p.id, s.clone(), p.created()))
+                .collect();
+            windows.sort_by_key(|w| w.0);
+            for (_, surface, window) in &windows {
                 self.send(window);
+                self.compose(surface);
             }
         }
     }

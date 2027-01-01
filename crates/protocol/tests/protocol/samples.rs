@@ -228,6 +228,7 @@ pub fn samples() -> Vec<GuestMsg> {
         GuestMsg::MemoryClosed {
             name: "Web Content".into(),
         },
+        GuestMsg::WrittenOut,
     ]
 }
 
@@ -523,6 +524,8 @@ pub fn host_samples() -> Vec<HostMsg> {
             service: Service::Docker,
         },
         HostMsg::FetchTools,
+        HostMsg::WriteOut,
+        HostMsg::Clock { ms: 1 },
     ]
 }
 

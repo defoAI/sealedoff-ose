@@ -388,6 +388,8 @@ impl BuildJob {
             initramfs: self.initramfs.clone(),
             devices,
             mac: None,
+            machine: None,
+            pause_dir: None,
         };
         let worker = sealedoff_hypervisor::NewWorker::before();
         let mut vm = self.hypervisor.create(&spec)?;

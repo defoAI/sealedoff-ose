@@ -146,6 +146,14 @@ pub struct VmSpec {
     /// initramfs are empty and unused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mac: Option<MacGuest>,
+    /// The VM's identity, as the backend made it ([`Vm::machine`]); nothing else reads it. With
+    /// `None` the VM gets a new one. A VM that is restored must have the one it had.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<Vec<u8>>,
+    /// The one folder that the VM's process may save its memory to and restore it from
+    /// ([`Freezer`]), as an absolute path. The folder exists only while that is done.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pause_dir: Option<PathBuf>,
 }
 
 /// What makes a VM a Mac.
@@ -272,6 +280,11 @@ impl VmSpec {
                     "a second device of one kind",
                 ));
             }
+        }
+        if self.pause_dir.as_ref().is_some_and(|p| !p.is_absolute()) {
+            return Err(PlatformError::Backend(
+                "the pause folder must be an absolute path".into(),
+            ));
         }
         if self.cpus == 0 || self.memory_mb < MIN_MEMORY_MB {
             return Err(PlatformError::Backend(format!(
@@ -453,6 +466,16 @@ pub trait Vm: Send {
     fn connector(&self) -> Option<std::sync::Arc<dyn VsockConnect>> {
         None
     }
+    /// Returns the VM's identity, to give back in [`VmSpec::machine`] when the VM is restored.
+    /// `None` for a backend that can't save a VM's memory.
+    fn machine(&self) -> Option<Vec<u8>> {
+        None
+    }
+    /// Returns what saves the VM's memory to a file and restores it. It is used from another thread,
+    /// without the engine's lock, because it takes seconds. `None` for a backend that can't.
+    fn freezer(&self) -> Option<std::sync::Arc<dyn Freezer>> {
+        None
+    }
     /// Returns a Mac guest's identity, once the VM exists. An install makes a new one.
     fn mac_identity(&self) -> Option<MacIdentity> {
         None
@@ -508,6 +531,49 @@ pub trait Vm: Send {
         Err(PlatformError::Backend(
             "this backend cannot hand out channels".into(),
         ))
+    }
+}
+
+/// Saves a VM's memory to a file and restores it. The file holds the memory as it is, so its path
+/// has to be inside an encrypted volume.
+pub trait Freezer: Send + Sync {
+    /// Saves the memory of a paused VM to `file`, which must not exist yet. The VM stays paused.
+    fn save(&self, file: &std::path::Path) -> Result<(), PlatformError>;
+    /// Restores the memory from `file` into a new VM that was made in the same way. This takes the
+    /// place of [`Vm::start`]. The VM is paused afterwards, and [`Vm::resume`] lets it run.
+    fn restore(&self, file: &std::path::Path) -> Result<(), PlatformError>;
+    /// Ends the VM at once, whatever it is doing. A save or a restore that is under way fails.
+    fn end(&self);
+}
+
+/// Makes and opens encrypted volumes with the platform's own disk encryption, so that a VM's memory
+/// is never written plain.
+///
+/// `at` is an empty folder that only this user can enter. The secret must not be passed on where
+/// another program could see it, such as in an argument or a file.
+pub trait SealedVolumes: Send + Sync {
+    /// Makes a new volume in `file`, with room for `bytes`, and opens it at `at`.
+    fn create(
+        &self,
+        file: &std::path::Path,
+        bytes: u64,
+        secret: &str,
+        at: &std::path::Path,
+    ) -> Result<(), PlatformError>;
+    /// Opens the volume in `file` at `at`.
+    fn open(
+        &self,
+        file: &std::path::Path,
+        secret: &str,
+        at: &std::path::Path,
+    ) -> Result<(), PlatformError>;
+    /// Writes everything out and closes the volume, even if another program still uses it. It is no
+    /// error if no volume is open there.
+    fn close(&self, at: &std::path::Path) -> Result<(), PlatformError>;
+    /// Returns whether this computer is locked. macOS saves a VM's memory then, but refuses to
+    /// restore it.
+    fn locked(&self) -> bool {
+        false
     }
 }
 

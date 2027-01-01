@@ -64,7 +64,7 @@ list.
 {{shows}}
 
 A Space is named by its id from `show spaces`, or by its name where only one has it. It is
-*running* or *stopped*. What an answer leaves out it says in `not_shown`: some Spaces, and the
+*running*, *paused* (as it was left, and sealed: starting it carries on) or *stopped*. What an answer leaves out it says in `not_shown`: some Spaces, and the
 websites of some, are only ever their person's to see. So never say that something does not exist
 because you were not shown it.
 

@@ -127,6 +127,15 @@ pub fn profile(spec: &VmSpec, log_dir: &Path) -> String {
         "(allow file-read* (subpath \"/System\") (subpath \"/usr/lib\") (subpath \"/private/var/db/dyld\") (subpath \"/Library/Apple\"))".into(),
         format!("(allow file-read* file-write* (literal {}))", quote(&console(&real(log_dir), &spec.space))),
     ];
+    // The folder that the VM's memory is saved to, which exists only during a pause or a resume. The
+    // framework opens the file in the VM's own process, so this process hands that one an extension.
+    if let Some(d) = &spec.pause_dir {
+        let parent = d.parent().map(real).unwrap_or_default();
+        let d = quote(&parent.join(d.file_name().unwrap_or_default()));
+        rules.push(format!(
+            "(allow file-read* file-write* file-issue-extension (literal {d}) (subpath {d}))"
+        ));
+    }
     // The guest's own files, and for a Mac everything its window and its install need.
     match &spec.mac {
         None => rules.push(format!(

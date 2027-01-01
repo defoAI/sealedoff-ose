@@ -115,7 +115,7 @@ pub(super) async fn new_throwaway(app: Shared<'_>, app_id: Option<String>) -> Re
         d.throwaway(app_id.as_deref(), None).map_err(|e| {
             eprintln!(
                 "SealedOff: a throwaway did not open: {}",
-                super::errors::for_log(&e)
+                sealedoff_desktop_macos::for_log(&e)
             );
             explain(e)
         })
