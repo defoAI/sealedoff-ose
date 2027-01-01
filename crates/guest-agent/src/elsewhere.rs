@@ -34,7 +34,7 @@ pub const OPEN_DIR: &str = "/run/sealedoff";
 /// The socket on which the agent listens for the opener.
 pub const OPEN_SOCKET: &str = "/run/sealedoff/open.sock";
 /// Where files given to a Space are saved: the Downloads folder of its home.
-pub const DOWNLOADS: &str = "/root/Downloads";
+pub const DOWNLOADS: &str = "/home/user/Downloads";
 /// The system's list of default handlers. It is on the root disk, which is thrown away at every
 /// start.
 pub const MIMEAPPS: &str = "/etc/xdg/mimeapps.list";
@@ -340,20 +340,20 @@ mod tests {
         }
         assert!(text.contains("MimeType=") && text.ends_with(";\n"));
         assert_eq!(
-            exec_with(&d.exec, "/root/a b.pdf"),
-            [AGENT, "open", "/root/a b.pdf"]
+            exec_with(&d.exec, "/home/user/a b.pdf"),
+            [AGENT, "open", "/home/user/a b.pdf"]
         );
     }
 
     #[test]
     fn the_opener_takes_paths_file_uris_and_web_links_only() {
         assert_eq!(
-            target("/root/Documents/invoice.pdf"),
-            Some(Target::File("/root/Documents/invoice.pdf".into()))
+            target("/home/user/Documents/invoice.pdf"),
+            Some(Target::File("/home/user/Documents/invoice.pdf".into()))
         );
         assert_eq!(
-            target("file:///root/My%20Files/a%C3%A9.pdf"),
-            Some(Target::File("/root/My Files/aé.pdf".into()))
+            target("file:///home/user/My%20Files/a%C3%A9.pdf"),
+            Some(Target::File("/home/user/My Files/aé.pdf".into()))
         );
         assert_eq!(
             target("file://localhost/etc/hosts"),
@@ -420,8 +420,8 @@ mod tests {
     #[test]
     fn exec_field_codes_take_the_file_or_link() {
         assert_eq!(
-            exec_with("evince %U", "/root/Downloads/a.pdf"),
-            ["evince", "/root/Downloads/a.pdf"]
+            exec_with("evince %U", "/home/user/Downloads/a.pdf"),
+            ["evince", "/home/user/Downloads/a.pdf"]
         );
         assert_eq!(
             exec_with(r#""/opt/My App/run" --name %c -i %i %f %u 100%%"#, "/x"),

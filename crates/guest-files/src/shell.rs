@@ -40,7 +40,7 @@ use sealedoff_guest_files::canvas::Canvas;
 use sealedoff_guest_files::commands::CommandLine;
 use sealedoff_guest_files::language::Language;
 use sealedoff_guest_files::text::Fonts;
-use sealedoff_guest_files::{ensure_home_folders, parse_args, view, words, HOME};
+use sealedoff_guest_files::{ensure_home_folders, in_home, parse_args, view, words, HOME};
 use sealedoff_protocol::evdev::{self, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT};
 
 /// The app's id, by which the agent knows Files too (`FILES_ID` in `crates/guest-agent`).
@@ -636,7 +636,10 @@ fn wait(fd: std::os::fd::BorrowedFd, timeout: Duration) -> bool {
 /// closed.
 pub fn main() {
     let start = match parse_args(std::env::args_os().skip(1)) {
-        Ok(s) => s,
+        Ok(mut s) => {
+            s.at = s.at.map(in_home);
+            s
+        }
         Err(e) => {
             eprintln!("usage: sealedoff-guest-files [--at <folder>] [--select <name>]: {e}");
             std::process::exit(2);

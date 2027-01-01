@@ -583,6 +583,8 @@
  "filesApp.folder.documents": "Documentos",
  "filesApp.folder.downloads": "Downloads",
  "filesApp.folder.pictures": "Imagens",
+ "filesApp.folder.music": "Músicas",
+ "filesApp.folder.videos": "Vídeos",
  "filesApp.folder.desktop": "Mesa",
  "filesApp.menu.file": "Arquivo",
  "filesApp.open": "Abrir",

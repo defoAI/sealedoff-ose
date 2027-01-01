@@ -567,6 +567,8 @@
  "filesApp.folder.documents": "文稿",
  "filesApp.folder.downloads": "下载",
  "filesApp.folder.pictures": "图片",
+ "filesApp.folder.music": "音乐",
+ "filesApp.folder.videos": "视频",
  "filesApp.folder.desktop": "桌面",
  "filesApp.menu.file": "文件",
  "filesApp.open": "打开",

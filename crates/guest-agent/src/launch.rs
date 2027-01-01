@@ -125,6 +125,13 @@ fn spawn_with(argv: &[String], env: &[(&str, &str)]) -> Result<(), String> {
     }
     cmd.envs(env.iter().copied());
     if crate::user::has_home() {
+        // Before the first app of a run, the home gets the folders a home has. A VM that only packs
+        // or unpacks a home, and an appliance, start no app, and their disks stay as they are. The
+        // user may have put a link where a folder belongs, so it is done with the user's rights.
+        static FURNISHED: std::sync::Once = std::sync::Once::new();
+        FURNISHED.call_once(|| {
+            let _ = as_user(|| sealedoff_protocol::guest::furnish(std::path::Path::new(HOME)));
+        });
         crate::user::run_as_user(&mut cmd);
     }
     cmd.start_alone().map_err(|e| e.to_string())

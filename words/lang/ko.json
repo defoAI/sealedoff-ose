@@ -567,6 +567,8 @@
  "filesApp.folder.documents": "문서",
  "filesApp.folder.downloads": "다운로드",
  "filesApp.folder.pictures": "그림",
+ "filesApp.folder.music": "음악",
+ "filesApp.folder.videos": "비디오",
  "filesApp.folder.desktop": "데스크탑",
  "filesApp.menu.file": "파일",
  "filesApp.open": "열기",

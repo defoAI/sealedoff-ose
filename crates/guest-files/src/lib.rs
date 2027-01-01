@@ -3,7 +3,7 @@
 
 //! Files, the file manager app in every Space: everything but its connection to Wayland.
 //!
-//! Files shows the home of the Space's user (`/root`, shown as "Home") in one window: a menu bar
+//! Files shows the home of the Space's user (`/home/user`, shown as "Home") in one window: a menu bar
 //! with **File**, a toolbar (Back, Up and the path as a breadcrumb), a sidebar of places, the list,
 //! and a status bar. It draws every pixel itself, without a toolkit, so its menus are drawn inside
 //! the window too. Nothing in this library needs Wayland, so its tests run on any computer.
@@ -53,28 +53,24 @@ pub mod words;
 /// the Space's user, so it reaches nothing that the user could not.
 pub use sealedoff_protocol::guest::HOME;
 
-/// The folders that Files makes in the home when they are missing, in the sidebar's order.
-pub const STANDARD_FOLDERS: [&str; 4] = ["Documents", "Downloads", "Pictures", "Desktop"];
+/// The folders that every home has, in the sidebar's order.
+pub use sealedoff_protocol::guest::HOME_FOLDERS as STANDARD_FOLDERS;
 
 /// The folder where files sent from other Spaces arrive. The sidebar shows it only when it exists.
 /// On disk it has this name in every language; [`words::home_folder`] gives the name to show.
 pub use sealedoff_protocol::INCOMING as FROM_OTHER_SPACES;
 
-/// Makes the standard folders in `home` (mode 0755) when they are missing. A file or a link that
-/// has the name of one is left alone. A folder that cannot be made is skipped.
-pub fn ensure_home_folders(home: &std::path::Path) {
-    for name in STANDARD_FOLDERS {
-        let path = home.join(name);
-        if std::fs::symlink_metadata(&path).is_ok() {
-            continue;
-        }
-        let mut builder = std::fs::DirBuilder::new();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::DirBuilderExt;
-            builder.mode(0o755);
-        }
-        let _ = builder.create(&path);
+/// Makes the standard folders in `home` when they are missing. The agent does so before the first
+/// app of a run starts; Files does it again when it opens, for a folder that was deleted since.
+pub use sealedoff_protocol::guest::furnish as ensure_home_folders;
+
+/// Returns `path` as a path below the home. A path below the home's old place, which still leads
+/// there, is one that an app of an older Space may name; Files compares paths as text, so it has to
+/// be told that the two are one place.
+pub fn in_home(path: std::path::PathBuf) -> std::path::PathBuf {
+    match path.strip_prefix(sealedoff_protocol::guest::OLD_HOME) {
+        Ok(rest) => std::path::Path::new(HOME).join(rest),
+        Err(_) => path,
     }
 }
 
@@ -174,15 +170,28 @@ mod tests {
         ensure_home_folders(d.path());
     }
 
+    /// A path below the home's old place is the same place below the home; any other is unchanged.
+    #[test]
+    fn the_old_home_is_the_home() {
+        let p = |s: &str| in_home(s.into());
+        assert_eq!(
+            p("/root/Documents/a b"),
+            std::path::Path::new("/home/user/Documents/a b")
+        );
+        assert_eq!(p("/root"), std::path::Path::new("/home/user"));
+        assert_eq!(p("/home/user/x"), std::path::Path::new("/home/user/x"));
+        assert_eq!(p("/rooted/x"), std::path::Path::new("/rooted/x"));
+    }
+
     /// Both arguments are read, and a wrong command line is refused.
     #[test]
     fn arguments() {
         let a = |v: &[&str]| parse_args(v.iter().map(OsString::from));
         assert_eq!(a(&[]).unwrap(), Start::default());
-        let s = a(&["--at", "/root/Documents", "--select", "a b.pdf"]).unwrap();
+        let s = a(&["--at", "/home/user/Documents", "--select", "a b.pdf"]).unwrap();
         assert_eq!(
             s.at.as_deref(),
-            Some(std::path::Path::new("/root/Documents"))
+            Some(std::path::Path::new("/home/user/Documents"))
         );
         assert_eq!(s.select, Some(OsString::from("a b.pdf")));
         assert!(a(&["--at", "Documents"]).is_err());

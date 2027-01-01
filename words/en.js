@@ -665,6 +665,8 @@
     'filesApp.folder.documents': 'Documents',
     'filesApp.folder.downloads': 'Downloads',
     'filesApp.folder.pictures': 'Pictures',
+    'filesApp.folder.music': 'Music',
+    'filesApp.folder.videos': 'Videos',
     'filesApp.folder.desktop': 'Desktop',
     'filesApp.menu.file': 'File',
     'filesApp.open': 'Open',

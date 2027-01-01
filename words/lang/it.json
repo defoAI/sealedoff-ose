@@ -583,6 +583,8 @@
  "filesApp.folder.documents": "Documenti",
  "filesApp.folder.downloads": "Download",
  "filesApp.folder.pictures": "Immagini",
+ "filesApp.folder.music": "Musica",
+ "filesApp.folder.videos": "Video",
  "filesApp.folder.desktop": "Scrivania",
  "filesApp.menu.file": "File",
  "filesApp.open": "Apri",

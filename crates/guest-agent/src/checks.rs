@@ -69,7 +69,7 @@ pub(crate) fn argv(id: &str) -> Option<Vec<String>> {
 /// The "check" that runs a script a test brought into the home, as an app would run it.
 const SCRIPT_CHECK: &str = "dev.sealedoff.script-check";
 /// The script, which comes in as a project called `check`.
-const SCRIPT: &str = "/root/projects/check/run.sh";
+const SCRIPT: &str = "/home/user/projects/check/run.sh";
 
 /// Runs the test's script as the Space's user, waits until it ends, and returns the end of what it
 /// printed.
@@ -80,7 +80,7 @@ fn script() -> Done {
         .env("PATH", crate::sys::PATH)
         .env("DOCKER_HOST", "unix:///run/docker.sock")
         .env("XDG_RUNTIME_DIR", "/run")
-        .current_dir("/root/projects/check");
+        .current_dir("/home/user/projects/check");
     crate::user::run_as_user(&mut cmd);
     let out = cmd.run_for_output().map_err(|e| e.to_string())?;
     let said = String::from_utf8_lossy(&out.stdout).into_owned();

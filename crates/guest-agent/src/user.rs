@@ -149,6 +149,31 @@ pub fn take_home(home: &Path) {
     let _ = fs::set_permissions(home, fs::Permissions::from_mode(0o700));
 }
 
+/// Makes `old`, where the home was before, a link to `home`. Apps of Spaces made then have written
+/// the old path into their files, and each of those paths still has to lead to the same file.
+///
+/// A folder at `old` is the system's own, on the disk that is thrown away at every start, and the
+/// home used to cover it. It is deleted, but only if it is on the disk of `system`: a disk mounted
+/// there could be somebody's files. Returns whether `old` leads to `home` afterwards.
+pub fn keep_old_path(old: &Path, home: &Path, system: &Path) -> bool {
+    match fs::symlink_metadata(old) {
+        Ok(m) if m.file_type().is_symlink() => {
+            return fs::read_link(old).is_ok_and(|to| to == home)
+        }
+        Ok(m) if m.is_dir() => {
+            if !fs::symlink_metadata(system).is_ok_and(|s| s.dev() == m.dev()) {
+                return false;
+            }
+            let _ = fs::remove_dir_all(old);
+        }
+        Ok(_) => {
+            let _ = fs::remove_file(old);
+        }
+        Err(_) => {}
+    }
+    std::os::unix::fs::symlink(home, old).is_ok()
+}
+
 /// Gives one path to the user. Of a link, the link itself is given, not what it points at.
 pub fn give(path: &Path) {
     let _ = std::os::unix::fs::lchown(path, Some(UID), Some(GID));
@@ -546,10 +571,38 @@ mod tests {
         assert!(!is_the_users(""));
     }
 
+    /// The system's own folder at the old path becomes a link to the home, once. A folder on
+    /// another disk is never deleted.
+    #[test]
+    fn the_old_path_leads_to_the_home() {
+        let top = std::env::temp_dir().join(format!("sealedoff-old-path-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&top);
+        let (old, home) = (top.join("root"), top.join("home/user"));
+        fs::create_dir_all(&home).unwrap();
+        fs::create_dir_all(old.join("sub")).unwrap();
+        fs::write(old.join(".profile"), "the system's").unwrap();
+        // `/dev` is on another disk than the temporary folder, as a mounted home would be.
+        assert!(!keep_old_path(&old, &home, Path::new("/dev")));
+        assert!(old.join(".profile").is_file());
+        assert!(keep_old_path(&old, &home, &top));
+        assert!(
+            keep_old_path(&old, &home, &top),
+            "a second time changes nothing"
+        );
+        assert_eq!(fs::read_link(&old).unwrap(), home);
+        fs::write(home.join("a.txt"), "kept").unwrap();
+        assert_eq!(fs::read_to_string(old.join("a.txt")).unwrap(), "kept");
+        // A link to another place is left alone, and is said not to lead home.
+        fs::remove_file(&old).unwrap();
+        std::os::unix::fs::symlink(&top, &old).unwrap();
+        assert!(!keep_old_path(&old, &home, &top));
+        fs::remove_dir_all(&top).unwrap();
+    }
+
     #[test]
     fn the_account_is_added_once() {
         let once = passwd_with_user(PASSWD);
-        assert!(once.ends_with("user:x:1000:1000:user:/root:/bin/sh\n"));
+        assert!(once.ends_with("user:x:1000:1000:user:/home/user:/bin/sh\n"));
         assert_eq!(passwd_with_user(&once), once);
         assert!(passwd_with_user("root:x:0:0::/root:/bin/sh").contains("/bin/sh\nuser:"));
         let shadow = shadow_with_user("root:*::0:::::\n");
