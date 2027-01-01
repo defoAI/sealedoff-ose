@@ -218,7 +218,7 @@ impl SpaceManager {
         if r.blocked.contains(&name) {
             return Ok(());
         }
-        if r.blocked.len() >= sealedoff_netbroker::MAX_BLOCKED {
+        if r.blocked.len() >= crate::firewall::MAX_SITES {
             return Err(EngineError::TooMany("blocked websites"));
         }
         let before = r.clone();
@@ -306,15 +306,7 @@ impl SpaceManager {
     /// SealedOff ends.
     fn apply_blocked(&mut self, id: &str, before: crate::SpaceRecord) -> Result<(), EngineError> {
         let saved = self.save_change(id, before);
-        let names = self.record(id)?.blocked.clone();
-        if let Some(run) = self.running.get(id) {
-            if let Some(c) = &run.chain {
-                c.block(names.clone());
-            }
-            if let Some(n) = &run.net {
-                n.block(names);
-            }
-        }
+        self.judge_space(id);
         saved
     }
 

@@ -44,13 +44,14 @@ cargo build -q --release --locked -p sealedoff-host --bin sealedoff-engine
 cargo build -q --release --locked -p sealedoff-hv-apple --bin sealedoff-vmm
 cargo build -q --release --locked -p sealedoff-platform-macos --bin sealedoff-window
 cargo build -q --release --locked -p sealedoff-sound-macos --bin sealedoff-play
+cargo build -q --release --locked -p sealedoff-net-macos --bin sealedoff-net
 cargo build -q --release --locked -p sealedoff-listen-macos --bin sealedoff-listen
 cargo build -q --release --locked -p sealedoff-ask
 
 # Put the bundle together. `cp -c` makes clones, so that the image's sparse disks of 8 GB take no more room.
 rm -rf "$APP" && mkdir -p "$APP/Contents/MacOS" "$R/space"
 cp -c target/release/sealedoff-engine "$APP/Contents/MacOS/sealedoff-engine"
-for p in vmm play ask; do cp -c "target/release/sealedoff-$p" "$R/sealedoff-$p"; done
+for p in vmm net play ask; do cp -c "target/release/sealedoff-$p" "$R/sealedoff-$p"; done
 cp -c "$K/image.pub" "$R/image.pub"
 for f in Image initramfs.cpio manifest.json base.img private.img; do cp -c "$I/$f" "$R/space/$f"; done
 cp LICENSE NOTICE.md crates/host/legal/third-party.txt "$R/"

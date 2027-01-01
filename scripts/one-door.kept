@@ -10,6 +10,7 @@ listens | crates/engine/src/appliances/test_server.rs | UdpSocket::bind("127.0.0
 listens | crates/netbroker/src/datagrams.rs | UdpSocket::bind("0.0.0.0:0") | a Space's own datagrams going out, read only from whom it wrote to
 listens | crates/netbroker/src/stand_ins.rs | UdpSocket::bind("127.0.0.1:0") | the VPN test server of the developer CLI: compiled with the feature test-hooks alone, which no release turns on
 listens | crates/netbroker/src/dns/resolve.rs | UdpSocket::bind("0.0.0.0:0") | one question to the Mac's name server, and its answer
+listens | crates/net-macos/examples/hostile.rs | UdpSocket::bind("0.0.0.0:0") | the same stand-in: that it can't send anything is what is tested
 hears | crates/platform-macos/src/lockwatch.m | *dist = | the Mac locked: it only closes and ends; nothing that does work hangs on it
 hears | crates/platform-macos/src/lockwatch.m | postNotificationName:gScreenLocked | for the test that the line above is heard: under a name of the test's own, which no other program hears
 hears | crates/platform-macos/src/windowhost.m | selector:@selector(changed:) | the Mac's keyboard layout changed: Spaces type with it too
@@ -22,6 +23,8 @@ starts | crates/host/src/renew.rs | "/usr/bin/codesign" | the Mac's own check of
 starts | crates/host/src/renew.rs | Command::new(engine_in(app) | a small program of the newer SealedOff, after its signature was checked: it connects to nothing, and ends at once
 starts | crates/host/src/renew.rs | "/usr/bin/hdiutil" | opens and closes that disk image, after its hash and its signature were checked
 starts | crates/git-macos/src/lib.rs | Command::new(program) | our own program for one connection to GitHub, by its full path in the app, with nothing in its environment
+starts | crates/net-keeper/src/apart.rs | Command::new(&self.path) | our own program for one Space's network, by its full path in the app, with nothing in its environment; it shuts itself in
+starts | crates/net-macos/examples/hostile.rs | process::Command::new("/bin/ls") | a test's stand-in for a network program that was taken over: that it can't start anything is what is tested, and nothing ships it
 starts | crates/listen-macos/src/listen.rs | "/usr/bin/true" | a test build of the microphone's app checks that it can start nothing
 starts | crates/platform-macos/src/files.rs | "/usr/bin/open" | shows a file that arrived in Downloads or SealedOff's own folder, opens System Settings at the microphone, and the Help menu: the manual in the Mac's browser, or a mail to support
 reads | crates/api/src/lib.rs | "SEALEDOFF_APP_SOCK" | a debug build only

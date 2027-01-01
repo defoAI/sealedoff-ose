@@ -46,7 +46,7 @@ pub use test_server::VpnTestServer;
 pub(crate) use crate::session::CONTROL_PORT;
 use crate::EngineError;
 use sealedoff_netbroker::{Policy, Transport};
-use sealedoff_protocol::{ApplianceRole, NetRules};
+use sealedoff_protocol::ApplianceRole;
 use serde::{Deserialize, Serialize};
 
 /// The stock template a Tor gateway is built from (`tor` and `curl` on the signed base).
@@ -93,7 +93,7 @@ pub enum ApplianceKind {
     Vpn,
     /// Lets out only what every firewall of the Space allows. Always first in a chain, where names
     /// and real addresses can still be seen. It is not named in a record's [`Internet`]: a Space has
-    /// it when its record names firewalls ([`crate::SpaceRecord::chain`]).
+    /// it before any other, and by itself for *A stronger wall* ([`crate::SpaceRecord::chain`]).
     Firewall,
 }
 
@@ -225,7 +225,7 @@ pub enum BadChain {
     Twice,
     #[error("Pi-hole goes before Tor: after it there are no names to check")]
     PiHoleAfterTor,
-    #[error("a Space gets its firewalls by their names, and they always come first")]
+    #[error("a Space has its firewall by itself, and it always comes first")]
     Firewall,
 }
 
@@ -289,15 +289,6 @@ impl Internet {
 /// reordered.
 pub fn vm_name(space: &str, kind: ApplianceKind) -> String {
     format!("{space}.{}", kind.key())
-}
-
-/// Returns the rules that the appliance nearest the Space enforces, taken from the Space's own
-/// policy.
-pub fn rules_of(p: &Policy) -> NetRules {
-    match p {
-        Policy::Allowlist(n) => NetRules::Allowlist(n.clone()),
-        Policy::Direct | Policy::Addresses | Policy::Endpoints(_) => NetRules::Direct,
-    }
 }
 
 // What the screen shows.

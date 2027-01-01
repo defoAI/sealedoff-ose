@@ -26,6 +26,7 @@
 //!   makes the new disks, and `stop.rs` pauses.
 
 use crate::appliances::{ApplianceKind, Internet};
+use crate::firewall::MAX_SITES;
 use crate::kinds::Kind;
 use crate::{now, EngineError, SpaceManager, SpaceRecord};
 use sealedoff_policy::{Endpoint, Network, Settings, Unlock};
@@ -94,18 +95,12 @@ pub(crate) fn keep_protection(t: &mut SpaceRecord, s: &SpaceRecord) {
             t.blocked.push(b.clone());
         }
     }
-    // It goes through the firewalls of both.
-    for f in &s.firewalls {
-        if !t.firewalls.contains(f) {
-            t.firewalls.push(f.clone());
-        }
-    }
+    // Both hold it back exactly as they are. The lists above are for the screen.
+    t.limits.push(s.as_limit());
     t.internet = stricter_way(&t.internet, &s.internet);
-    // A network broker holds only so many blocked names and would let the rest through, so with
-    // more names there is no internet at all. The same holds for its firewalls.
-    let too_many = t.blocked.len() > sealedoff_netbroker::MAX_BLOCKED
-        || t.firewalls.len() > crate::firewalls::MAX_IN_PATH;
-    if too_many && t.internet != Internet::Airgapped {
+    t.wall |= s.wall;
+    // A list holds only so many names, so with more there is no internet at all.
+    if t.blocked.len() > MAX_SITES && t.internet != Internet::Airgapped {
         t.internet = Internet::Off;
     }
     if !t.internet.appliances().contains(&ApplianceKind::Vpn) {
@@ -305,7 +300,9 @@ impl SpaceManager {
             // What Incognito blocks, and what its Pi-hole lets through. What the source Space's
             // Pi-hole lets through is never taken over.
             blocked: r.blocked.clone(),
-            firewalls: r.firewalls.clone(),
+            follow: r.follow,
+            wall: r.wall,
+            limits: vec![r.as_limit()],
             pihole_allowed: r.pihole_allowed.clone(),
             // What the user chose for Incognito.
             size: r.size,
@@ -693,7 +690,7 @@ mod tests {
         let many = |tag: &str, n: usize| (0..n).map(|i| format!("{tag}{i}.example")).collect();
         let mut t = record(Kind::Incognito);
         t.protection = Level::Everyday.settings();
-        t.blocked = many("a", sealedoff_netbroker::MAX_BLOCKED - 1);
+        t.blocked = many("a", MAX_SITES - 1);
         let mut s = t.clone();
         t.throwaway = true;
         s.blocked = many("b", 1);

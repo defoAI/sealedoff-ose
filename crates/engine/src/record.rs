@@ -96,10 +96,24 @@ pub struct SpaceRecord {
     /// Names the Space never reaches, with their subdomains ("Block … in …").
     #[serde(default)]
     pub blocked: Vec<String>,
-    /// The ids of the firewalls it goes through. All of them have to allow a connection, so their
-    /// order says nothing.
+    /// Its exact rules, in the order they are judged.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub firewalls: Vec<String>,
+    pub rules: Vec<sealedoff_firewall::Rule>,
+    /// Whether what is blocked for every Space is blocked here too.
+    #[serde(default = "follows", skip_serializing_if = "is_followed")]
+    pub follow: bool,
+    /// Whether a small virtual machine in front of it enforces its rules, and not a process on the
+    /// Mac. With Tor, a VPN or Pi-hole that is so anyway.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wall: bool,
+    /// Its lists are read as they are now: the website named most exactly wins. False in a record from
+    /// before, where a block always won.
+    #[serde(default)]
+    pub exact_wins: bool,
+    /// Other rules that hold for it too: for a throwaway those of the Spaces it comes from, and for a
+    /// Space whose change could not be saved those it had.
+    #[serde(skip)]
+    pub limits: Vec<crate::firewall::Limit>,
     /// Names, with their subdomains, that its Pi-hole lets through although a blocklist holds them.
     #[serde(default)]
     pub pihole_allowed: Vec<String>,
@@ -210,7 +224,11 @@ impl SpaceRecord {
             throwaway: false,
             opened_for: None,
             blocked: Vec::new(),
-            firewalls: Vec::new(),
+            rules: Vec::new(),
+            follow: true,
+            wall: false,
+            exact_wins: true,
+            limits: Vec::new(),
             pihole_allowed: Vec::new(),
             keys_bound: true,
             key_mark: None,
@@ -234,14 +252,16 @@ impl SpaceRecord {
         }
     }
 
-    /// Returns the appliances between the Space and the internet, nearest the Space first: one for
-    /// its firewalls, if it has any, then those of its way to the internet.
+    /// Returns the appliances between the Space and the internet, nearest the Space first: its
+    /// firewall and those of its way to the internet. None if a process on the Mac carries its
+    /// network.
     pub fn chain(&self) -> Vec<appliances::ApplianceKind> {
-        let firewall = match self.internet {
-            appliances::Internet::Off | appliances::Internet::Airgapped => None,
-            _ => (!self.firewalls.is_empty()).then_some(appliances::ApplianceKind::Firewall),
-        };
+        use appliances::{ApplianceKind, Internet};
         let more = self.internet.appliances().iter().copied();
+        let online = !matches!(self.internet, Internet::Off | Internet::Airgapped);
+        // A Mac Space has no agent that could check a machine in front of it.
+        let wall = self.wall && online && !self.is_mac();
+        let firewall = (wall || more.len() > 0).then_some(ApplianceKind::Firewall);
         firewall.into_iter().chain(more).collect()
     }
 
@@ -294,6 +314,8 @@ impl SpaceRecord {
         }
         // Nothing that was allowed one by one is kept.
         self.allowlist.clear();
+        self.rules.retain(|r| !r.action.allows());
+        self.follow = true;
         self.pihole_allowed.clear();
         self.links_to_throwaway = false;
         self.keep_running = false;
@@ -338,8 +360,8 @@ impl SpaceRecord {
         r.pihole_allowed.retain(|n| now.pihole_allowed.contains(n));
         let more = now.blocked.iter().filter(|n| !self.blocked.contains(n));
         r.blocked.extend(more.cloned());
-        let more = now.firewalls.iter().filter(|f| !self.firewalls.contains(f));
-        r.firewalls.extend(more.cloned());
+        // Its rules are those of before, and those it was to have hold besides.
+        r.limits.push(now.as_limit());
         if now.internet == appliances::Internet::Off && !self.airgapped() {
             r.internet = appliances::Internet::Off;
         }
@@ -404,6 +426,15 @@ impl SpaceRecord {
     pub fn level(&self) -> Option<Level> {
         self.protection.preset()
     }
+}
+
+/// What a record says that doesn't mention the rules for every Space.
+fn follows() -> bool {
+    true
+}
+
+fn is_followed(b: &bool) -> bool {
+    *b
 }
 
 /// Reads a record's settings, or the level that a record from an earlier version has in their

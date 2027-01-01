@@ -297,43 +297,34 @@ fn a_spaces_word_on_its_memory_is_bounded() {
     assert!(!closed("<b>") && !closed("a\nb") && !closed(&"a".repeat(33)));
 }
 
-/// The lists of a Space's firewalls fit a frame when they are as large as they may be, and are
-/// refused beyond that. A line that says something else than a rule can is not read at all.
+/// A Space's rules fit a frame when both its lists and those for every Space are full, and are refused
+/// beyond the limit. A rule that says something else than a rule can is not read at all.
 #[test]
-fn a_space_s_firewalls_hold_their_limits_and_fit_a_frame() {
-    use sealedoff_firewall::{Action, Line, List};
-    let list = |n: usize, to: &str| List {
-        lines: vec![
-            Line {
-                action: Action::Block,
-                to: to.parse().unwrap(),
-                ports: "443".parse().unwrap(),
-            };
-            n
-        ],
-        start: Action::Allow,
+fn a_space_s_rules_hold_their_limit_and_fit_a_frame() {
+    use sealedoff_firewall::{Reach, Rules};
+    use sealedoff_protocol::{read_rules, rules_for_firewall};
+    let names = |w: &str| {
+        (0..512)
+            .map(|n| format!("{w}{n}.tracker.example.net"))
+            .collect()
     };
-    let send = |lists: Vec<List>| HostMsg::ApplianceFirewalls { lists };
-    let full = send(vec![list(MAX_FIREWALL_LINES / 8, "tracker.example.net"); 8]);
+    let mut r = Rules::new(Reach::Listed);
+    (r.allow, r.block, r.every.block) = (names("a"), names("b"), names("c"));
+    let text = rules_for_firewall(&r).unwrap();
+    assert_eq!(read_rules(&text), Some(r.clone()));
+    let full = HostMsg::ApplianceFirewalls { rules: text };
     assert_eq!(full.validate(), Ok(()));
-    let bytes = encode(&full).unwrap();
     let mut d = Decoder::<HostMsg>::new();
-    d.push(&bytes);
+    d.push(&encode(&full).unwrap());
     assert_eq!(d.next_msg().unwrap(), Some(full));
-    assert!(send(vec![list(1, "a.example"); 9]).validate().is_err());
-    assert!(send(vec![list(MAX_FIREWALL_LINES + 1, "a.example")])
-        .validate()
-        .is_err());
-    let long = format!("{}.example", vec!["a".repeat(60); 4].join("."));
-    assert!(
-        send(vec![list(400, &long)]).validate().is_err(),
-        "too much text"
-    );
-    // The same bytes with a space in the name.
-    let at = bytes.windows(7).position(|w| w == b"tracker").unwrap();
-    let mut bad = bytes;
-    bad[at + 2] = b' ';
-    let mut d = Decoder::<HostMsg>::new();
-    d.push(&bad);
-    assert!(d.next_msg().is_err());
+    r.limits = vec![r.clone()];
+    assert_eq!(rules_for_firewall(&r), None, "too long");
+    for bad in [
+        "",
+        "{}",
+        r#"{"reach":"any","allow":[],"block":[],"rules":[{"action":"block","to":"a b","ports":"443"}],"every":{}}"#,
+    ] {
+        let m = HostMsg::ApplianceFirewalls { rules: bad.into() };
+        assert!(m.validate().is_err(), "{bad}");
+    }
 }

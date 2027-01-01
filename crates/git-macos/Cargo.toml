@@ -10,6 +10,7 @@ publish.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 sealedoff-git-gate = { path = "../git-gate" }
+sealedoff-shut-in-macos = { path = "../shut-in-macos" }
 libc = "0.2"
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "ring"] }
 serde = { version = "1", features = ["derive"] }

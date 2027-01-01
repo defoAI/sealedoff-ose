@@ -242,6 +242,11 @@ pub(crate) fn open_engine() -> Result<(SpaceManager, bool, PathBuf), Box<dyn std
     m.set_sound_host(crate::journeys::heard(sealedoff_sound_macos::PlayHost {
         program: shipped("sealedoff-play", "target/release/sealedoff-play")?,
     }));
+    // Each Space's network is carried by a process of its own, which can do nothing else.
+    m.set_net_host(std::sync::Arc::new(sealedoff_net_keeper::Program {
+        path: shipped("sealedoff-net", "target/release/sealedoff-net")?,
+        memory: |pid| sealedoff_hypervisor::usage::process_usage(pid).map(|u| u.resident),
+    }));
     m.output_is(crate::output::now());
     // The apps in Spaces are told this language, region and time zone, unless a Space has its own.
     let (tag, region, zone) = sealedoff_platform_macos::language::own();

@@ -469,14 +469,10 @@ pub fn host_samples() -> Vec<HostMsg> {
         HostMsg::AppliancePause { secs: 60 },
         HostMsg::ApplianceStopped,
         HostMsg::ApplianceFirewalls {
-            lists: vec![sealedoff_firewall::List {
-                lines: vec![sealedoff_firewall::Line {
-                    action: sealedoff_firewall::Action::Allow,
-                    to: "*.client.example".parse().unwrap(),
-                    ports: "443, 8000-8100".parse().unwrap(),
-                }],
-                start: sealedoff_firewall::Action::Block,
-            }],
+            rules: sealedoff_protocol::rules_for_firewall(&sealedoff_firewall::Rules::new(
+                sealedoff_firewall::Reach::Listed,
+            ))
+            .unwrap(),
         },
         HostMsg::KitFiles {
             write: vec![KitFile {

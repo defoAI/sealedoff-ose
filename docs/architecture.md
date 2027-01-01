@@ -25,6 +25,7 @@ flowchart TB
         end
         WIN["sealedoff-window<br/>one per app of a Space"]
         PLAY["sealedoff-play<br/>one per Space that plays"]
+        NETP["sealedoff-net<br/>one per Space, can open nothing"]
         LISTEN["sealedoff-listen<br/>only while a Space hears the microphone"]
         ASK["sealedoff-ask<br/>an assistant's tool"]
         VMM["sealedoff-vmm<br/>one per VM, sandboxed, no key"]
@@ -69,6 +70,7 @@ flowchart TB
 | Apple's `com.apple.Virtualization.VirtualMachine` | VM | The VM's memory | What Apple gives it |
 | `sealedoff-window` | App of a Space that is open | A read-only view of that Space's display memory | Draw windows, say which keys and clicks it saw |
 | `sealedoff-play` | Space that plays | That Space's sound samples | Play |
+| `sealedoff-net` | Space that is open and has no appliance | That Space's traffic, and its rules | Nothing but ask the engine for a name or a connection |
 | `sealedoff-listen` | Space that is let listen | What the microphone hears, while it hears it | Open the microphone; no other program has that right |
 | `sealedoff-ask` | Assistant's session, or command | Nothing | Connect to the engine, when its person has turned that on |
 
@@ -83,7 +85,7 @@ draws, plays or carries; none of them believes what a guest says of itself.
 | **Linux windows** | A compositor in each Space (Smithay) draws every app window into memory the Mac owns, and says over vsock what changed; the Mac draws that memory with Metal in a native window, inside a frame and tag of its own. Menus stay inside their window. There is no 3D acceleration in a Space: apps draw on the processor |
 | **Disks** | Raw images encrypted by the engine (AES-256-XTS, each 4 KiB sector), served to the VM as a network block device on a Unix socket in `/tmp/sealedoff-<uid>` (0700), only to that Space's own VM process and under a secret name made at each start. A Space has two: a **root**, a throwaway layer over its template's checked image, new at every start; and its **home**, which is kept |
 | **Keys** | Each Space's key is wrapped for a Secure Enclave key, bound to that Space; Touch ID or the Mac's password unwraps it. It is also sealed to the master password and the recovery key, unless the Space has a password of its own. Records that decide trust are sealed under a key the chip computes |
-| **Network** | No VM touches the Mac's network. Each VM's network card is a link the engine serves with a userspace stack: DHCP and DNS answered, TCP ended and made again from the Mac under the Space's rules. With a firewall, Pi-hole, Tor or a VPN the link goes through small VMs first, behind a gate that opens when no check has failed |
+| **Network** | No VM touches the Mac's network. Each VM's network card is a link the engine serves. A process that can open nothing (`sealedoff-net`) ends the Space's connections in a userspace stack and asks the engine for each name and connection; the engine decides by the Space's rules, connects from the Mac, hands the connection over, and keeps a second handle to cut it. With Pi-hole, Tor, a VPN or *A stronger wall* the link goes through small VMs first, the Space's firewall nearest it, behind a gate that opens when no check has failed |
 | **Templates** | A recipe (the signed Alpine base and its packages) and its versions, built in a builder VM with Alpine's own package manager. One job at a time, in a line the app shows |
 | **Crossings** | A paste or a file between Spaces, or to the Mac, is decided by the policy of both sides and asked by the Mac |
 | **Sound, devices** | A virtio sound card of SealedOff's own; Apple's USB passthrough for a device its owner hands over |
@@ -112,7 +114,10 @@ The root `Cargo.toml` is one workspace.
 | `storage` | Encrypted disk images and the block-device server. A home can grow past its base image, which never changes |
 | `keyring` | The master password and the recovery key |
 | `netbroker` | The network stack in front of every VM, and inside appliances |
-| `firewall` | What a firewall is and decides: one piece of code for the appliance, the engine and the command line, and the comparison that tells whether a change opens anything |
+| `net-keeper` | Both sides of a Space's network process: what it may ask for, and the engine's part that decides, connects and cuts |
+| `net-macos` | The program `sealedoff-net`: carries one Space's network, shut in |
+| `shut-in-macos` | Takes every right away from a program that reads what a Space sends |
+| `firewall` | The firewall's rules and what they decide: one piece of code for the engine, the network process, the firewall's VM and the command line, and the comparison that tells whether a change opens anything |
 | `git-gate` | Lets Git in a Space fetch and push one project on GitHub, and keeps the key outside. Nothing uses it yet |
 | `git-macos` | The program `sealedoff-git`: makes the encrypted connection to GitHub, and can open nothing itself. Nothing uses it yet |
 | `image` | Space images: a reproducible initramfs, and the signed manifest checked before a VM starts |
@@ -169,7 +174,7 @@ The root `Cargo.toml` is one workspace.
 | `updates.rs` | When updates run, what waits for a yes, and what was seen of SealedOff's own versions |
 | `crossings.rs`, `files.rs`, `to_mac.rs`, `pictures.rs` | Copies, sends, the Mac's clipboard, a picture cleaned of place and time |
 | `project/` | A project's folder on the Mac: what it may be, what is in it, and its way into a Space |
-| `firewalls/` | The firewalls: the sealed record, which Spaces go through which, what a person typed, a try |
+| `firewall/` | The firewall: whose rules hold for which Space, the sealed record of those for every Space, what a person typed, a try |
 | `capture/` | What a Space sends and gets, followed on its link: what became of each connection, and the pcapng file |
 | `appliances/`, `net.rs`, `vpnfile.rs`, `netview.rs`, `packets.rs` | The chain and its checks; every VM's link and gate; a VPN's file, sealed; connections; packet records |
 | `throwaways.rs`, `personas.rs`, `macs.rs`, `kinds.rs`, `look.rs` | Kinds of Space; colours and symbols |

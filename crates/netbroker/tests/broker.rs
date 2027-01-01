@@ -1299,8 +1299,7 @@ fn a_blocked_name_and_its_subdomains_are_never_answered_or_reached() {
     g.resolve("example.test");
     let dst = Ipv4Addr::new(203, 0, 113, 7);
     let h = open(&mut g, dst, 42000);
-    g.broker
-        .set_blocked(vec!["Example.Test.".into(), "bad name!".into()]);
+    g.broker.set_rules(blocking(&["example.test"]));
     assert!(
         g.until(|g| g.sockets.get_mut::<tcp::Socket>(h).state() == tcp::State::Closed),
         "its open connection is reset"
@@ -1316,7 +1315,7 @@ fn a_blocked_name_and_its_subdomains_are_never_answered_or_reached() {
     assert!(g
         .round_trip(Ipv4Addr::new(198, 51, 100, 9), b"ok")
         .is_some());
-    g.broker.set_blocked(vec![]);
+    g.broker.set_rules(blocking(&[]));
     assert_eq!(g.resolve("example.test").0, 0, "unblocked");
     assert!(g.round_trip(dst, b"again").is_some());
 }
@@ -1578,9 +1577,8 @@ fn a_space_can_hold_only_a_few_connections_to_git() {
     assert_eq!((open, count.load(Relaxed)), (8, 8));
 }
 
-/// Returns a firewall as an appliance gets it: its lines (`allow example.test 80`) and what happens
-/// to the rest.
-fn firewall(lines: &[&str], start: &str) -> sealedoff_firewall::List {
+/// Returns the rules of a Space: exact ones (`allow example.test 80`), and what happens to the rest.
+fn rules(lines: &[&str], reach: &str) -> sealedoff_firewall::Rules {
     let lines: Vec<_> = lines
         .iter()
         .map(|l| {
@@ -1589,7 +1587,9 @@ fn firewall(lines: &[&str], start: &str) -> sealedoff_firewall::List {
             serde_json::json!({"action": next(), "to": next(), "ports": next()})
         })
         .collect();
-    serde_json::from_value(serde_json::json!({"lines": lines, "start": start})).unwrap()
+    let rest =
+        serde_json::json!({"reach": reach, "allow": [], "block": [], "rules": lines, "every": {}});
+    serde_json::from_value(rest).unwrap()
 }
 
 /// Whether a connection to `port` of `dst` opens.
@@ -1618,10 +1618,8 @@ const EVIL: Ipv4Addr = Ipv4Addr::new(198, 51, 100, 9);
 #[test]
 fn a_firewall_that_blocks_lets_out_only_what_it_allows_and_looks_nothing_else_up() {
     let mut g = Guest::new(Policy::Direct);
-    g.broker.set_firewalls(vec![firewall(
-        &["allow example.test 80, 8000-8100"],
-        "block",
-    )]);
+    g.broker
+        .set_rules(rules(&["allow example.test 80, 8000-8100"], "listed"));
     g.configured();
     assert!(
         !opens(&mut g, EXAMPLE, 80, 41000),
@@ -1639,10 +1637,8 @@ fn a_firewall_that_blocks_lets_out_only_what_it_allows_and_looks_nothing_else_up
 #[test]
 fn a_blocked_range_holds_whatever_name_leads_there() {
     let mut g = Guest::new(Policy::Direct);
-    g.broker.set_firewalls(vec![firewall(
-        &["block 203.0.113.0/24 any", "block any 21"],
-        "allow",
-    )]);
+    g.broker
+        .set_rules(rules(&["block 203.0.113.0/24 any", "block any 21"], "any"));
     g.configured();
     assert_eq!(g.resolve("example.test"), (0, vec![EXAMPLE]));
     assert_eq!(g.resolve("evil.test"), (0, vec![EVIL]));
@@ -1653,11 +1649,13 @@ fn a_blocked_range_holds_whatever_name_leads_there() {
 /// No rule opens the local network or the Mac, not even one that names it.
 #[test]
 fn a_firewall_never_allows_what_a_space_may_not_reach_anyway() {
-    let mut g = Guest::new(Policy::Allowlist(vec!["evil.test".into()]));
-    g.broker.set_firewalls(vec![firewall(
+    let mut g = Guest::new(Policy::Direct);
+    let mut own = rules(
         &["allow 192.168.0.0/16 any", "allow intranet.test any"],
-        "allow",
-    )]);
+        "listed",
+    );
+    own.allow = vec!["evil.test".into()];
+    g.broker.set_rules(own);
     g.configured();
     assert!(!opens(&mut g, Ipv4Addr::new(192, 168, 1, 1), 80, 41000));
     assert!(!opens(&mut g, Ipv4Addr::LOCALHOST, 80, 41001));
@@ -1671,28 +1669,21 @@ fn a_firewall_never_allows_what_a_space_may_not_reach_anyway() {
     assert!(opens(&mut g, EVIL, 80, 41002));
 }
 
-#[test]
-fn every_firewall_in_the_path_has_to_allow() {
-    let mut g = Guest::new(Policy::Direct);
-    let wide = firewall(&["block evil.test any"], "allow");
-    let web = firewall(&["allow any 80, 443"], "block");
-    g.broker.set_firewalls(vec![wide.clone(), web.clone()]);
-    g.configured();
-    assert_eq!(g.resolve("evil.test").0, 3);
-    assert_eq!(g.resolve("example.test").0, 0);
-    assert!(opens(&mut g, EXAMPLE, 80, 41000) && !opens(&mut g, EXAMPLE, 22, 41001));
-    g.broker.set_firewalls(vec![web, wide]);
-    assert!(opens(&mut g, EXAMPLE, 80, 41002) && !opens(&mut g, EXAMPLE, 22, 41003));
+/// Returns the rules of a Space that reaches any website but these.
+fn blocking(names: &[&str]) -> sealedoff_firewall::Rules {
+    let mut r = rules(&[], "any");
+    r.block = names.iter().map(|n| n.to_string()).collect();
+    r
 }
 
 /// `example.test` and `www.example.test` have one address, and different rules.
 #[test]
 fn two_names_with_one_address_keep_their_own_rules() {
     let mut g = Guest::new(Policy::Direct);
-    g.broker.set_firewalls(vec![firewall(
+    g.broker.set_rules(rules(
         &["allow *.example.test 80", "allow example.test 22"],
-        "block",
-    )]);
+        "listed",
+    ));
     g.configured();
     g.resolve("example.test");
     assert!(opens(&mut g, EXAMPLE, 22, 41000) && !opens(&mut g, EXAMPLE, 80, 41001));
@@ -1713,13 +1704,13 @@ fn a_changed_firewall_cuts_what_it_no_longer_allows() {
     let kept = open(&mut g, EXAMPLE, 42000);
     let cut = open(&mut g, EVIL, 42001);
     g.broker
-        .set_firewalls(vec![firewall(&["allow example.test any"], "block")]);
+        .set_rules(rules(&["allow example.test any"], "listed"));
     assert!(
         g.until(|g| g.sockets.get_mut::<tcp::Socket>(cut).state() == tcp::State::Closed),
         "reset"
     );
     assert!(g.sockets.get_mut::<tcp::Socket>(kept).may_send());
-    g.broker.set_firewalls(vec![]);
+    g.broker.set_rules(rules(&[], "any"));
     assert!(
         g.until(|g| g.resolve("evil.test").0 == 0),
         "and all is open again"
@@ -1750,24 +1741,28 @@ fn a_try_says_what_happens_for_firewalls_made_at_random() {
     let mut from = 30000;
     let mut met = [0, 0];
     for _ in 0..40 {
-        let lists: Vec<_> = (0..=pick(2))
+        let lines: Vec<String> = (0..pick(4))
             .map(|_| {
-                let lines: Vec<String> = (0..pick(4))
-                    .map(|_| {
-                        let action = ["allow", "block"][pick(2)];
-                        let to = places[pick(places.len())];
-                        format!("{action} {to} {}", ports[pick(ports.len())])
-                    })
-                    .collect();
-                let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
-                firewall(&lines, ["allow", "block"][pick(2)])
+                let action = ["allow", "block"][pick(2)];
+                let to = places[pick(places.len())];
+                format!("{action} {to} {}", ports[pick(ports.len())])
             })
             .collect();
+        let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+        let mut lists = rules(&lines, ["any", "listed"][pick(2)]);
+        for site in ["example.test", "www.example.test", "evil.test"] {
+            match pick(5) {
+                0 => lists.allow.push(site.into()),
+                1 => lists.block.push(site.into()),
+                2 => lists.every.block.push(site.into()),
+                _ => {}
+            }
+        }
         let mut g = Guest::new(Policy::Direct);
-        g.broker.set_firewalls(lists.clone());
+        g.broker.set_rules(lists.clone());
         g.configured();
         for (name, ip) in [("www.example.test", EXAMPLE), ("evil.test", EVIL)] {
-            let found = lists.iter().all(|l| l.may_look_up(name));
+            let found = lists.may_look_up(name);
             assert_eq!(g.resolve(name).0 == 0, found, "{name}: {lists:?}");
             // A name that was not found gives no address, so an address of its own is tried.
             let names: Vec<String> = found.then(|| name.to_string()).into_iter().collect();
@@ -1784,4 +1779,33 @@ fn a_try_says_what_happens_for_firewalls_made_at_random() {
         }
     }
     assert!(met[0] > 20 && met[1] > 20, "both came: {met:?}");
+}
+
+/// A loop that sleeps for up to a second must not leave a website blocked for that long after the user
+/// has allowed it.
+#[test]
+fn a_change_wakes_the_loop() {
+    let mut b = Broker::new(
+        Policy::Direct,
+        Box::new(Stub),
+        Arc::new(ToEcho(echo_server())),
+    );
+    let switch = b.switch();
+    let ready = |b: &Broker| {
+        let mut fds: Vec<_> = b
+            .wait_fds()
+            .into_iter()
+            .map(|fd| libc::pollfd {
+                fd,
+                events: libc::POLLIN,
+                revents: 0,
+            })
+            .collect();
+        // SAFETY: that many initialised entries, and no waiting.
+        unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as _, 0) > 0 }
+    };
+    assert!(!ready(&b));
+    switch.rules(rules(&[], "listed"));
+    switch.git(true);
+    assert!(ready(&b));
 }

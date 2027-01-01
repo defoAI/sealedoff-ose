@@ -21,6 +21,7 @@ sealedoff-control = { path = "../crates/control" }
 # The hooks let the target refuse every datagram, so that nothing leaves this Mac.
 sealedoff-netbroker = { path = "../crates/netbroker", features = ["test-hooks"] }
 sealedoff-firewall = { path = "../crates/firewall" }
+sealedoff-net-keeper = { path = "../crates/net-keeper" }
 sealedoff-git-gate = { path = "../crates/git-gate" }
 sealedoff-protocol = { path = "../crates/protocol" }
 sealedoff-spacefile = { path = "../crates/spacefile" }
@@ -128,6 +129,13 @@ bench = false
 [[bin]]
 name = "git_answer"
 path = "fuzz_targets/git_answer.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "net_asks"
+path = "fuzz_targets/net_asks.rs"
 test = false
 doc = false
 bench = false

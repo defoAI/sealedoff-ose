@@ -179,60 +179,47 @@ const COMMANDS: &[Subject] = &[
         ],
     ),
     (
-        "Firewalls; --json for a script, --if-version N to change only what was looked at",
+        "The firewall; --every for all Spaces, --json for a script, --check to change nothing",
         &[
-            ("firewalls", "every firewall, and the Spaces that use it"),
+            ("firewall [show <space>]", "the rules, for every Space and for each"),
             (
-                "firewall show|copy|rename|delete <firewall> [name]",
-                "one firewall: its rules in order",
+                "firewall allow|block|forget <space>|--every <website>",
+                "a website and all under it",
             ),
             (
-                "firewall new <name> [allow|block]",
-                "make one; it blocks what is not allowed",
+                "firewall traffic web,mail,code,files,desktops on|off",
+                "whole kinds of traffic, for every Space",
             ),
             (
-                "firewall start <firewall> allow|block",
-                "what happens to what fits no rule",
+                "firewall rule add <space>|--every allow|block <to|any> [ports] [--at N] [--note TEXT]",
+                "an exact rule, at the top",
             ),
             (
-                "firewall traffic <firewall> web,mail,code,files,desktops on|off",
-                "whole kinds of traffic",
-            ),
-            (
-                "firewall site <firewall> allow|block|forget <website>",
-                "a website or an address, on every port",
-            ),
-            (
-                "firewall rule add <firewall> allow|block <to|any> [ports] [--at N] [--note TEXT]",
-                "a rule of your own, at the top",
-            ),
-            (
-                "firewall rule set|move|on|off|delete <firewall> <rule> …",
+                "firewall rule set|move|on|off|delete <space>|--every <rule> …",
                 "change one, by its id",
             ),
             (
-                "firewall use|leave <firewall> <space>",
-                "which Spaces go through it",
+                "firewall follow <space> on|off",
+                "whether the blocks for every Space hold in it",
             ),
             (
-                "firewall export|apply <firewall> <file> [--check]",
-                "a whole firewall as a file; what would differ",
+                "firewall wall <space> on|off",
+                "a virtual machine in front of it",
             ),
-            ("firewall import <file>", "make one from such a file"),
             (
-                "firewall try <firewall> <to> [port]",
-                "what it would do; nothing is sent",
+                "firewall export|apply <file> [--if-stamp S]",
+                "all rules as a file",
             ),
             (
                 "try <space> <to> [port]",
-                "the same for a Space: its settings and firewalls",
+                "what would become of a connection; nothing is sent",
             ),
             (
                 "capture <space> [secs] [stopped] [headers] [file] [fetch=a.example]",
                 "open it, and what it sends and gets",
             ),
             (
-                "firewall-verify <space>",
+                "firewall-verify <space> [wall]",
                 "on a real VM: what a try says is what happens",
             ),
         ],

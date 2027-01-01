@@ -63,18 +63,6 @@ pub(crate) fn reachable_names(names: Vec<String>) -> Vec<String> {
         .collect()
 }
 
-/// Returns the network broker's policy for a Space's internet access and website list. A Space
-/// without internet has no network device; one whose internet is turned off while it runs keeps its
-/// device, with a broker that answers nothing.
-pub(crate) fn broker_policy(r: &SpaceRecord) -> sealedoff_netbroker::Policy {
-    use sealedoff_netbroker::Policy;
-    match r.settings().network {
-        sealedoff_policy::Network::Direct => Policy::Direct,
-        sealedoff_policy::Network::Allowlist => Policy::Allowlist(r.allowlist.clone()),
-        sealedoff_policy::Network::None => Policy::Allowlist(Vec::new()),
-    }
-}
-
 impl SpaceManager {
     /// Gives a Space all of a level's settings at once, for the developer's CLI. The app changes
     /// one setting at a time ([`Self::set_protection`]). Network rules and crossings follow at
@@ -234,12 +222,7 @@ impl SpaceManager {
         if let Some(n) = &running.net {
             n.set_offline(record.settings().network == Network::None);
         }
-        // With appliances, the one nearest the Space enforces the Space's rules.
-        if let Some(chain) = &running.chain {
-            chain.rules(appliances::rules_of(&broker_policy(record)));
-        } else if let Some(n) = &running.net {
-            n.set_policy(broker_policy(record));
-        }
+        self.judge_space(&record.id);
         if device_changes {
             Applied::NetworkDeviceOnNextStart
         } else {
@@ -347,6 +330,8 @@ mod tests {
         now.allowlist = before.allowlist.clone();
         now.blocked = before.blocked.clone();
         (now.microphone, now.opens) = (before.microphone, before.opens);
+        // The rules it was to have hold besides those it has.
+        now.limits.clear();
         assert_eq!(now, before, "and nothing else changed");
         // A Space that could not be written to the record is not made either, nor its disk or key.
         assert!(m.create(Kind::Money, None).is_err());

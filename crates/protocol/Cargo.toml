@@ -8,6 +8,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+# The rules for a firewall, which leave out what is empty.
+serde_json = "1"
 # The lists of a firewall, as an appliance gets them.
 sealedoff-firewall = { path = "../firewall" }
 serde = { version = "1", features = ["derive"] }

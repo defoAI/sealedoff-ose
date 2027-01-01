@@ -64,9 +64,6 @@ pub const KEEP_CLOSED: Duration = Duration::from_secs(10);
 /// The most closed connections kept in the list.
 pub const MAX_CLOSED: usize = 64;
 
-/// The most names one Space may block.
-pub const MAX_BLOCKED: usize = 512;
-
 /// Returns `name` in lower case if it is a host name that may be shown: letters, digits, `-` and
 /// `.`, at most 253 characters and no empty label. Returns `None` for anything else.
 pub fn clean_host_name(name: &str) -> Option<String> {

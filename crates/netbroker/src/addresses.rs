@@ -136,9 +136,15 @@ unsafe fn ipv4_of(sa: *const libc::sockaddr) -> Ipv4Addr {
     Ipv4Addr::from(o)
 }
 
+/// Returns whether the Mac's resolver may be asked for `name` at all: not for a name of the local
+/// network, and not for an address written as a name.
+pub fn may_ask(name: &str) -> bool {
+    !local_name(name) && !crate::dns::is_address(name)
+}
+
 /// Returns whether `name` asks the Mac's own network and not the internet: an mDNS name (`.local`),
 /// or a single label, which the Mac's search domains would complete to a host of the local network.
-pub(crate) fn local_name(name: &str) -> bool {
+fn local_name(name: &str) -> bool {
     let n = name.trim_end_matches('.').to_ascii_lowercase();
     !n.contains('.') || n.ends_with(".local")
 }

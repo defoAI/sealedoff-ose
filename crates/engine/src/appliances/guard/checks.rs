@@ -6,11 +6,11 @@
 //! Each check is a function of its own. The checks look from inside the Space, through its agent;
 //! at its appliances; and at the engine's own counters. A check that can show nothing either way
 //! says so ([`CheckState::NotRun`]) and does not keep the Space offline: a VPN whose exit no
-//! service confirmed, a Pi-hole whose list the Space's own rules hide.
+//! service confirmed, a Pi-hole that lets the test's name through.
 //!
 //! How it works, for the appliances a chain has:
 //! 1. A firewall is given a list for the time of the checks, which allows the names they ask for and
-//!    nothing else; a name that is not on it must be refused. The user's own lists follow at the
+//!    nothing else; a name that is not on it must be refused. The Space's own rules follow at the
 //!    end, before the gate opens.
 //! 2. Tor's clock is right and Tor is ready; the Pi-hole is ready; the VPN's tunnel is up; Tor's
 //!    exit is a Tor exit.
@@ -26,7 +26,7 @@
 
 use super::*;
 use crate::now;
-use sealedoff_firewall::{Action, Line, List, Ports};
+use sealedoff_firewall::Reach;
 use sealedoff_netbroker::on_list as under;
 
 /// The Mac's clock and a gateway's may differ by this many seconds (Tor itself tolerates far more).
@@ -121,8 +121,8 @@ impl Guard {
         }
         if self.kinds == [ApplianceKind::Firewall] {
             self.check_leaks()?;
-            self.check_closed(0, None)?;
-            return self.judge_by_the_user_s(0);
+            self.check_closed(0)?;
+            return self.judge_by_the_space_s(0);
         }
         if let Some(t) = tor {
             self.check_clock(t)?;
@@ -138,89 +138,56 @@ impl Guard {
             self.check_tor_exit(t)?;
         }
         // Then, from inside the Space: names, the way to a website, and the ways around it.
-        let site = self.site_to_try();
-        self.check_names(site.as_deref())?;
+        self.check_names(CHECK_HOST)?;
         if let Some(p) = pihole {
             self.check_pihole_stops(p)?;
         }
-        match &site {
-            Some(site) => self.check_path(site)?,
-            None => self.check_no_path()?,
-        }
+        self.check_path(CHECK_HOST)?;
         if let (Some(v), None) = (vpn, tor) {
             self.check_vpn_exit(v)?;
         }
         self.check_leaks()?;
         if let Some(i) = tor.or(vpn).or(pihole) {
-            self.check_closed(i, site.as_deref())?;
+            self.check_closed(i)?;
         }
-        firewall.map_or(Ok(()), |f| self.judge_by_the_user_s(f))
+        firewall.map_or(Ok(()), |f| self.judge_by_the_space_s(f))
     }
 
-    /// Returns whether the Space's own rules let it reach `name`.
-    fn may_reach(&self, name: &str) -> bool {
-        match &self.w.rules {
-            NetRules::Direct => true,
-            NetRules::Allowlist(list) => under(list, name),
-        }
-    }
-
-    /// Returns the site the Space is asked to reach: the check service, or the first site on the
-    /// Space's list if that list leaves the check service out. `None` when the list is empty; then
-    /// no site may answer.
-    fn site_to_try(&self) -> Option<String> {
-        match &self.w.rules {
-            NetRules::Allowlist(list) if !self.may_reach(CHECK_HOST) => list.first().cloned(),
-            _ => Some(CHECK_HOST.into()),
-        }
-    }
-
-    /// Gives the firewall `lists`, and waits until it says that it judges by them.
-    fn judge_by(&mut self, f: usize, lists: Vec<List>) -> Result<(), Fail> {
+    /// Gives the firewall `rules`, and waits until it says that it judges by them.
+    fn judge_by(&mut self, f: usize, rules: &Rules) -> Result<(), Fail> {
         let wrong = |e: String| Fail::wrong("firewall", e);
-        let print = sealedoff_firewall::print(&lists);
+        let text = rules_for_firewall(rules)
+            .ok_or_else(|| wrong("its rules are too long to be sent".into()))?;
+        // The firewall gets the rules without the notes, so the number is that of what was sent.
+        let print = sealedoff_protocol::read_rules(&text).map(|r| r.print().to_string());
         let s = self
             .sessions
             .get_mut(f)
             .ok_or_else(|| Fail::wrong("firewall", "it is not connected"))?;
-        s.send(&HostMsg::ApplianceFirewalls { lists })
+        s.send(&HostMsg::ApplianceFirewalls { rules: text })
             .map_err(|e| wrong(e.to_string()))?;
         let st = self.status_of(f).map_err(wrong)?;
-        match st.ready && st.detail == print {
+        match st.ready && Some(&st.detail) == print.as_ref() {
             true => Ok(()),
-            false => Err(wrong(format!("it did not take its lists: {}", st.detail))),
+            false => Err(wrong(format!("it did not take its rules: {}", st.detail))),
         }
     }
 
-    /// Gives the firewall the lists of the user's firewalls. This is the last thing before the gate
-    /// opens.
-    fn judge_by_the_user_s(&mut self, f: usize) -> Result<(), Fail> {
-        self.judge_by(f, self.w.firewalls.clone())
+    /// Gives the firewall the Space's rules. This is the last thing before the gate opens.
+    fn judge_by_the_space_s(&mut self, f: usize) -> Result<(), Fail> {
+        let rules = self.w.rules.clone();
+        self.judge_by(f, &rules)
     }
 
     /// Checks that the firewall is there and decides. During the checks it lets through only the
-    /// names that they use, whatever the user's firewalls say; a name that is not among them must be
+    /// names that they use, whatever the Space's rules say; a name that is not among them must be
     /// refused by the firewall itself, and must not be looked up.
     fn check_firewall(&mut self, f: usize) -> Result<(), Fail> {
         let wrong = |e: String| Fail::wrong("firewall", e);
         self.step("firewall", CheckState::Running, "");
-        let needed = self
-            .site_to_try()
-            .into_iter()
-            .chain([CHECK_HOST.to_string(), STOPPED_HOST.to_string()]);
-        let list = List {
-            // A name on the Space's own list was checked when it was put there.
-            lines: needed
-                .filter_map(|n| n.parse().ok())
-                .map(|to| Line {
-                    action: Action::Allow,
-                    to,
-                    ports: Ports::ANY,
-                })
-                .collect(),
-            start: Action::Block,
-        };
-        self.judge_by(f, vec![list])?;
+        let mut needed = Rules::new(Reach::Listed);
+        needed.allow = vec![CHECK_HOST.into(), STOPPED_HOST.into()];
+        self.judge_by(f, &needed)?;
         let before = self.status_of(f).map_err(wrong)?;
         let (found, addr) = self
             .resolve(REFUSED_HOST)
@@ -232,11 +199,10 @@ impl Guard {
         if after.refused <= before.refused {
             return Err(wrong("it did not see the question".into()));
         }
-        let n = self.w.firewalls.len();
         self.step(
             "firewall",
             CheckState::Passed,
-            format!("{n} in the path; {REFUSED_HOST} refused"),
+            format!("{REFUSED_HOST} refused"),
         );
         Ok(())
     }
@@ -313,40 +279,26 @@ impl Guard {
     /// Checks names: when the Space looks one up, it must be the gateway that answers. Behind Tor
     /// the answer must be a made-up address, which shows that no real lookup was made. A name the
     /// Space may not reach must not be found.
-    fn check_names(&mut self, site: Option<&str>) -> Result<(), Fail> {
+    fn check_names(&mut self, site: &str) -> Result<(), Fail> {
         let wrong = |e: String| Fail::wrong("names", e);
         self.step("names", CheckState::Running, "");
-        let mut seen = Vec::new();
-        // A name that is not on the Space's list must not be found.
-        if !self.may_reach(CHECK_HOST) {
-            let (found, addr) = self.resolve(CHECK_HOST).map_err(wrong)?;
-            if found {
-                return Err(wrong(format!(
-                    "{CHECK_HOST} is off its list but answered {addr}"
-                )));
-            }
-            seen.push(format!("{CHECK_HOST}: not on its list"));
+        // A name must be answered by the gateway.
+        let before = self.status_of(0).map_err(wrong)?.lookups;
+        let (found, addr) = self.resolve(site).map_err(wrong)?;
+        if !found {
+            return Err(wrong(addr));
         }
-        // A name that it may reach must be answered by the gateway.
-        if let Some(site) = site {
-            let before = self.status_of(0).map_err(wrong)?.lookups;
-            let (found, addr) = self.resolve(site).map_err(wrong)?;
-            if !found {
-                return Err(wrong(addr));
-            }
-            let after = self.status_of(0).map_err(wrong)?.lookups;
-            if after <= before {
-                return Err(wrong(format!("answered {addr}, not by the gateway")));
-            }
-            let made_up = addr
-                .parse()
-                .is_ok_and(sealedoff_netbroker::names::VirtualNames::in_range);
-            if self.tor_index().is_some() && !made_up {
-                return Err(wrong(format!("a real address came back: {addr}")));
-            }
-            seen.push(format!("{site} → {addr}"));
+        let after = self.status_of(0).map_err(wrong)?.lookups;
+        if after <= before {
+            return Err(wrong(format!("answered {addr}, not by the gateway")));
         }
-        self.step("names", CheckState::Passed, seen.join("; "));
+        let made_up = addr
+            .parse()
+            .is_ok_and(sealedoff_netbroker::names::VirtualNames::in_range);
+        if self.tor_index().is_some() && !made_up {
+            return Err(wrong(format!("a real address came back: {addr}")));
+        }
+        self.step("names", CheckState::Passed, format!("{site} → {addr}"));
         Ok(())
     }
 
@@ -364,13 +316,11 @@ impl Guard {
     }
 
     /// Checks that the Pi-hole filters: a name on its list must not be found by the Space, and
-    /// Pi-hole must have counted it as stopped. The test name shows nothing if the Space may not
-    /// reach it anyway, or if the user blocked it or let it through. Then only Pi-hole's own status
+    /// Pi-hole must have counted it as stopped. The test name shows nothing if the user let it
+    /// through. Then only Pi-hole's own status
     /// can be looked at, and the check is not shown as passed.
     fn check_pihole_stops(&mut self, pihole: usize) -> Result<(), Fail> {
-        let shows = self.may_reach(STOPPED_HOST)
-            && !under(&self.w.allowed, STOPPED_HOST)
-            && !under(&self.w.blocked, STOPPED_HOST);
+        let shows = !under(&self.w.allowed, STOPPED_HOST);
         if shows {
             let before = self.count_stopped();
             let (found, addr) = self
@@ -438,24 +388,6 @@ impl Guard {
         Ok(())
     }
 
-    /// Checks the path of a Space whose list of sites is empty: no site may answer.
-    fn check_no_path(&mut self) -> Result<(), Fail> {
-        self.step("path", CheckState::Running, "");
-        let (answered, seen) = self
-            .probe(Probe::Http {
-                name: CHECK_HOST.into(),
-                secs: NO_SITE_SECS,
-            })
-            .map_err(|e| Fail::slow("path", e))?;
-        if answered {
-            let detail = format!("a site off its list answered: {seen}");
-            return Err(Fail::wrong("path", detail));
-        }
-        let detail = "no sites on its list: nothing answers";
-        self.step("path", CheckState::Passed, detail);
-        Ok(())
-    }
-
     /// Checks which address websites see behind a VPN without Tor, by asking the check service
     /// through the tunnel. [`Self::check_path`] has already shown that the Mac sends only to the
     /// VPN's servers. If the service does not answer, the Space therefore still goes online, but
@@ -504,7 +436,7 @@ impl Guard {
     /// Checks that a stopped appliance cuts the Space off: while appliance `i` is held still, the
     /// Space reaches nothing and the Mac opens no connection for this chain. If the Space's list of
     /// sites is empty, no site would answer anyway, and only the Mac's count shows something.
-    fn check_closed(&mut self, i: usize, site: Option<&str>) -> Result<(), Fail> {
+    fn check_closed(&mut self, i: usize) -> Result<(), Fail> {
         let wrong = |e: String| Fail::wrong("closed", e);
         let what = match self.kinds[i] {
             ApplianceKind::Tor => "Tor",
@@ -518,7 +450,7 @@ impl Guard {
         let opened_before = mac.opened.load(Ordering::Relaxed);
         let up_before = mac.up.load(Ordering::Relaxed);
         let probe = self.probe(Probe::Http {
-            name: site.unwrap_or(CHECK_HOST).into(),
+            name: CHECK_HOST.into(),
             secs: NO_SITE_SECS,
         });
         let opened = mac.opened.load(Ordering::Relaxed) - opened_before;

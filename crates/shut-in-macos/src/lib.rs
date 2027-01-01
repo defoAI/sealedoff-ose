@@ -8,7 +8,10 @@
 //! 2. macOS's sandbox is switched on with everything denied. A connection that is open already goes on
 //!    working in it; a new one can't be made. It can't be switched off again.
 //!
-//! Where it fits: called once by `bin/sealedoff-git.rs`. `tests/carry.rs` shows what is left.
+//! Where it fits: the first thing that `crates/net-macos` (a Space's network) and `crates/git-macos` (the
+//! connection to GitHub) call. The tests of both show what is left.
+
+#![cfg(target_os = "macos")]
 
 use std::ffi::{c_char, CStr};
 

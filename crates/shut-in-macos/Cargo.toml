@@ -1,0 +1,15 @@
+[package]
+name = "sealedoff-shut-in-macos"
+description = "Takes every right away from a program that reads what a Space sends."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

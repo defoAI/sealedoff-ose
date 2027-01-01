@@ -543,8 +543,7 @@ pub enum HostMsg {
     /// the rules change. Answered with `ApplianceState`.
     ApplianceStart {
         role: ApplianceRole,
-        /// What the Space may reach. The appliance nearest the Space gets the Space's own rules;
-        /// the others let everything through.
+        /// Everything, now that the Space's firewall alone decides what it may reach.
         rules: NetRules,
         /// Whether it keeps its state (Tor's entry guards) on its own disk.
         keeps: bool,
@@ -554,8 +553,8 @@ pub enum HostMsg {
         /// The VPN's file for a VPN appliance; for the local test server, the files of its servers.
         vpn: Option<VpnSetup>,
     },
-    /// To the appliance nearest the Space: the Space's settings changed, and these are its rules
-    /// now. Nothing answers it.
+    /// Not sent any more: the Space's firewall gets its rules in `ApplianceFirewalls`. It keeps its
+    /// place in the list.
     ApplianceRules {
         rules: NetRules,
     },
@@ -582,8 +581,8 @@ pub enum HostMsg {
     ApplianceClose {
         id: u64,
     },
-    /// To the appliance nearest the Space: the names that the user blocked for the Space, with
-    /// everything under them. The list replaces the one before. Nothing answers it.
+    /// Not sent any more: the Space's firewall gets its rules in `ApplianceFirewalls`. It keeps its
+    /// place in the list.
     ApplianceBlock {
         names: Vec<String>,
     },
@@ -745,9 +744,9 @@ pub enum HostMsg {
     /// To a builder, after `FetchCatalog`: list the repository's packages that have no window.
     /// Answered with `Tools`, or with a `Notification` titled "catalog" that says why not.
     FetchTools,
-    /// To a firewall: the lists of the firewalls that the Space goes through. All of them have to
-    /// allow a connection. They replace the ones before. Nothing answers it.
+    /// To a firewall: the Space's rules, as [`rules_for_firewall`] writes them. They replace the ones
+    /// before. Nothing answers it.
     ApplianceFirewalls {
-        lists: Vec<sealedoff_firewall::List>,
+        rules: String,
     },
 }

@@ -51,10 +51,15 @@ SealedOff keeps Spaces apart. This page says where that ends, and what you can d
 - **Personas keep accounts apart, not people.** The same phone number, card or writing style can link them. Without Tor or a
   VPN they share your internet address.
 - **A website list works by name and address.** Another website at the same address may be reachable too.
-- **A firewall decides by name, address and port, never by content.** It doesn't check which website a program asks for inside an
+- **The firewall decides by name, address and port, never by content.** It doesn't check which website a program asks for inside an
   encrypted connection. A name that you block can still be reached by its bare address, or through another server, where
-  everything else is allowed. To hold a Space to a few websites, start from *block* and allow those.
-- **Where a firewall allows every website, every name can be looked up**, and a program can carry a little data out in the names it asks for.
+  everything else is allowed. To hold a Space to a few websites, set its internet access to *Only websites I list*.
+- **Where a Space may reach every website, every name can be looked up**, and a program can carry a little data out in the names
+  it asks for. The same holds for a rule that allows a port everywhere.
+- **The network code is ours**, a small one written in Rust on an open library. That is why it runs shut in, and asks the engine.
+  The last appliance before the internet (Tor, a VPN, Pi-hole) still hands its traffic to network code inside the engine, which
+  lets it reach only what its kind needs.
+- **Before 0.10, a version didn't know exact rules or blocks for every Space.** If you go back to one, they don't hold there.
 - **A capture that you save is an ordinary file.** Every program of yours can read it, an assistant too. It holds the names that
   were looked up and, unless you save the headers only, whatever was not encrypted. Of a Space behind Tor or a VPN it shows
   what the Space reached.

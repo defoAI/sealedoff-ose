@@ -36,10 +36,12 @@ use super::{
 };
 use crate::net::{Gate, NetHandle, Upstream};
 use crate::session::Session;
+use sealedoff_firewall::Rules;
 use sealedoff_hypervisor::{Vm, VmState, VsockConnect};
 use sealedoff_netbroker::Counters;
 use sealedoff_protocol::{
-    ApplianceState, GuestMsg, HostMsg, NetRules, Probe, APPLIANCE_PORT, TOR_NOT_STARTED,
+    rules_for_firewall, ApplianceState, GuestMsg, HostMsg, NetRules, Probe, APPLIANCE_PORT,
+    TOR_NOT_STARTED,
 };
 use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -120,19 +122,17 @@ impl ApplianceRun {
 /// What the rest of the engine asks of a guard's thread.
 enum GuardCmd {
     Recheck,
-    Rules(NetRules),
     Pause,
     Resume,
     /// Close one connection, by its id. Sent to the first appliance, which carries the Space's
     /// connections.
     Close(u64),
-    Block(Vec<String>),
     /// Make a new path through Tor. Sent to the Tor gateway.
     NewPath,
     /// Let these names through. Sent to the Pi-hole.
     Allow(Vec<String>),
-    /// Judge by these firewalls. Sent to the firewall.
-    Firewalls(Vec<sealedoff_firewall::List>),
+    /// Judge by these rules. Sent to the firewall.
+    Rules(Box<Rules>),
     PauseFilter(u32),
 }
 
@@ -187,11 +187,6 @@ impl Chain {
         let _ = self.guard.send(GuardCmd::Close(id));
     }
 
-    /// Sets the names that the first appliance refuses.
-    pub fn block(&self, names: Vec<String>) {
-        let _ = self.guard.send(GuardCmd::Block(names));
-    }
-
     /// Lets new connections take a new path through Tor.
     pub fn new_path(&self) {
         let _ = self.guard.send(GuardCmd::NewPath);
@@ -200,11 +195,6 @@ impl Chain {
     /// Sets the names that the Pi-hole lets through.
     pub fn allow(&self, names: Vec<String>) {
         let _ = self.guard.send(GuardCmd::Allow(names));
-    }
-
-    /// Sets the firewalls that every connection of the Space is judged by.
-    pub fn firewalls(&self, lists: Vec<sealedoff_firewall::List>) {
-        let _ = self.guard.send(GuardCmd::Firewalls(lists));
     }
 
     /// Lets the Pi-hole pass everything for `secs` seconds; 0 ends the pause.
@@ -217,9 +207,9 @@ impl Chain {
         let _ = self.guard.send(GuardCmd::Recheck);
     }
 
-    /// Gives the first appliance new rules for what the Space may reach.
-    pub fn rules(&self, rules: NetRules) {
-        let _ = self.guard.send(GuardCmd::Rules(rules));
+    /// Gives the firewall new rules for what the Space may reach.
+    pub fn rules(&self, rules: Rules) {
+        let _ = self.guard.send(GuardCmd::Rules(Box::new(rules)));
     }
 
     /// Pauses the chain with its Space (one that forgets is paused by a lock, not stopped): the
@@ -275,16 +265,13 @@ pub(crate) struct Wiring {
     pub appliances: Vec<(ApplianceKind, Arc<dyn VsockConnect>, NetHandle)>,
     /// Counts what the last appliance's broker on the Mac carried.
     pub last_counters: Arc<Counters>,
-    pub rules: NetRules,
+    /// What the Space's firewall judges by.
+    pub rules: Rules,
     pub keeps: bool,
     /// A VPN appliance's configuration file, with its servers still named as in the file.
     pub vpn: Option<sealedoff_protocol::VpnSetup>,
-    /// The names the Space blocks: the first appliance refuses them.
-    pub blocked: Vec<String>,
     /// The names its Pi-hole lets through.
     pub allowed: Vec<String>,
-    /// The lists of its firewalls.
-    pub firewalls: Vec<sealedoff_firewall::List>,
 }
 
 /// Starts the guard for a chain whose VMs are running. The guard's thread connects the appliances
@@ -574,16 +561,11 @@ impl Guard {
             let (kind, conn, _) = &self.w.appliances[i];
             let mut s = open_session(conn, APPLIANCE_BOOTS, &self.stop)
                 .map_err(|e| format!("{} did not answer: {e}", kind.key()))?;
-            let rules = if i == 0 {
-                self.w.rules.clone()
-            } else {
-                NetRules::Direct
-            };
             let st = appliance_state(
                 &mut s,
                 &HostMsg::ApplianceStart {
                     role: kind.role(),
-                    rules,
+                    rules: NetRules::Direct,
                     keeps: self.w.keeps,
                     last: i + 1 == n,
                     vpn: if *kind == ApplianceKind::Vpn {
@@ -598,13 +580,6 @@ impl Guard {
                 && st.detail.starts_with(TOR_NOT_STARTED)
             {
                 return Err(st.detail);
-            }
-            // The nearest appliance refuses what the Space blocked.
-            if i == 0 && !self.w.blocked.is_empty() {
-                s.send(&HostMsg::ApplianceBlock {
-                    names: self.w.blocked.clone(),
-                })
-                .map_err(|e| e.to_string())?;
             }
             if *kind == ApplianceKind::PiHole && !self.w.allowed.is_empty() {
                 s.send(&HostMsg::ApplianceAllow {
@@ -834,10 +809,6 @@ impl Guard {
                         let _ = s.send(&HostMsg::ApplianceClose { id });
                     }
                 }
-                Ok(GuardCmd::Block(names)) => {
-                    self.w.blocked = names.clone();
-                    broken |= self.change(Some(0), HostMsg::ApplianceBlock { names }, paused);
-                }
                 Ok(GuardCmd::NewPath) => {
                     if let Some(s) = self.tor_index().and_then(|t| self.sessions.get_mut(t)) {
                         let _ = s.send(&HostMsg::ApplianceNewPath);
@@ -848,12 +819,22 @@ impl Guard {
                     let pihole = self.pihole_index();
                     broken |= self.change(pihole, HostMsg::ApplianceAllow { names }, paused);
                 }
-                Ok(GuardCmd::Firewalls(lists)) => {
-                    self.w.firewalls = lists.clone();
+                Ok(GuardCmd::Rules(rules)) => {
+                    self.w.rules = *rules;
                     // While the chain is broken its gate is shut, and the checks give the firewall
-                    // the lists that hold by then.
+                    // the rules that hold by then.
                     let i = self.firewall_index().filter(|_| !broken);
-                    broken |= self.change(i, HostMsg::ApplianceFirewalls { lists }, paused);
+                    match (i, rules_for_firewall(&self.w.rules)) {
+                        (None, _) => {}
+                        (i, Some(rules)) => {
+                            broken |= self.change(i, HostMsg::ApplianceFirewalls { rules }, paused);
+                        }
+                        // The older rules may allow what these don't, so nothing goes out.
+                        (_, None) => {
+                            self.fail(Fail::wrong("start", "its rules are too long to be sent"));
+                            broken = true;
+                        }
+                    }
                 }
                 Ok(GuardCmd::PauseFilter(secs)) => {
                     if let Some(s) = self.pihole_index().and_then(|p| self.sessions.get_mut(p)) {
@@ -861,10 +842,6 @@ impl Guard {
                     }
                 }
                 Err(RecvTimeoutError::Disconnected) => break,
-                Ok(GuardCmd::Rules(rules)) => {
-                    self.w.rules = rules.clone();
-                    broken |= self.change(Some(0), HostMsg::ApplianceRules { rules }, paused);
-                }
                 Ok(GuardCmd::Pause) => paused = true,
                 Ok(GuardCmd::Resume) => {
                     paused = false;

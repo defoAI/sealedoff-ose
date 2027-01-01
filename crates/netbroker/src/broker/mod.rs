@@ -32,12 +32,13 @@ mod lookups;
 mod recent;
 mod run;
 
+pub use recent::Recent;
+
 use crate::counters::whose;
 use crate::device::Queues;
 use crate::packets::{arp_for_guest, ip_not_from_guest, tcp_syn};
 use crate::*;
-use recent::Recent;
-use sealedoff_firewall::{lets_out, List};
+use sealedoff_firewall::{lets_out, Rules};
 use smoltcp::iface::{Config, Interface, SocketHandle, SocketSet};
 use smoltcp::socket::{tcp, udp};
 use smoltcp::time::Instant;
@@ -95,7 +96,7 @@ const SLOW_CONNECT: std::time::Duration = std::time::Duration::from_millis(1000)
 pub const GIT_PORT: u16 = 9418;
 
 /// The most connections to [`GIT_PORT`] at once.
-const MAX_GIT: usize = 8;
+pub const MAX_GIT: usize = 8;
 
 /// Takes the Mac's end of a connection that the guest made to [`GIT_PORT`]. It is called on the broker's own
 /// thread, so it must hand the connection on and return at once.
@@ -155,10 +156,8 @@ pub struct Broker {
     /// The name each address was last given out for. The app shows a flow by this name, and blocked
     /// names are compared with it.
     names_of: Recent<String>,
-    /// Names the Space blocks, with their subdomains: they are neither answered nor connected to.
-    blocked: Vec<String>,
-    /// The firewalls the Space goes through. Every one of them has to allow a connection.
-    firewalls: Vec<List>,
+    /// What holds for the Space. `None` for a broker that serves no Space, which has its policy.
+    rules: Option<Rules>,
     /// The names each address was given out for, the last one at the end. A
     /// firewall decides by the name, and an address can belong to several.
     judged_by: Recent<Vec<String>>,
@@ -170,6 +169,8 @@ pub struct Broker {
     recently_closed: std::collections::VecDeque<(std::time::Instant, FlowView)>,
     /// Changes that other threads have asked for.
     switch: PolicySwitch,
+    /// Becomes readable when a change waits in `switch`.
+    woken: Option<crate::Bell>,
     /// How many changes the broker's run loop has been asked for and has not made yet.
     asked: std::sync::Arc<AtomicUsize>,
     /// Whether another appliance is on the far side. The made-up addresses then belong to that
@@ -179,6 +180,9 @@ pub struct Broker {
     closed: Vec<Ipv4Addr>,
     /// Who takes the connections to [`GIT_PORT`]. Without one, that port is refused like every other.
     git: Option<Serve>,
+    /// Whether the connector makes the connections to [`GIT_PORT`] too, because Git is served in
+    /// another process.
+    git_asked: bool,
     /// The UDP flows to a VPN's servers.
     nat: datagrams::Nat,
     /// Opens the Mac's sockets for those flows.
@@ -193,18 +197,21 @@ pub struct Broker {
 /// Changes a running broker from another thread: its policy (SP-4: a protection level changes
 /// without a restart), its blocked names, or a connection to close.
 ///
-/// The broker applies the change at the start of the next turn of its loop. That is within a
-/// second, unless a name is being looked up just then, which the broker waits for. It looks up no
-/// other name before the change.
+/// The broker is woken, and applies the change at the start of the next turn of its loop. A name that
+/// is being looked up just then is waited for. It looks up no other name before the change.
 #[derive(Clone, Default)]
-pub struct PolicySwitch(std::sync::Arc<std::sync::Mutex<Pending>>);
+pub struct PolicySwitch(
+    std::sync::Arc<std::sync::Mutex<Pending>>,
+    /// Wakes the broker's loop.
+    Option<crate::Ringer>,
+);
 
 /// The changes that wait for the broker to apply them.
 #[derive(Default)]
 struct Pending {
     policy: Option<Policy>,
-    blocked: Option<Vec<String>>,
-    firewalls: Option<Vec<List>>,
+    rules: Option<Rules>,
+    git: Option<bool>,
     /// The numbers of the connections to reset.
     close: Vec<u64>,
 }
@@ -213,16 +220,19 @@ impl PolicySwitch {
     /// Replaces the policy.
     pub fn set(&self, policy: Policy) {
         self.0.lock().unwrap().policy = Some(policy);
+        self.wake();
     }
 
-    /// Replaces the list of names the Space blocks.
-    pub fn block(&self, names: Vec<String>) {
-        self.0.lock().unwrap().blocked = Some(names);
+    /// Replaces what holds for the Space.
+    pub fn rules(&self, rules: Rules) {
+        self.0.lock().unwrap().rules = Some(rules);
+        self.wake();
     }
 
-    /// Replaces the firewalls the Space goes through.
-    pub fn firewalls(&self, lists: Vec<List>) {
-        self.0.lock().unwrap().firewalls = Some(lists);
+    /// Lets the connector make the connections to Git, or nobody.
+    pub fn git(&self, on: bool) {
+        self.0.lock().unwrap().git = Some(on);
+        self.wake();
     }
 
     /// Resets the connection `id`.
@@ -231,12 +241,21 @@ impl PolicySwitch {
         if p.close.len() < MAX_FLOWS {
             p.close.push(id);
         }
+        drop(p);
+        self.wake();
     }
 
-    /// Returns whether a new policy or other firewalls are waiting to be applied.
+    /// Returns whether a new policy or other rules are waiting to be applied.
     fn asked(&self) -> bool {
         let p = self.0.lock().unwrap();
-        p.policy.is_some() || p.firewalls.is_some()
+        p.policy.is_some() || p.rules.is_some()
+    }
+
+    /// Ends the sleep of the broker's loop.
+    fn wake(&self) {
+        if let Some(r) = &self.1 {
+            r.ring();
+        }
     }
 
     /// Takes the waiting changes out.
@@ -295,17 +314,18 @@ impl Broker {
             proxy_answers: Recent::new(MAX_ALLOWED_ADDRESSES),
             near: is_near_this_mac,
             names_of: Recent::new(MAX_REMEMBERED_NAMES),
-            blocked: Vec::new(),
-            firewalls: Vec::new(),
+            rules: None,
             judged_by: Recent::new(MAX_REMEMBERED_NAMES),
             next_flow: 0,
             published_flows: None,
             recently_closed: std::collections::VecDeque::new(),
             switch: PolicySwitch::default(),
+            woken: None,
             asked: Default::default(),
             pass_made_up: false,
             closed: Vec::new(),
             git: None,
+            git_asked: false,
             nat: datagrams::Nat::default(),
             udp: std::sync::Arc::new(datagrams::DirectUdp),
             #[cfg(feature = "test-hooks")]
@@ -336,14 +356,16 @@ impl Broker {
     }
 
     /// Lists the file descriptors other than the link for which a run loop must wake: the Mac's UDP
-    /// sockets.
+    /// sockets, and the one by which a [`PolicySwitch`] says that a change waits.
     #[cfg(unix)]
     pub fn wait_fds(&self) -> Vec<i32> {
         #[cfg(feature = "test-hooks")]
         let published = self.published.iter().map(|p| p.fd());
         #[cfg(not(feature = "test-hooks"))]
         let published = std::iter::empty();
-        self.nat.fds().into_iter().chain(published).collect()
+        let woken = self.woken.iter().map(crate::Bell::fd);
+        let udp = self.nat.fds().into_iter().chain(published);
+        udp.chain(woken).collect()
     }
 
     /// Replaces the function that tells which addresses are the Mac's own or near it.
@@ -378,7 +400,14 @@ impl Broker {
     }
 
     /// Returns a handle that changes this broker while it runs.
-    pub fn switch(&self) -> PolicySwitch {
+    pub fn switch(&mut self) -> PolicySwitch {
+        if self.woken.is_none() {
+            // Without it a change waits for the loop's next turn, a second at most.
+            if let Ok((bell, ringer)) = crate::Bell::new() {
+                self.woken = Some(bell);
+                self.switch.1 = Some(ringer);
+            }
+        }
         self.switch.clone()
     }
 
@@ -418,15 +447,18 @@ impl Broker {
     /// Applies the changes that wait in [`Broker::switch`]: a policy, blocked names, connections to
     /// close.
     fn apply_switch(&mut self) {
+        if let Some(w) = &mut self.woken {
+            w.hush();
+        }
         let p = self.switch.take();
         if let Some(policy) = p.policy {
             self.set_policy(policy);
         }
-        if let Some(names) = p.blocked {
-            self.set_blocked(names);
+        if let Some(rules) = p.rules {
+            self.set_rules(rules);
         }
-        if let Some(lists) = p.firewalls {
-            self.set_firewalls(lists);
+        if let Some(on) = p.git {
+            self.git_by_connector(on);
         }
         for id in p.close {
             self.close_flow(id);
@@ -437,35 +469,27 @@ impl Broker {
     /// what was served before.
     pub fn set_git(&mut self, serve: Option<Serve>) {
         self.git = serve;
+        self.reset_git();
+    }
+
+    /// Lets the connector make the connections to [`GIT_PORT`], or nobody. The open ones are reset.
+    pub fn git_by_connector(&mut self, on: bool) {
+        self.git_asked = on;
+        self.reset_git();
+    }
+
+    /// Resets the connections to Git.
+    fn reset_git(&mut self) {
         let open = self.flows.iter().filter(|f| is_git(f.dst));
         for id in open.map(|f| f.id).collect::<Vec<_>>() {
             self.close_flow(id);
         }
     }
 
-    /// Sets the names the Space blocks. From now on they are not answered, and open connections to
-    /// an address given for one of them are reset.
-    pub fn set_blocked(&mut self, names: Vec<String>) {
-        let mut names: Vec<String> = names.iter().filter_map(|n| clean_host_name(n)).collect();
-        names.sort();
-        names.dedup();
-        names.truncate(MAX_BLOCKED);
-        self.blocked = names;
-        let doomed: Vec<u64> = self
-            .flows
-            .iter()
-            .filter(|f| f.name.as_deref().is_some_and(|n| on_list(&self.blocked, n)))
-            .map(|f| f.id)
-            .collect();
-        for id in doomed {
-            self.close_flow(id);
-        }
-    }
-
-    /// Sets the firewalls that the Space goes through. From now on every one of them has to allow a
-    /// connection and a lookup, and open connections that one of them does not allow are reset.
-    pub fn set_firewalls(&mut self, lists: Vec<List>) {
-        self.firewalls = lists;
+    /// Sets what holds for the Space. From now on every connection and lookup is judged by it, and open
+    /// connections that it does not allow are reset.
+    pub fn set_rules(&mut self, rules: Rules) {
+        self.rules = Some(rules);
         self.reset_refused();
     }
 
@@ -524,7 +548,7 @@ impl Broker {
             // Only SYNs that opened a flow are remembered, so that a retransmission does not open a
             // second one. Refused SYNs are not remembered, so they can't make the set grow.
             if !self.syns_seen.contains(&(src_port, dst)) {
-                if is_git(dst) && self.git.is_some() {
+                if is_git(dst) && (self.git.is_some() || self.git_asked) {
                     if self.open_git(src_port, dst) {
                         self.syns_seen.insert((src_port, dst));
                     }
@@ -581,15 +605,9 @@ impl Broker {
         if self.closed.contains(dst.ip()) {
             return false;
         }
-        if self
-            .names_of
-            .get(dst.ip())
-            .is_some_and(|n| on_list(&self.blocked, n))
-        {
-            return false;
-        }
         let names = self.judged_by.get(dst.ip()).map_or(&[][..], Vec::as_slice);
-        if !lets_out(&self.firewalls, names, *dst.ip(), dst.port()) {
+        let judged = |r: &Rules| lets_out(r, names, *dst.ip(), dst.port());
+        if !self.rules.as_ref().is_none_or(judged) {
             return false;
         }
         match &self.policy {
@@ -605,7 +623,7 @@ impl Broker {
     /// Returns whether the policy lets the guest ask for `name`.
     fn name_allowed(&self, name: &str) -> bool {
         let plain = name.trim_end_matches('.').to_ascii_lowercase();
-        if !self.firewalls.iter().all(|l| l.may_look_up(&plain)) {
+        if !self.rules.as_ref().is_none_or(|r| r.may_look_up(&plain)) {
             return false;
         }
         match &self.policy {
@@ -683,7 +701,7 @@ impl Broker {
 }
 
 /// Returns whether `dst` is where Git in the Space finds its project.
-fn is_git(dst: SocketAddrV4) -> bool {
+pub fn is_git(dst: SocketAddrV4) -> bool {
     dst == SocketAddrV4::new(GATEWAY, GIT_PORT)
 }
 

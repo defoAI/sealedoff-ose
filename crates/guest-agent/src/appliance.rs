@@ -32,7 +32,7 @@
 //!    ([`serve_frames`]).
 //! 2. [`state`] tells the engine whether the service is ready; [`exit_check`] and [`hold`] let it
 //!    test that traffic leaves through the service and no other way.
-//! 3. [`set_rules`], [`firewalls`], [`block`], [`allow`], [`pause`], [`close`] and [`new_path`] change what a
+//! 3. [`judge_by`], [`allow`], [`pause`], [`close`] and [`new_path`] change what a
 //!    running appliance does.
 //! 4. [`stop`] ends the service before the VM powers off, and keeps Tor's entry guards.
 //!
@@ -46,7 +46,7 @@
 use crate::children::{Held, Start};
 use crate::exit::{self, clean};
 use crate::sys::{locked, signal, unix_now, VsockListener};
-use sealedoff_firewall::List;
+use sealedoff_firewall::Rules;
 use sealedoff_netbroker::dns::Filter;
 use sealedoff_netbroker::names::{SocksConnector, VirtualNames, VirtualResolver};
 use sealedoff_netbroker::{Broker, Counters, DirectConnector, Policy, PolicySwitch};
@@ -105,29 +105,27 @@ struct Appliance {
     filter: Arc<Filter>,
     /// The addresses of the VPN's own servers, which the Space may never connect to.
     servers: Vec<std::net::Ipv4Addr>,
-    /// The names the user blocked for the Space. Every broker this appliance starts is given them.
-    blocked: Vec<String>,
-    /// Firewall only: the lists of the Space's firewalls. `None` until the engine has sent them.
-    firewalls: Option<Vec<List>>,
+    /// Firewall only: the Space's rules. `None` until the engine has sent them.
+    judges: Option<Rules>,
     /// The processes of the local VPN test server.
     children: Vec<Held>,
 }
 
 impl Appliance {
-    /// Returns the lists that every connection is judged by now. A firewall that has none yet, or
-    /// is held for a check, lets nothing out.
-    fn lists(&self) -> Vec<List> {
-        match (self.role, &self.firewalls) {
-            (ApplianceRole::Firewall, Some(lists)) if !self.held => lists.clone(),
-            (ApplianceRole::Firewall, _) => vec![List::nothing()],
-            _ => Vec::new(),
+    /// Returns what every connection is judged by now; `None` for an appliance that judges nothing. A
+    /// firewall that has no rules yet, or is held for a check, lets nothing out.
+    fn judged_by(&self) -> Option<Rules> {
+        match (self.role, &self.judges) {
+            (ApplianceRole::Firewall, Some(r)) if !self.held => Some(r.clone()),
+            (ApplianceRole::Firewall, _) => Some(Rules::nothing()),
+            _ => None,
         }
     }
 
-    /// Gives the running broker the lists that hold now.
+    /// Gives the running broker the rules that hold now.
     fn judge_again(&self) {
-        if let Some(s) = &self.switch {
-            s.firewalls(self.lists());
+        if let (Some(s), Some(r)) = (&self.switch, self.judged_by()) {
+            s.rules(r);
         }
     }
 }
@@ -180,8 +178,7 @@ pub fn start(
             pihole: None,
             filter: Arc::new(Filter::default()),
             servers: Vec::new(),
-            blocked: Vec::new(),
-            firewalls: None,
+            judges: None,
             children: Vec::new(),
         };
         match (role, &vpn) {
@@ -248,31 +245,12 @@ fn test_server(_bundle: &str) -> Result<Vec<Held>, String> {
     Err("this image is built without the checks".into())
 }
 
-/// Gives the Space new rules, which hold at once.
-pub fn set_rules(rules: NetRules) {
+/// Gives a firewall the Space's rules. They hold at once, and connections that they no longer allow
+/// are reset.
+pub fn judge_by(rules: &str) {
     if let Some(a) = locked(&APPLIANCE).as_mut() {
-        a.rules = rules.clone();
-        if let Some(s) = &a.switch {
-            s.set(policy(&rules));
-        }
-    }
-}
-
-/// Blocks these names for the Space, at once and for every later connection.
-pub fn block(names: Vec<String>) {
-    if let Some(a) = locked(&APPLIANCE).as_mut() {
-        a.blocked = names.clone();
-        if let Some(s) = &a.switch {
-            s.block(names);
-        }
-    }
-}
-
-/// Gives a firewall the lists of the Space's firewalls. They hold at once, and connections that they
-/// no longer allow are reset.
-pub fn firewalls(lists: Vec<List>) {
-    if let Some(a) = locked(&APPLIANCE).as_mut() {
-        a.firewalls = Some(lists);
+        // Rules that can't be read were refused when the message came.
+        a.judges = sealedoff_protocol::read_rules(rules);
         a.judge_again();
     }
 }
@@ -562,8 +540,9 @@ fn serve_frames() {
                 ),
             };
             broker.set_counters(a.counters.clone());
-            broker.set_blocked(a.blocked.clone());
-            broker.set_firewalls(a.lists());
+            if let Some(r) = a.judged_by() {
+                broker.set_rules(r);
+            }
             broker.close_addresses(a.servers.clone());
             // When another appliance comes after this one, it may be a Tor gateway. Connections to
             // the made-up addresses that gateway handed out are then passed on, because only the
@@ -718,11 +697,11 @@ pub fn state() -> ApplianceState {
     };
     let (ready, progress, detail) = match a.role {
         ApplianceRole::Relay => (true, 100, "relay".to_string()),
-        // The detail tells the engine which lists are in force.
-        ApplianceRole::Firewall => match &a.firewalls {
+        // The detail tells the engine which rules are in force.
+        ApplianceRole::Firewall => match &a.judges {
             Some(_) if a.held => (false, 100, "held still for a check".into()),
-            Some(lists) => (true, 100, sealedoff_firewall::print(lists)),
-            None => (false, 0, "no lists yet".into()),
+            Some(r) => (true, 100, r.print().to_string()),
+            None => (false, 0, "no rules yet".into()),
         },
         ApplianceRole::TestVpnServer => (
             a.detail.is_empty(),

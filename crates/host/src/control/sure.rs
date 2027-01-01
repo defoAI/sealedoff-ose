@@ -19,7 +19,7 @@
 //! - Called by `../door.rs`. The question's window is the one an assistant's request is shown in.
 //! - What makes a Space less protected is decided by `would_loosen` in the engine.
 
-use super::firewalls;
+use super::firewall::{self, own_plan};
 use super::with_engine;
 use super::words::{self, Val};
 use crate::call::Args;
@@ -28,7 +28,7 @@ use sealedoff_desktop_macos::projects::AgainView;
 use sealedoff_desktop_macos::Strings;
 use sealedoff_engine::appliances::{ApplianceKind, Internet};
 use sealedoff_engine::assistants::{Said, Wanted};
-use sealedoff_engine::firewalls::{Firewall, Wrong};
+use sealedoff_engine::firewall::{Plan, Wrong};
 use sealedoff_engine::microphone::Microphone;
 use sealedoff_engine::opening::Period;
 use sealedoff_engine::{EngineError, SpaceManager, SpaceRecord};
@@ -68,10 +68,16 @@ const RULES: &[(&str, Rule)] = &[
     ("set_internet", |n| n.internet()),
     ("remove_vpn", |n| n.remove_vpn()),
     ("set_allowlist", |n| {
-        n.loosens(Wanted {
-            websites: Some(crate::engine::site_names(&n.arg::<Vec<String>>("names")?)?),
+        let names = crate::engine::site_names(&n.arg::<Vec<String>>("names")?)?;
+        let asks = n.loosens(Wanted {
+            websites: Some(names.clone()),
             ..Wanted::default()
-        })
+        })?;
+        match asks {
+            Some(q) => Ok(Some(q)),
+            // A website that a Space allows can be an exception to what is blocked for every Space.
+            None => n.rules_open(own_plan(n.space()?, |o| o.allow = names)),
+        }
     }),
     ("unblock_site", |n| {
         // Only a website that is blocked can be let through again, and only such a name is shown.
@@ -94,22 +100,12 @@ const RULES: &[(&str, Rule)] = &[
         Ok((n.on()? && !r.keep_running)
             .then(|| n.about(&r.name, "keep.askTitle", "keep.askBody", "keep.askOk")))
     }),
-    ("change_firewall", |n| n.change_firewall()),
-    ("delete_firewall", |n| {
-        let id: String = n.arg("id")?;
-        let f = n.m.firewall(&id).map_err(|e| explain(e.into()))?;
-        let name = f.firewall.name.clone();
-        let mut q = n.about(
-            &name,
-            "sure.fw.delete",
-            "sure.fw.delete.body",
-            "sure.fw.delete.ok",
-        );
-        let users = firewalls::users(n.m, &id);
-        q.body = joined([words::body(n.t, users.iter()), q.body]);
-        Ok(Some(q))
+    ("change_rules", |n| n.change_rules()),
+    ("set_wall", |n| {
+        let r = n.space()?;
+        let gone = r.wall && !n.on()?;
+        Ok(gone.then(|| n.about(&r.name, "sure.wall", "sure.wall.body", "sure.settings.ok")))
     }),
-    ("set_firewalls", |n| n.set_firewalls()),
     ("start_capture", |n| {
         let r = n.space()?;
         Ok(Some(n.about(
@@ -453,7 +449,9 @@ const UNASKED: &[&str] = &[
     // Looking.
     "all_snapshots",
     "captures",
-    "firewalls",
+    "firewall",
+    // It only starts again what failed.
+    "firewall_again",
     "read_rule",
     "read_site",
     "stopped_last",
@@ -535,8 +533,6 @@ const UNASKED: &[&str] = &[
     "create_mac",
     "create_persona",
     "duplicate_template",
-    // A new firewall stops nothing and opens nothing until a Space goes through it.
-    "make_firewall",
     "new_template",
     "save_space_apps",
     "add_tools",
@@ -898,67 +894,43 @@ impl Now<'_> {
         Ok(Some(self.about(&r.name, title, body, yes)))
     }
 
-    /// Asks before a firewall lets out something that it stopped, or gets another name.
-    fn change_firewall(&self) -> Res<Option<Question>> {
-        let id: String = self.arg("id")?;
-        let new: Firewall = self.arg("firewall")?;
-        let kept = self.m.firewall(&id).map_err(|e| explain(e.into()))?;
-        // The command is refused if the firewall is another one by then. So what is compared here
-        // is what will be changed.
-        if self.arg::<u64>("version")? != kept.version {
+    /// Asks before a change of the rules lets out something that was stopped.
+    fn change_rules(&self) -> Res<Option<Question>> {
+        // The command is refused if the rules are other ones by then. So what is compared here is
+        // what will be changed.
+        if self.arg::<String>("stamp")? != self.m.rules_stamp() {
             return Err(explain(EngineError::from(Wrong::Changed).into()));
         }
-        let was = &kept.firewall;
-        let opens = firewalls::opens(self.m, &id, &new);
-        // The name is how the user knows a firewall in every other question. That of one that no
-        // Space goes through is in none.
-        let used = !self.m.uses_firewall(&id).is_empty();
-        if !opens && (new.name == was.name || !used) {
-            return Ok(None);
-        }
-        // A name that can't be used is refused by the engine, with its reason, and has no question.
-        if new.check().is_err() {
-            return Ok(None);
-        }
-        let mut safe = new.clone();
-        safe.name = shown(&new.name);
-        let title = match opens {
-            true => "sure.fw.opens",
-            false => "sure.rename",
-        };
-        let mut q = self.about(&was.name, title, title, "sure.settings.ok");
-        let lines = firewalls::differs(&was.name, Some(was), &safe);
-        let users = firewalls::users(self.m, &id);
-        q.body = joined([
-            words::body(self.t, lines.iter()),
-            words::body(self.t, users.iter()),
-        ]);
-        Ok(Some(q))
+        self.rules_open(self.arg("plan")?)
     }
 
-    /// Asks before a Space goes through fewer firewalls, if it can reach more then.
-    fn set_firewalls(&self) -> Res<Option<Question>> {
-        let r = self.space()?;
-        let new: Vec<String> = self.arg("firewalls")?;
-        if !firewalls::path_opens(self.m, r, &new) {
+    /// Returns the question for a change of the rules, or `None` if nothing opens.
+    fn rules_open(&self, mut plan: Plan) -> Res<Option<Question>> {
+        // Rules that can't be kept are refused by the engine, with the reason, and have no question.
+        if self.m.check_plan(&mut plan).is_err() {
             return Ok(None);
         }
-        let gone: Vec<String> = r
-            .firewalls
-            .iter()
-            .filter(|f| !new.contains(f))
-            .cloned()
-            .collect();
-        let mut q = self.about(
-            &r.name,
-            "sure.settings",
-            "sure.settings",
-            "sure.settings.ok",
-        );
-        let line = words::line("ask.fw.leaves")
-            .is("name", &r.name)
-            .with("firewalls", firewalls::names(self.m, &gone));
-        q.body = words::body(self.t, std::iter::once(&line));
+        let opens = self.m.would_open(&plan);
+        if opens.is_empty() {
+            return Ok(None);
+        }
+        let of_one = plan.every.is_none() && opens.len() == 1;
+        let name = opens.first().and_then(|o| self.m.space(&o.space));
+        let mut q = match name.filter(|_| of_one) {
+            Some(r) => self.about(
+                &r.name,
+                "sure.fw.space",
+                "sure.fw.space",
+                "sure.settings.ok",
+            ),
+            None => self.about("", "sure.fw.every", "sure.fw.every", "sure.settings.ok"),
+        };
+        let what = firewall::differs(self.m, &plan);
+        let then = firewall::effect(self.m, &plan, &opens);
+        q.body = joined([
+            words::body(self.t, what.iter()),
+            words::body(self.t, then.iter()),
+        ]);
         Ok(Some(q))
     }
 
@@ -995,10 +967,14 @@ impl Now<'_> {
         if !self.on()? {
             return Ok(None);
         }
-        self.loosens(Wanted {
-            websites: Some(all),
+        let asks = self.loosens(Wanted {
+            websites: Some(all.clone()),
             ..Wanted::default()
-        })
+        })?;
+        match asks {
+            Some(q) => Ok(Some(q)),
+            None => self.rules_open(own_plan(r, |o| o.allow = all)),
+        }
     }
 
     /// Asks before a persona may reach a website that it could not reach before.

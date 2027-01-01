@@ -45,6 +45,7 @@ PROGRAMS="MacOS/sealedoff-engine
 Resources/SealedOff Microphone.app/Contents/MacOS/sealedoff-listen
 Resources/SealedOff Window.app/Contents/MacOS/sealedoff-window
 Resources/sealedoff-ask
+Resources/sealedoff-net
 Resources/sealedoff-play
 Resources/sealedoff-vmm"
 found=$(cd "$APP/Contents" && find . -type f | while IFS= read -r f; do
@@ -93,6 +94,7 @@ stamp=(); [ "$ID" = - ] || stamp=(--timestamp)
 sign() { quietly codesign --force --sign "$ID" ${stamp[@]+"${stamp[@]}"} --options runtime "$@"; }
 sign --entitlements crates/cli/sealedoff.entitlements "$R/sealedoff-vmm"
 sign "$R/sealedoff-play"
+sign "$R/sealedoff-net"
 sign --identifier sealedoff-ask "$R/sealedoff-ask"
 sign "$R/SealedOff Window.app"
 sign --entitlements scripts/microphone.entitlements "$R/SealedOff Microphone.app"

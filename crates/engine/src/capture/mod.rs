@@ -20,7 +20,7 @@
 //! - `file.rs`: writes a capture as a file that Wireshark opens.
 //!
 //! Where it fits:
-//! - Called by `crates/host/src/engine/firewalls.rs` and `crates/cli/src/firewalls.rs`. An assistant
+//! - Called by `crates/host/src/engine/firewall.rs` and `crates/cli/src/firewall.rs`. An assistant
 //!   can neither start a capture nor read one.
 //! - `packets.rs` is the older record of a Space's packets, written to a file as they come.
 
@@ -33,7 +33,7 @@ use serde::Serialize;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-pub use watch::{Line, Outcome, StoppedBy, Watch, What, RECENT};
+pub use watch::{Line, Outcome, Watch, What, RECENT};
 
 /// The most bytes of frames that a capture holds: 64 MB. It is in memory.
 pub const MAX_BYTES: usize = 64 << 20;
@@ -325,7 +325,7 @@ impl SpaceManager {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::firewalls::{typed, Action, Firewall};
+    use crate::firewall::{typed, Action, Reach, Rule, Rules};
     use sealedoff_netbroker::{dns, GATEWAY, GUEST};
     use std::net::{Ipv4Addr, SocketAddrV4};
 
@@ -374,19 +374,29 @@ mod tests {
     impl Link {
         fn new(stopped_only: bool) -> Link {
             let mut w = Watch::default();
-            let mut f = Firewall::new("Client work", Action::Block);
-            f.set_site(typed::site("client.example").unwrap(), Some(Action::Allow));
-            f.set_site("203.0.113.0/24".parse().unwrap(), Some(Action::Allow));
-            let (to, ports) = typed::rule("client.example", "25").unwrap();
-            f.rules.push(crate::firewalls::Rule {
-                id: 7,
-                action: Action::Block,
+            let mut r = Rules::new(Reach::Listed);
+            r.allow = vec!["client.example".into()];
+            let rule = |id, action, (to, ports): (_, _)| Rule {
+                id,
+                action,
                 to,
                 ports,
                 note: String::new(),
                 on: true,
-            });
-            w.set_path(vec![("client-work".into(), f)]);
+            };
+            r.rules = vec![
+                rule(
+                    7,
+                    Action::Block,
+                    typed::rule("client.example", "25").unwrap(),
+                ),
+                rule(
+                    8,
+                    Action::Allow,
+                    typed::rule("203.0.113.0/24", "80-9999").unwrap(),
+                ),
+            ];
+            w.set_rules(r);
             let c = Arc::new(Mutex::new(Capture::new(60, stopped_only)));
             w.capture(Some(c.clone()));
             Link { w, c, port: 40000 }
@@ -428,7 +438,7 @@ mod tests {
     }
 
     #[test]
-    fn a_line_says_what_became_of_it_and_which_firewall_stopped_it() {
+    fn a_line_says_what_became_of_it_and_what_stopped_it() {
         let mut l = Link::new(false);
         l.look_up("git.client.example", &[SITE], true);
         l.connect(SITE, 443, true);
@@ -452,7 +462,7 @@ mod tests {
             (Outcome::Stopped, Some(25))
         );
         let by = stopped.by.as_ref().unwrap();
-        assert_eq!((by.firewall.as_str(), by.rule), ("client-work", Some(7)));
+        assert_eq!((by.what, by.rule), ("rule", Some(7)));
         assert_eq!((name.what, name.outcome), (What::Lookup, Outcome::Stopped));
         assert_eq!(name.name.as_deref(), Some("tracker.example.net"));
         assert_eq!(name.by.as_ref().unwrap().rule, None, "the starting point");
@@ -525,7 +535,7 @@ mod tests {
             said,
             [
                 "allow name=git.client.example",
-                "block firewall=client-work rule=7 name=git.client.example"
+                "block by=rule rule=7 name=git.client.example"
             ]
         );
         assert!(with(&l.c, |c| file::write(c, &d.path().join("all"), false)).is_err());

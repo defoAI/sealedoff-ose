@@ -8,9 +8,10 @@
 //! frame goes. The VM has no other way out, so this is where a Space's rules take hold.
 //!
 //! How it works: a link's thread sends the VM's frames to one of three places ([`Upstream`]).
-//! - **The broker**: the engine's own network stack makes the connections from the Mac, under the
-//!   Space's settings. This is for a Space without appliances, and for the last appliance of a
-//!   chain.
+//! - **A process of its own**: it reads the Space's frames, and asks the engine for each name and
+//!   connection (`shut_in.rs`). This is for a Space without appliances.
+//! - **The broker**: the engine's own network stack makes the connections from the Mac. This is for
+//!   the last appliance of a chain, which may reach only what its kind needs.
 //! - **A chain**: the frames go to the Space's first appliance. On the way they pass a
 //!   [filter](sealedoff_netbroker::filter) and the [`Gate`]. ARP always passes. DNS to the gateway
 //!   passes unless the gate is closed, and TCP only if it is open, or, while the network is being
@@ -30,21 +31,24 @@
 
 #![deny(clippy::undocumented_unsafe_blocks)]
 
+use crate::firewall::Rules;
+use crate::shut_in::{ShutIn, State};
 use sealedoff_netbroker::filter::{arp_answer, classify, Class, PROBE_TARGET};
 use sealedoff_netbroker::frames::FramedLink;
-use sealedoff_netbroker::{Broker, Counters, Policy, MAX_FRAMES_PER_PASS};
+use sealedoff_netbroker::{Bell, Broker, Counters, Policy, Ringer, MAX_FRAMES_PER_PASS};
 use std::os::unix::net::{UnixDatagram, UnixStream};
 use std::sync::atomic::{AtomicU64, AtomicU8, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 use std::time::Duration;
 
-/// How long the thread sleeps at most before it looks at everything again, because a command does
-/// not wake it.
+/// How long the thread sleeps at most before it looks at everything again. The gate and what the
+/// broker waits for don't wake it.
 const LONGEST_SLEEP: Duration = Duration::from_millis(200);
 
 /// Where a link's frames go.
 pub enum Upstream {
+    ShutIn(Box<ShutIn>),
     Broker(Box<Broker>),
     Chain(FramedLink<UnixStream>),
     Nothing,
@@ -101,11 +105,14 @@ impl Dropped {
 /// What the rest of the engine asks of a link's thread.
 enum Cmd {
     Upstream(Upstream),
+    /// Let the broker of a chain's last appliance reach this from now on.
     Policy(Policy),
-    /// Reset the broker's connection with this id.
+    /// Judge by these rules from now on.
+    Rules(Box<Rules>),
+    /// Start the Space's network process again, if it is not running.
+    TryAgain,
+    /// Reset the connection with this id.
     Close(u64),
-    /// Refuse these names from now on.
-    Block(Vec<String>),
     /// Let this take the Space's connections to Git, or nobody.
     Git(Option<sealedoff_netbroker::Serve>),
 }
@@ -115,6 +122,9 @@ enum Cmd {
 pub struct NetHandle {
     /// Sends commands to the link's thread.
     cmd: Sender<Cmd>,
+    /// Wakes the thread for a command. `None` if there was no room for it; the thread then looks by
+    /// itself.
+    wake: Option<Ringer>,
     /// How many upstreams and policies were asked for and are not in place yet. The broker looks up
     /// no name meanwhile.
     asked: Arc<AtomicUsize>,
@@ -134,38 +144,60 @@ pub struct NetHandle {
     /// Whether the connection to the chain broke. Nothing leaves any more then, and the guard must
     /// close the gate and show it.
     pub broken: Arc<std::sync::atomic::AtomicBool>,
+    /// Whether the Space's network process runs, as a number.
+    shut_in: Arc<AtomicU8>,
 }
 
 impl NetHandle {
+    /// Sends a command to the thread and wakes it.
+    fn tell(&self, c: Cmd) {
+        let _ = self.cmd.send(c);
+        if let Some(w) = &self.wake {
+            w.ring();
+        }
+    }
+
     /// Sends the frames to `up` from now on.
     pub fn set_upstream(&self, up: Upstream) {
         // A new way out is not broken. If the old one breaks before the new one is in place, that
         // is forgotten when the thread switches over.
         self.broken.store(false, Ordering::SeqCst);
         self.asked.fetch_add(1, Ordering::SeqCst);
-        let _ = self.cmd.send(Cmd::Upstream(up));
+        self.tell(Cmd::Upstream(up));
     }
 
-    /// Gives the broker a new policy. Does nothing if the frames go elsewhere.
+    /// Gives the broker of a chain's last appliance a new policy. Does nothing if the frames go
+    /// elsewhere.
     pub fn set_policy(&self, p: Policy) {
         self.asked.fetch_add(1, Ordering::SeqCst);
-        let _ = self.cmd.send(Cmd::Policy(p));
+        self.tell(Cmd::Policy(p));
     }
 
-    /// Resets the broker's connection `id`. Does nothing if the frames go elsewhere.
+    /// Gives the Space's network process new rules. Does nothing if the frames go to a chain, whose
+    /// firewall gets them from the guard.
+    pub fn set_rules(&self, rules: Rules) {
+        self.tell(Cmd::Rules(Box::new(rules)));
+    }
+
+    /// Returns whether the Space's network process runs. For a chain, the guard knows.
+    pub fn shut_in(&self) -> State {
+        State::of(&self.shut_in)
+    }
+
+    /// Starts the Space's network process again now, if it is not running.
+    pub fn try_again(&self) {
+        self.tell(Cmd::TryAgain);
+    }
+
+    /// Resets the connection `id`. Does nothing if the frames go elsewhere.
     pub fn close(&self, id: u64) {
-        let _ = self.cmd.send(Cmd::Close(id));
-    }
-
-    /// Sets the names that the broker refuses from now on. Does nothing if the frames go elsewhere.
-    pub fn block(&self, names: Vec<String>) {
-        let _ = self.cmd.send(Cmd::Block(names));
+        self.tell(Cmd::Close(id));
     }
 
     /// Lets `serve` take the Space's connections to Git from now on, or nobody. Does nothing if the frames
     /// go to a chain: with Tor, a VPN or Pi-hole there is no broker, and so no address for Git.
     pub fn serve_git(&self, serve: Option<sealedoff_netbroker::Serve>) {
-        let _ = self.cmd.send(Cmd::Git(serve));
+        self.tell(Cmd::Git(serve));
     }
 
     /// Sets what goes on to a chain from now on.
@@ -198,8 +230,10 @@ pub fn start(
     gate: Gate,
 ) -> std::io::Result<NetHandle> {
     let (tx, rx) = channel();
+    let (bell, wake) = Bell::new().ok().unzip();
     let handle = NetHandle {
         cmd: tx,
+        wake,
         asked: Default::default(),
         gate: Arc::new(AtomicU8::new(gate as u8)),
         offline: Default::default(),
@@ -208,13 +242,14 @@ pub fn start(
         recorder: Default::default(),
         watch: Default::default(),
         broken: Default::default(),
+        shut_in: Default::default(),
     };
     let h = handle.clone();
     std::thread::Builder::new()
         .name(format!("net {name}"))
         .spawn(move || {
             let recorder = h.recorder.clone();
-            Link::new(link, up, rx, h).run();
+            Link::new(link, up, rx, bell, h).run();
             let record = recorder.lock().unwrap().clone();
             if let Some(r) = record {
                 r.stop(crate::packets::Ended::SpaceStopped);
@@ -253,6 +288,8 @@ struct Link {
     up: Upstream,
     /// The commands from the engine.
     rx: Receiver<Cmd>,
+    /// Rings when there is a command.
+    bell: Option<Bell>,
     /// The state shared with the engine: gate, counters, packet record.
     h: NetHandle,
     /// The packet record during this pass of the loop, while one is running.
@@ -261,12 +298,19 @@ struct Link {
 
 impl Link {
     /// Makes the state of a link's thread, with its frames going to `up`.
-    fn new(link: UnixDatagram, up: Upstream, rx: Receiver<Cmd>, h: NetHandle) -> Self {
+    fn new(
+        link: UnixDatagram,
+        up: Upstream,
+        rx: Receiver<Cmd>,
+        bell: Option<Bell>,
+        h: NetHandle,
+    ) -> Self {
         let _ = link.set_nonblocking(true);
         let mut l = Link {
             link,
             up: Upstream::Nothing,
             rx,
+            bell,
             h,
             rec: None,
         };
@@ -302,6 +346,10 @@ impl Link {
             b.set_counters(self.h.counters.clone());
             b.set_asked(self.h.asked.clone());
         }
+        self.h.shut_in.store(State::Runs as u8, Ordering::SeqCst);
+        if let Upstream::ShutIn(s) = &mut up {
+            s.connect(self.h.counters.clone(), self.h.shut_in.clone());
+        }
         self.up = up;
     }
 
@@ -313,6 +361,9 @@ impl Link {
 
     /// Carries out the commands that are waiting.
     fn follow_commands(&mut self) {
+        if let Some(b) = &mut self.bell {
+            b.hush();
+        }
         while let Ok(c) = self.rx.try_recv() {
             match (c, &mut self.up) {
                 (Cmd::Upstream(up), _) => {
@@ -329,12 +380,15 @@ impl Link {
                     }
                     self.h.asked.fetch_sub(1, Ordering::SeqCst);
                 }
+                (Cmd::Rules(r), Upstream::ShutIn(s)) => s.set_rules(*r),
+                (Cmd::TryAgain, Upstream::ShutIn(s)) => s.try_again(),
+                (Cmd::Close(id), Upstream::ShutIn(s)) => s.close(id),
+                (Cmd::Git(serve), Upstream::ShutIn(s)) => s.set_git(serve),
                 (Cmd::Close(id), Upstream::Broker(b)) => {
                     b.close_flow(id);
                 }
-                (Cmd::Block(names), Upstream::Broker(b)) => b.set_blocked(names),
                 (Cmd::Git(serve), Upstream::Broker(b)) => b.set_git(serve),
-                (Cmd::Close(_) | Cmd::Block(_) | Cmd::Git(_), _) => {}
+                (Cmd::Rules(_) | Cmd::TryAgain | Cmd::Close(_) | Cmd::Git(_), _) => {}
             }
         }
     }
@@ -382,6 +436,11 @@ impl Link {
             self.watch().sent(frame);
             match &mut self.up {
                 Upstream::Broker(b) => b.push_frame(frame.to_vec()),
+                Upstream::ShutIn(s) => {
+                    if let Some(reply) = s.send(frame) {
+                        self.give(&reply)?;
+                    }
+                }
                 // An address alone lets the VM reach nothing. Without an answer it would give up
                 // asking, and have no network when its appliances are connected.
                 Upstream::Nothing => match sealedoff_netbroker::dhcp_answer(frame) {
@@ -480,6 +539,10 @@ impl Link {
                     self.broke();
                 }
             }
+            Upstream::ShutIn(s) => {
+                s.look_after();
+                frames = s.receive();
+            }
             Upstream::Nothing => {}
         }
         for f in frames {
@@ -498,6 +561,7 @@ impl Link {
             revents: 0,
         };
         let mut fds = vec![entry(self.link.as_raw_fd(), libc::POLLIN)];
+        fds.extend(self.bell.iter().map(|b| entry(b.fd(), libc::POLLIN)));
         match &self.up {
             // The broker's sockets to a VPN's servers wake the loop when replies arrive.
             Upstream::Broker(b) => {
@@ -507,6 +571,10 @@ impl Link {
                 fds.push(entry(c.fd(), libc::POLLIN | libc::POLLOUT))
             }
             Upstream::Chain(c) => fds.push(entry(c.fd(), libc::POLLIN)),
+            Upstream::ShutIn(s) => fds.extend(s.waits().map(|(fd, write)| match write {
+                true => entry(fd, libc::POLLIN | libc::POLLOUT),
+                false => entry(fd, libc::POLLIN),
+            })),
             Upstream::Nothing => {}
         }
         let ms = delay
@@ -752,15 +820,24 @@ mod tests {
         }
     }
 
-    /// A name that was asked for before a switch must not leave by the old way after it.
+    /// A name that was asked for before a switch must not leave by the old way after it, nor against
+    /// the new policy. One that the new policy allows waits for the switch and is answered then, so that
+    /// the Space need not ask again.
     #[test]
-    fn a_switch_drops_the_lookups_still_queued() {
+    fn a_switch_holds_for_the_lookups_still_queued() {
         type Switch = fn(&NetHandle);
-        let switches: [Switch; 2] = [
-            |h| h.set_upstream(Upstream::Nothing),
-            |h| h.set_policy(Policy::Allowlist(vec!["example".into()])),
+        let switches: [(Switch, Option<&str>); 3] = [
+            (|h| h.set_upstream(Upstream::Nothing), None),
+            (
+                |h| h.set_policy(Policy::Allowlist(vec!["other".into()])),
+                None,
+            ),
+            (
+                |h| h.set_policy(Policy::Allowlist(vec!["n7.example".into()])),
+                Some("n7.example"),
+            ),
         ];
-        for switch in switches {
+        for (switch, then) in switches {
             let (vm, engine) = UnixDatagram::pair().unwrap();
             // Ten questions wait on the link before its loop starts, so one pass takes all of them.
             for i in 0..10 {
@@ -798,7 +875,11 @@ mod tests {
             for _ in 0..10 {
                 let _ = go.send(());
             }
-            let more = asked.recv_timeout(Duration::from_millis(700));
+            let wait_for = Duration::from_millis(700);
+            if let Some(name) = then {
+                assert_eq!(asked.recv_timeout(wait_for).unwrap(), name);
+            }
+            let more = asked.recv_timeout(wait_for);
             assert!(more.is_err(), "{more:?} left after the switch");
             assert!(wait(|| h.asked.load(Ordering::SeqCst) == 0), "it was made");
         }

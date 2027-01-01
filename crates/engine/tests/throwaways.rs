@@ -260,10 +260,10 @@ fn a_throwaway_gets_incognito_s_way_out_and_needs_memory_for_its_appliances() {
     // What *Automatic* gives Incognito on this computer.
     const INCOGNITO_MB: u64 = 2048;
     assert_eq!(m.size_of("incognito").unwrap().1, INCOGNITO_MB);
-    let need = INCOGNITO_MB + APPLIANCE_MEMORY_MB;
-    // With a little less memory than a Space and its Tor gateway need, the throwaway is refused,
+    let need = INCOGNITO_MB + 2 * APPLIANCE_MEMORY_MB;
+    // With a little less memory than a Space, its firewall and its Tor gateway need, the throwaway is refused,
     // and the error says how much is needed.
-    m.set_free_memory(|| Some((INCOGNITO_MB + APPLIANCE_MEMORY_MB - 1) << 20));
+    m.set_free_memory(|| Some((INCOGNITO_MB + 2 * APPLIANCE_MEMORY_MB - 1) << 20));
     match m.new_throwaway() {
         Err(EngineError::NoMemory { need_mb, .. }) => assert_eq!(need_mb, need),
         other => panic!("{other:?}"),

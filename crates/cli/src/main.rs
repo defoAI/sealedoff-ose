@@ -21,7 +21,7 @@
 //! - `templates.rs`: templates, apps and kits.
 //! - `network.rs`: how a Space reaches the internet, and checks of it. `vpn.rs`: a VPN against a
 //!   test server.
-//! - `firewalls.rs`: firewalls, trying a connection, and capturing traffic.
+//! - `firewall.rs`: the firewall's rules, trying a connection, and capturing traffic.
 //! - `file.rs`: Space files. `mac.rs`: Mac Spaces.
 //! - `show.rs`: one Space's windows. `desktop.rs`: several Spaces with pastes between them.
 //! - `guest.rs`: checks of a Space's agent, compositor and memory. `sound.rs`: what a Space plays,
@@ -38,7 +38,7 @@
 #[cfg(target_os = "macos")]
 mod desktop;
 mod file;
-mod firewalls;
+mod firewall;
 mod guest;
 mod help;
 mod mac;
@@ -333,6 +333,11 @@ fn open(state: &Path, opts: &Opts) -> Result<SpaceManager, Error> {
         hypervisor(opts, state)?,
         keystore(opts, state)?,
     )?;
+    // The program that carries a Space's network lies beside this one.
+    m.set_net_host(std::sync::Arc::new(sealedoff_net_keeper::Program {
+        path: std::env::current_exe()?.with_file_name("sealedoff-net"),
+        memory: |pid| sealedoff_hypervisor::usage::process_usage(pid).map(|u| u.resident),
+    }));
     m.set_terms(terms::own()?);
     if let Some(file) = opts.free_from.clone() {
         let _ = FREE_FROM.set(file);
@@ -424,11 +429,10 @@ fn run(state: &Path, opts: &Opts, args: &[String]) -> Done {
         Some("vpn-test") => vpn::vpn_test(m, args),
         Some("net-probe") => network::net_probe(m, args),
         Some("first-run") => spaces::first_run(m),
-        Some("firewalls") => firewalls::list(m, args),
-        Some("firewall") => firewalls::firewall(m, args),
-        Some("firewall-verify") => firewalls::verify(m, args),
-        Some("try") => firewalls::try_space(m, args),
-        Some("capture") => firewalls::capture(m, args),
+        Some("firewall") => firewall::firewall(m, args),
+        Some("firewall-verify") => firewall::verify(m, args),
+        Some("try") => firewall::try_space(m, args),
+        Some("capture") => firewall::capture(m, args),
         Some("block") => network::block(m, args),
         Some("unblock") => network::unblock(m, args),
         Some("connections") => network::connections(m, args),

@@ -452,16 +452,8 @@ fn handle(msg: HostMsg, out: &mut Out, session: &mut Session) -> bool {
             send(out, &GuestMsg::ApplianceFlows { flows, circuits })
         }
         HostMsg::ApplianceStopped => send(out, &appliance::stopped()),
-        HostMsg::ApplianceRules { rules } => {
-            appliance::set_rules(rules);
-            true
-        }
         HostMsg::ApplianceClose { id } => {
             appliance::close(id);
-            true
-        }
-        HostMsg::ApplianceBlock { names } => {
-            appliance::block(names);
             true
         }
         HostMsg::ApplianceAllow { names } => {
@@ -472,8 +464,9 @@ fn handle(msg: HostMsg, out: &mut Out, session: &mut Session) -> bool {
             appliance::pause(secs);
             true
         }
-        HostMsg::ApplianceFirewalls { lists } => {
-            appliance::firewalls(lists);
+        HostMsg::ApplianceFirewalls { rules } => {
+            appliance::judge_by(&rules);
+
             true
         }
         HostMsg::ApplianceNewPath => {
@@ -481,8 +474,11 @@ fn handle(msg: HostMsg, out: &mut Out, session: &mut Session) -> bool {
             true
         }
 
-        // Messages for the compositor, which has a connection of its own; the agent ignores them.
-        HostMsg::Key { .. }
+        // Messages for the compositor, which has a connection of its own, and two that no engine sends
+        // any more; the agent ignores them.
+        HostMsg::ApplianceRules { .. }
+        | HostMsg::ApplianceBlock { .. }
+        | HostMsg::Key { .. }
         | HostMsg::Pointer { .. }
         | HostMsg::Resize { .. }
         | HostMsg::Close { .. }

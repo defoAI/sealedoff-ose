@@ -1,12 +1,19 @@
 # SealedOff 0.10
 
-## Firewalls for your Spaces
+## One firewall for all your Spaces
 
-- **Make a firewall under Appliances.** It decides what may leave a Space: everything except what you block, or nothing except what you allow. Turn off kinds of traffic, such as mail or remote desktops, and add websites.
-- **Exact rules when you want them.** By website, address, range and port, in an order you choose. *Try it* says what would happen to a connection, and which rule decides.
-- **One for several Spaces, or several for one.** A Space behind several firewalls reaches only what all of them allow. They also work in front of Tor, a VPN and Pi-hole.
-- **See what a Space sends.** Record it for up to an hour, see line by line what went out and what was stopped, and allow a stopped website with one click. You can save the recording for a network tool, with or without the content.
-- **SealedOff asks you** before a firewall lets anything more out, before a recording starts, and before one is saved.
+- **It is under Appliances, and every Space goes through it.** The map shows what each Space may reach. The websites you allowed or blocked before are its rules now, and nothing you have to do again.
+- **Block something once, for every Space.** A website, or with *Advanced* a whole kind of traffic, such as remote desktops. Where one Space needs it after all, allow it there.
+- **A website doesn’t open?** A Space’s page lists what was stopped lately and why, with a button that allows it.
+- **Try it** says what would happen to a connection, and what decides, before anything is sent.
+- **Exact rules when you want them**, with *Advanced*: by website, address, range and port, in an order you choose.
+- **See what a Space sends.** Record it for up to an hour and see line by line what went out and what was stopped. You can save the recording for a network tool, with or without the content.
+- **SealedOff asks you** before a change lets anything more out, before a recording starts, and before one is saved.
+
+## Safer underneath
+
+- **Each Space’s network code now runs in a locked-down process of its own.** It can’t open files, connections or programs on your Mac. It has to ask SealedOff for every connection, and SealedOff decides by your rules.
+- **A stronger wall**, with *Advanced*, puts a small virtual machine in front of a Space instead. A Space with Tor, a VPN or Pi-hole has one by itself.
 
 ## Also new
 
@@ -14,7 +21,8 @@
 
 ## Good to know
 
-- If a firewall stops working, the Spaces behind it go offline until it works again.
+- If what carries a Space’s network stops, that Space is offline for a moment and comes back by itself. Your other Spaces don’t notice.
+- If you had allowed a part of a website that you had also blocked, the block always won. It still does for what you set before; from now on, the website you name more exactly wins.
+- A Space with Tor, a VPN or Pi-hole uses a little more memory than before, for its firewall.
 - A recording is kept in memory only. It is gone when you lock or quit SealedOff.
-- A firewall is about connections that a Space makes. Nothing from the internet can start one into a Space, with or without a firewall.
 - If you have 0.8.1 or later, this version comes by itself. From 0.7 or 0.8.0, download it once at *sealedoff.app*. Your Spaces stay as they are.

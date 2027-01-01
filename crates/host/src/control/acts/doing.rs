@@ -257,36 +257,10 @@ fn run(who: &Who, a: &Asked, x: &Act, yes: bool) -> Result<Value, Code> {
             }
             m.change_websites(&id, names, *to).map_err(engine_said)
         })?,
-        Run::MakeFirewall(f) => {
-            let mut made = String::new();
-            simple(&mut |m| {
-                made = m.make_firewall(f.clone()).map_err(engine_said)?;
-                Ok(())
-            })?;
-            let told = with_engine(app, |m| m.told_as("firewall", &made));
-            return Ok(json!({ "firewall": told }));
-        }
-        Run::ChangeFirewall(f, version, new) => {
-            let mut now = 0;
-            simple(&mut |m| {
-                now = m
-                    .change_firewall(f, Some(*version), new.clone())
-                    .map_err(engine_said)?;
-                Ok(())
-            })?;
-            return Ok(json!({ "version": now }));
-        }
-        Run::DeleteFirewall(f) => {
-            simple(&mut |m| m.delete_firewall(f, false).map_err(engine_said))?
-        }
-        Run::Path(path) => {
-            simple(&mut |m| {
-                m.set_firewalls(&id, path.clone())
-                    .map(|_| ())
-                    .map_err(engine_said)
-            })?;
-            app.desktop.restyle(&id);
-        }
+        Run::Rules(stamp, plan) => simple(&mut |m| {
+            m.change_rules(Some(stamp), plan.clone())
+                .map_err(engine_said)
+        })?,
         Run::TurnApp(what, on) => simple(&mut |m| m.set_app(&id, what, *on).map_err(engine_said))?,
         Run::Snapshot => while_busy(who, a, x, "busy.stopping", engine::snapshot_now)?,
         Run::Restore(name) => {

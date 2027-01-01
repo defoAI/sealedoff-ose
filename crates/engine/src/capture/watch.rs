@@ -5,8 +5,8 @@
 //!
 //! The watch sees the same frames as the broker or the appliance, on the Mac's side of the Space.
 //! It takes no part in them. What became of a connection it reads from the answer: a connection
-//! that was let out is accepted at once, and one that was stopped is refused at once. Which firewall
-//! stopped it, it works out with the firewalls' own rules, so it need not believe an appliance.
+//! that was let out is accepted at once, and one that was stopped is refused at once. What
+//! stopped it, it works out with the Space's own rules, so it need not believe an appliance.
 //!
 //! How it works:
 //! - A lookup and its answer give a name to an address ([`Watch::names`]).
@@ -19,7 +19,8 @@
 //! - `net.rs` shows it every frame. `mod.rs` beside this file starts captures and reads the lines.
 
 use super::Capture;
-use crate::firewalls::{By, Firewall, To};
+use crate::firewall::view::ByView;
+use crate::firewall::{Rules, To};
 use sealedoff_netbroker::{clean_host_name, dns, seen, Seen, GATEWAY};
 use serde::Serialize;
 use std::collections::{HashMap, VecDeque};
@@ -50,21 +51,12 @@ pub enum What {
 pub enum Outcome {
     /// Nothing has answered yet.
     Waiting,
-    /// The Space's settings and firewalls let it out. An appliance after them, or the website, may
+    /// The Space's rules let it out. An appliance after them, or the website, may
     /// still refuse it.
     LetOut,
     Stopped,
     /// A name that does not exist, or that the Space's own settings do not let it find.
     NotFound,
-}
-
-/// The firewall that stopped something, and what in it decided.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct StoppedBy {
-    pub firewall: String,
-    pub name: String,
-    /// The rule of the user's own that decided; `None` if it was something in Basic.
-    pub rule: Option<u32>,
 }
 
 /// One thing that the Space did on the network.
@@ -78,17 +70,14 @@ pub struct Line {
     pub ip: Option<Ipv4Addr>,
     pub port: Option<u16>,
     pub outcome: Outcome,
-    /// Which firewall stopped it. `None` if it was the Space's own settings, or nothing.
-    pub by: Option<StoppedBy>,
+    /// What stopped it. `None` if no rule did.
+    pub by: Option<ByView>,
     /// How many bytes of content went out and came back.
     pub up: u64,
     pub down: u64,
     /// How often the same was tried again without a line of its own.
     pub again: u32,
 }
-
-/// The firewalls that a Space goes through: each one's id and rules.
-pub type Path = Vec<(String, Firewall)>;
 
 /// A map for the most recent things: the oldest makes room for a new one.
 #[derive(Debug)]
@@ -139,8 +128,8 @@ pub struct Watch {
     /// The names that were asked for and not answered yet, by the number of the question and the
     /// Space's port.
     asked: Latest<(u16, u16), String>,
-    /// The firewalls, to say which of them stopped something.
-    path: Path,
+    /// The Space's rules, to say which of them stopped something. `None` until it has some.
+    rules: Option<Rules>,
     /// The lines that were stopped last, the newest at the end.
     recent: VecDeque<Line>,
     /// The capture that runs, or ran last, on this link.
@@ -155,7 +144,7 @@ impl Default for Watch {
             names: Latest::new(),
             flows: Latest::new(),
             asked: Latest::new(),
-            path: Vec::new(),
+            rules: None,
             recent: VecDeque::new(),
             capture: None,
             captures: 0,
@@ -171,9 +160,9 @@ fn now_ms() -> u64 {
 }
 
 impl Watch {
-    /// Sets the firewalls that the Space goes through from now on.
-    pub fn set_path(&mut self, path: Path) {
-        self.path = path;
+    /// Sets the rules that hold for the Space from now on.
+    pub fn set_rules(&mut self, rules: Rules) {
+        self.rules = Some(rules);
     }
 
     /// Sends what follows to `capture` too.
@@ -187,25 +176,16 @@ impl Watch {
         self.recent.iter().cloned().collect()
     }
 
-    /// Returns the firewall that stops a connection of the Space to `ip`, or the lookup of a name
-    /// when there is no address.
-    fn stopped_by(&self, name: Option<&str>, ip: Option<Ipv4Addr>, port: u16) -> Option<StoppedBy> {
-        self.path.iter().find_map(|(id, f)| {
-            let to = To { name, ip, port };
-            let (action, by) = f.judge(to);
-            let stops = match (name, ip) {
-                (Some(n), None) => !f.list().may_look_up(n),
-                _ => !action.allows(),
-            };
-            stops.then(|| StoppedBy {
-                firewall: id.clone(),
-                name: f.name.clone(),
-                rule: match by {
-                    By::Rule(n) => Some(n),
-                    By::Basic(_) => None,
-                },
-            })
-        })
+    /// Returns what stops a connection of the Space to `ip`, or the lookup of a name when there is no
+    /// address.
+    fn stopped_by(&self, name: Option<&str>, ip: Option<Ipv4Addr>, port: u16) -> Option<ByView> {
+        let rules = self.rules.as_ref()?;
+        let (action, by) = rules.judge(To { name, ip, port });
+        let stops = match (name, ip) {
+            (Some(n), None) => !rules.may_look_up(n),
+            _ => !action.allows(),
+        };
+        stops.then(|| (&by).into())
     }
 
     /// Does `f` with the capture, if one is running, and returns what it returned.

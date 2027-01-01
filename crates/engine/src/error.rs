@@ -284,7 +284,7 @@ pub enum EngineError {
     NoCapture,
     /// A firewall, a rule or what was typed for one cannot be used.
     #[error(transparent)]
-    Firewall(#[from] crate::firewalls::Wrong),
+    Firewall(#[from] crate::firewall::Wrong),
     /// The network of a throwaway cannot be recorded, because nothing about a throwaway is written
     /// down.
     #[error("nothing of a throwaway is ever recorded")]
