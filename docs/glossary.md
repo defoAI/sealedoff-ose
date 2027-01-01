@@ -21,6 +21,8 @@ languages is in [`words/lang/GLOSSARY.md`](../words/lang/GLOSSARY.md).
 | **kit** | A ready set of apps and tools added to one Space in one step | |
 | **tool** | A package without a window, such as a command or a library. It belongs to a template | |
 | **service** | What a Space runs in the background: Docker or PostgreSQL | |
+| **start-up script** | A folder whose file `run` is run as root in a Space each time it starts, before its apps open, if the Space's owner let it. Its **check** is a file `check` that is run as the ordinary user, to see that what the script set up works | init, boot script |
+| **a name of its own** | A website's name that a start-up script makes mean its Space. The firewall never looks it up or lets out to it for that Space | |
 | **base** | The signed Alpine image every template is built on | |
 | **root**, **home** | A Space's two disks: the system, thrown away at every start, and its files, kept | |
 | **builder** | The VM a template is built in | |

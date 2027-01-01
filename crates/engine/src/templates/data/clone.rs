@@ -117,6 +117,8 @@ fn like(r: &SpaceRecord, id: String, name: String, color: Color, files: bool) ->
         language,
         kits,
         without_asking,
+        // A clone has no start-up script: the yes was for the other Space, and a script is root.
+        startup: _,
         // A persona is not cloned.
         persona: _,
         setup: _,

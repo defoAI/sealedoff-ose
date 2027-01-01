@@ -193,6 +193,11 @@ impl Validate for GuestMsg {
                     "closed program",
                 )
             }
+            GuestMsg::Startup { from, output, .. } => check(
+                output.len() <= MAX_FILE_CHUNK
+                    && *from as usize + output.len() <= MAX_STARTUP_OUTPUT,
+                "start-up output",
+            ),
             // These hold only numbers and yes or no, and every value of them is allowed.
             GuestMsg::Pong { .. }
             | GuestMsg::SendFinished { .. }
@@ -308,6 +313,18 @@ impl Validate for HostMsg {
                 "blocked names",
             ),
             HostMsg::ApplianceFirewalls { rules } => check(read_rules(rules).is_some(), "rules"),
+            HostMsg::StartupFile {
+                path, mode, data, ..
+            } => check(
+                startup_path_ok(path) && startup_mode_ok(*mode) && data.len() <= MAX_FILE_CHUNK,
+                "start-up file",
+            ),
+            HostMsg::StartupRun { within } | HostMsg::StartupCheck { within } => {
+                check((1..=MAX_STARTUP_WITHIN).contains(within), "start-up time")
+            }
+            HostMsg::StartupAsk { from, .. } => {
+                check(*from as usize <= MAX_STARTUP_OUTPUT, "start-up place")
+            }
             HostMsg::NetProbe { probe } => {
                 let time = |secs: &u8| check((1..=60).contains(secs), "probe time");
                 match probe {

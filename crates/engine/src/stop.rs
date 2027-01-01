@@ -356,6 +356,7 @@ impl SpaceManager {
         self.macs.failed.remove(id);
         self.remove_appliance_layers(id, true, &[]);
         self.delete_snapshots(id);
+        self.forget_startup(id);
         // The record goes last.
         self.spaces.remove(id);
         self.save()

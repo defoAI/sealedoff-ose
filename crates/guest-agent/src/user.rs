@@ -461,6 +461,24 @@ pub fn run_in_group(cmd: &mut Command, join: &Path, may_gain: bool) {
     }
 }
 
+/// Has `cmd` stay root, in the cgroup whose file `join` is. Only a Space's start-up script is
+/// started so. Like every program the agent starts, it can be closed for lack of memory and counts
+/// in the Space's size; unlike the others it keeps root's rights, and files it makes can be read by
+/// the Space's user unless it says otherwise.
+pub fn run_as_root(cmd: &mut Command, join: &Path) {
+    let join = std::ffi::CString::new(join.as_os_str().as_encoded_bytes()).unwrap_or_default();
+    // SAFETY: between fork and exec only async-signal-safe calls are made, on numbers, on a
+    // constant string and on a string made before. Nothing is allocated and no lock is taken.
+    unsafe {
+        cmd.pre_exec(move || {
+            say_zero(c"/proc/self/oom_score_adj");
+            say_zero(&join);
+            libc::umask(0o022);
+            Ok(())
+        });
+    }
+}
+
 /// Writes "0" to `file`, and ignores a failure. It allocates nothing, because it runs between fork
 /// and exec.
 fn say_zero(file: &std::ffi::CStr) {

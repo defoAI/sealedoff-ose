@@ -32,6 +32,7 @@
 //! | `opener.rs`, `elsewhere.rs` | "In a throwaway", and files given to this Space; its rules |
 //! | `sends.rs`, `files.rs` | Sending files to other Spaces; the work on the files |
 //! | `services.rs` | Docker and PostgreSQL in the background, and their end when the Space closes |
+//! | `startup.rs` | A Space's start-up script: run as root before the apps open, and its check |
 //! | `home.rs` | The files of a Space file, unpacked into the home and packed from it |
 //! | `packages.rs`, `catalog.rs`, `icons.rs`, `kits.rs`, `mirror.rs` | In a builder: packages, the list of apps, their icons, kits, and a developer's cache |
 //! | `appliance.rs`, `torctl.rs`, `pihole.rs`, `vpn.rs` | In an appliance: the service and its broker; Tor, Pi-hole and VPNs |
@@ -46,6 +47,7 @@
 //! | The agent | root: it mounts disks, loads drivers, starts programs as other users and ends the VM. A path that an app named, or that lies in the home, it touches with the user's rights ([`user::as_user`]), except as described below |
 //! | The compositor | root: it maps the display's memory, a file of the kernel's that only root may open. It reads what every app sends it |
 //! | A Space's apps, Files, the sound server | `user` (uid 1000), and so the three commands above. None of them can gain rights by starting a program that has more |
+//! | A Space's start-up script, and what it starts | root, if the Space's owner let it run ([`startup`]). It is the one program of a Space that is, and it can do in its Space what the agent can |
 //! | Docker and PostgreSQL | `user` too. Docker's helpers may use the numbers 100000 to 165535 for the other accounts inside containers |
 //! | In a builder: apk, curl, tar | root: they make the system |
 //! | In an appliance: OpenVPN, Pi-hole's `pihole-FTL` | root: OpenVPN makes the tunnel and its routes, and neither shares the VM with an app |
@@ -119,6 +121,8 @@ mod sends;
 mod services;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod sound;
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod startup;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod sys;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]

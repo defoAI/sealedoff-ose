@@ -189,6 +189,7 @@ pub mod snapshots;
 pub mod sound;
 pub mod spacefile;
 mod start;
+pub mod startup;
 mod stop;
 pub mod templates;
 pub mod terms;

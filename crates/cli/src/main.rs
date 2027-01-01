@@ -22,7 +22,7 @@
 //! - `network.rs`: how a Space reaches the internet, and checks of it. `vpn.rs`: a VPN against a
 //!   test server.
 //! - `firewall.rs`: the firewall's rules, trying a connection, and capturing traffic.
-//! - `file.rs`: Space files. `mac.rs`: Mac Spaces.
+//! - `file.rs`: Space files. `mac.rs`: Mac Spaces. `startup.rs`: a Space's start-up script.
 //! - `show.rs`: one Space's windows. `desktop.rs`: several Spaces with pastes between them.
 //! - `guest.rs`: checks of a Space's agent, compositor and memory. `sound.rs`: what a Space plays,
 //!   measured.
@@ -48,6 +48,7 @@ mod show;
 #[cfg(target_os = "macos")]
 mod sound;
 mod spaces;
+mod startup;
 mod templates;
 mod terms;
 mod vpn;
@@ -429,6 +430,7 @@ fn run(state: &Path, opts: &Opts, args: &[String]) -> Done {
         Some("vpn-test") => vpn::vpn_test(m, args),
         Some("net-probe") => network::net_probe(m, args),
         Some("first-run") => spaces::first_run(m),
+        Some("startup") => startup::startup(m, args),
         Some("firewall") => firewall::firewall(m, args),
         Some("firewall-verify") => firewall::verify(m, args),
         Some("try") => firewall::try_space(m, args),
