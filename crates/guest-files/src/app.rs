@@ -90,6 +90,8 @@ pub enum PlaceIcon {
     Documents,
     Downloads,
     Pictures,
+    Music,
+    Videos,
     Desktop,
     FromOtherSpaces,
 }
@@ -267,6 +269,8 @@ impl Files {
             PlaceIcon::Documents,
             PlaceIcon::Downloads,
             PlaceIcon::Pictures,
+            PlaceIcon::Music,
+            PlaceIcon::Videos,
             PlaceIcon::Desktop,
         ];
         for (name, icon) in STANDARD_FOLDERS.iter().zip(icons) {
@@ -1140,14 +1144,27 @@ mod tests {
                 "Desktop",
                 "Documents",
                 "Downloads",
+                "Music",
                 "Pictures",
+                "Videos",
                 "invoice.pdf",
                 "notes.txt"
             ]
         );
         let p: Vec<String> = f.places().into_iter().map(|p| p.label).collect();
-        assert_eq!(p, ["Home", "Documents", "Downloads", "Pictures", "Desktop"]);
-        assert_eq!(f.status_left(), "6 items");
+        assert_eq!(
+            p,
+            [
+                "Home",
+                "Documents",
+                "Downloads",
+                "Pictures",
+                "Music",
+                "Videos",
+                "Desktop"
+            ]
+        );
+        assert_eq!(f.status_left(), "8 items");
         assert!(!f.can_go_up() && !f.can_go_back());
         assert_eq!(f.crumbs().len(), 1);
         assert_eq!(f.crumbs()[0].label, "Home");
@@ -1173,14 +1190,14 @@ mod tests {
     fn selection_and_status() {
         let d = home();
         let mut f = files(&d);
-        click_row(&mut f, 4, Button::Left, NONE, 0);
+        click_row(&mut f, 6, Button::Left, NONE, 0);
         assert_eq!(f.status_left(), "1 selected · 1.2 MB");
-        click_row(&mut f, 5, Button::Left, SHIFT, 1000);
+        click_row(&mut f, 7, Button::Left, SHIFT, 1000);
         assert_eq!(f.status_left(), "2 selected · 4.1 MB");
-        click_row(&mut f, 2, Button::Left, SHIFT, 2000);
-        assert_eq!(f.selection().rows().collect::<Vec<_>>(), [2, 3, 4]);
+        click_row(&mut f, 4, Button::Left, SHIFT, 2000);
+        assert_eq!(f.selection().rows().collect::<Vec<_>>(), [4, 5, 6]);
         f.key(evdev::KEY_A, CTRL);
-        assert_eq!(f.selection().count(), 6);
+        assert_eq!(f.selection().count(), 8);
         // For folders alone no size is shown.
         click_row(&mut f, 0, Button::Left, NONE, 3000);
         assert_eq!(f.status_left(), "1 selected");
@@ -1259,10 +1276,10 @@ mod tests {
     fn right_click_send_to() {
         let d = home();
         let mut f = files(&d);
-        click_row(&mut f, 4, Button::Left, NONE, 0);
-        click_row(&mut f, 5, Button::Left, SHIFT, 1000);
+        click_row(&mut f, 6, Button::Left, NONE, 0);
+        click_row(&mut f, 7, Button::Left, SHIFT, 1000);
         // A right click inside the selection keeps it.
-        click_row(&mut f, 5, Button::Right, NONE, 2000);
+        click_row(&mut f, 7, Button::Right, NONE, 2000);
         let m = f.menu().unwrap();
         assert_eq!(m.kind, menu::Kind::Context);
         assert_eq!(f.selection().count(), 2);
@@ -1399,8 +1416,8 @@ mod tests {
     fn refresh_keeps_the_selection() {
         let d = home();
         let mut f = files(&d);
-        click_row(&mut f, 4, Button::Left, NONE, 0);
-        assert_eq!(f.entries()[4].shown, "invoice.pdf");
+        click_row(&mut f, 6, Button::Left, NONE, 0);
+        assert_eq!(f.entries()[6].shown, "invoice.pdf");
         std::fs::write(d.path().join("a new file.txt"), b"x").unwrap();
         std::fs::remove_file(d.path().join("notes.txt")).unwrap();
         f.refresh();
@@ -1410,12 +1427,14 @@ mod tests {
                 "Desktop",
                 "Documents",
                 "Downloads",
+                "Music",
                 "Pictures",
+                "Videos",
                 "a new file.txt",
                 "invoice.pdf"
             ]
         );
-        assert_eq!(f.selection().rows().collect::<Vec<_>>(), [5]);
+        assert_eq!(f.selection().rows().collect::<Vec<_>>(), [7]);
         // The open folder is deleted: Files opens the nearest one that is left.
         let mut g = Files::new(
             d.path(),
@@ -1451,7 +1470,7 @@ mod tests {
         };
         let f = at("/etc".into());
         assert_eq!(f.dir(), d.path());
-        assert_eq!(f.selection().rows().collect::<Vec<_>>(), [5]);
+        assert_eq!(f.selection().rows().collect::<Vec<_>>(), [7]);
         let f = at(d.path().join("Documents/../.."));
         assert_eq!(f.dir(), d.path());
         let f = at(d.path().join("missing"));

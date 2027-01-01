@@ -564,6 +564,8 @@
  "filesApp.folder.documents": "文件",
  "filesApp.folder.downloads": "下載項目",
  "filesApp.folder.pictures": "圖片",
+ "filesApp.folder.music": "音樂",
+ "filesApp.folder.videos": "影片",
  "filesApp.folder.desktop": "桌面",
  "filesApp.menu.file": "檔案",
  "filesApp.open": "打開",

@@ -1419,12 +1419,12 @@ mod tests {
     #[test]
     fn files_asks_round_trip_and_bad_ones_are_refused() {
         for ask in [
-            Ask::Send(SendMode::Copy, vec!["/root/a b.pdf".into()]),
+            Ask::Send(SendMode::Copy, vec!["/home/user/a b.pdf".into()]),
             Ask::Send(
                 SendMode::Move,
-                vec!["/root/x".into(), "/root/Photos".into()],
+                vec!["/home/user/x".into(), "/home/user/Photos".into()],
             ),
-            Ask::OpenHere("/root/From other Spaces/From Work/invoice.pdf".into()),
+            Ask::OpenHere("/home/user/From other Spaces/From Work/invoice.pdf".into()),
         ] {
             assert_eq!(parse_ask(&ask_bytes(&ask)), Some(ask));
         }
@@ -1433,8 +1433,8 @@ mod tests {
             b"send",
             b"send\0copy",
             b"send\0copy\0relative",
-            b"send\0steal\0/root/a",
-            b"send\0copy\0/root/a\0",
+            b"send\0steal\0/home/user/a",
+            b"send\0copy\0/home/user/a\0",
             b"open-here",
             b"open-here\0/a\0/b",
             b"open\0/a",

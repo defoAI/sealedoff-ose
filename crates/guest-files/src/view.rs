@@ -499,6 +499,21 @@ pub fn place_icon(c: &mut Canvas, icon: PlaceIcon, x: f32, y: f32) {
             );
             c.circle((x + 11.0, y + 5.8), 1.4, a);
         }
+        PlaceIcon::Music => {
+            // Two notes, joined by a beam.
+            c.line((x + 5.5, y + 3.5), (x + 5.5, y + 12.0), w, a);
+            c.line((x + 13.0, y + 2.0), (x + 13.0, y + 10.5), w, a);
+            c.line((x + 5.5, y + 3.5), (x + 13.0, y + 2.0), 2.0, a);
+            c.circle((x + 3.8, y + 12.2), 2.3, a);
+            c.circle((x + 11.3, y + 10.7), 2.3, a);
+        }
+        PlaceIcon::Videos => {
+            c.stroke_round(Rect::new(x + 0.5, y + 2.0, 15.0, 12.0), 2.5, w, a);
+            c.polygon(
+                &[(x + 6.0, y + 5.0), (x + 6.0, y + 11.0), (x + 11.0, y + 8.0)],
+                a,
+            );
+        }
         PlaceIcon::Desktop => {
             c.stroke_round(Rect::new(x + 0.5, y + 1.5, 15.0, 10.5), 2.0, w, a);
             c.line((x + 8.0, y + 12.0), (x + 8.0, y + 14.5), w, a);

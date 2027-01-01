@@ -188,7 +188,7 @@ python3 -I scripts/image-owners.py "$minirootfs" "$work/root" > "$work/fix.debug
   { cat "$work/debugfs.err" >&2; stop "could not make base.img root's"; }
 "$E2FS/e2fsck" -fn "$out/base.img" >/dev/null 2>&1 || stop "e2fsck found problems in base.img"
 
-# The empty home of a Space. Its top folder, which becomes /root, belongs to root and is closed to everybody else.
+# The empty home of a Space. Its top folder, which becomes /home/user, belongs to root and is closed to everybody else.
 mkdir -p "$work/private"
 touch -h -t $TOUCHED "$work/private"
 rm -f "$out/private.img"

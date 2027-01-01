@@ -67,7 +67,7 @@ const DATA: &str = "/var/lib/tor";
 /// Where Tor's configuration, its log and its control cookie are, in memory.
 const RUN: &str = "/run/tor";
 /// Where Tor's entry guards are kept between starts, on the appliance's own disk.
-const KEPT: &str = "/root/tor";
+const KEPT: &str = "/home/user/tor";
 /// Tor's SOCKS port, which this VM alone can reach.
 const SOCKS: &str = "127.0.0.1:9050";
 /// Tor's control port, which this VM alone can reach.

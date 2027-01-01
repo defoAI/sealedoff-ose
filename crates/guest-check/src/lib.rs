@@ -111,7 +111,7 @@ pub const KEY_HEARD: CheckKey = CheckKey {
 };
 
 /// The file that the check app writes for its keys `f`, `s` and `m`.
-pub const CHECK_FILE: &str = "/root/sealedoff-check.txt";
+pub const CHECK_FILE: &str = "/home/user/sealedoff-check.txt";
 /// The text of [`CHECK_FILE`].
 pub const CHECK_FILE_TEXT: &str = "SealedOff check file\n";
 /// The link that [`KEY_OPEN_LINK`] opens in a throwaway.
@@ -195,13 +195,13 @@ pub const SUBMENU_COLOR: u32 = 0xffc0_4020;
 pub const MENU_CHOSEN: u32 = 1000;
 
 /// Where files from other Spaces arrive, in one folder for each sender.
-pub const INCOMING: &str = "/root/From other Spaces";
+pub const INCOMING: &str = "/home/user/From other Spaces";
 /// The folder that [`KEY_SEND_FOLDER`] sends.
-pub const CHECK_FOLDER: &str = "/root/sealedoff-check-folder";
+pub const CHECK_FOLDER: &str = "/home/user/sealedoff-check-folder";
 /// The files in [`CHECK_FOLDER`]: the path of each in the folder, and its text.
 pub const CHECK_FOLDER_FILES: &[(&str, &str)] = &[("a.txt", "a\n"), ("sub/b.txt", "b\n")];
 /// The large file that [`KEY_SEND_BIG`] sends.
-pub const BIG_FILE: &str = "/root/sealedoff-big.bin";
+pub const BIG_FILE: &str = "/home/user/sealedoff-big.bin";
 /// The size of [`BIG_FILE`], which is all zeros.
 pub const BIG_FILE_BYTES: u64 = 32 << 20;
 
