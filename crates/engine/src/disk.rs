@@ -219,6 +219,12 @@ impl Hold {
         self.waiting.load(Ordering::SeqCst)
     }
 
+    /// Says that the Space waits, or that it no longer does. For tests.
+    #[cfg(any(test, feature = "dev-keys"))]
+    pub fn pretend(&self, waits: bool) {
+        self.waiting.store(waits, Ordering::SeqCst);
+    }
+
     /// Lets the Space write out what it has in memory, because it is about to stop.
     pub fn stopping(&self) {
         self.stopping.store(true, Ordering::SeqCst);

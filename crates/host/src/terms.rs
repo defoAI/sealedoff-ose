@@ -154,7 +154,7 @@ pub(crate) fn terms_not_now(app: Shared<'_>) {
         crate::journeys::note_not_now();
         return;
     }
-    crate::alwayson::quit_now(app);
+    crate::alwayson::quit(&app.handle);
 }
 
 #[cfg(test)]

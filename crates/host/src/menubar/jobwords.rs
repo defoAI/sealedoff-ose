@@ -14,7 +14,7 @@
 //!   (`../spaces.rs`).
 
 use crate::engine::and_list;
-use crate::jobs::{About, Activity};
+use crate::jobs::About;
 use crate::spaces::Overview;
 use sealedoff_desktop_macos::Strings;
 use sealedoff_engine::monitor::StepState;
@@ -148,32 +148,4 @@ pub(super) fn own_work(o: &Overview, t: &Strings) -> String {
         // Nothing is going on, so the panel leaves the line out.
         None => String::new(),
     }
-}
-
-/// Returns the names of what the user asked for and is not ready yet, each only once. *Quit* asks
-/// about them.
-pub(super) fn unfinished(o: &Overview, t: &Strings) -> Vec<String> {
-    let Activity { now, waiting, .. } = &o.activity;
-    let mut all: Vec<String> = Vec::new();
-    for j in now.iter().chain(waiting).map(|j| &j.about) {
-        if !j.asked {
-            continue;
-        }
-        let names = job_spaces(o, j);
-        // A first build is named by its Spaces, any other job by its app or kit, or else by its
-        // template.
-        let about = if (j.first || j.kind == "prepare") && !names.is_empty() {
-            names
-        } else if j.item.is_some() {
-            vec![job_thing(o, t, j)]
-        } else {
-            vec![template_name(o, t, &j.template)]
-        };
-        for a in about {
-            if !all.contains(&a) {
-                all.push(a);
-            }
-        }
-    }
-    all
 }

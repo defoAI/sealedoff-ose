@@ -760,6 +760,7 @@ impl SpaceManager {
         if self.running.contains_key(id) {
             return Err(EngineError::Running(id.into()));
         }
+        self.not_paused(id)?;
         self.file_jobs.insert(id.to_string());
         let started = self
             .start(id)

@@ -13,7 +13,9 @@
 //! 3. A version that is higher than this one is fetched and checked (`renew.rs`). Nothing is
 //!    closed for it.
 //! 4. It takes this one's place when SealedOff is quit, or when the user presses *Restart to
-//!    update*. If Spaces run, the Mac asks first. A version with new terms waits for that press.
+//!    update*. If Spaces run or are paused, the Mac asks first. A version with new terms waits for
+//!    that press. So does every version while a Space is paused, because what was open in it might
+//!    not come back under another version.
 //! 5. As the new version starts, the old one is deleted.
 //!
 //! Nothing is asked before the terms are agreed. While the user has updates turned off or paused,
@@ -280,8 +282,8 @@ fn tell(d: &Desktop, version: &str, title: &str, body: &str) {
 }
 
 /// Returns what the Updates page shows of SealedOff's own version. `checked` is when it was last
-/// known whether there is a newer one.
-pub(crate) fn view(checked: u64) -> serde_json::Value {
+/// known whether there is a newer one, and `paused` whether a Space is paused.
+pub(crate) fn view(checked: u64, paused: bool) -> serde_json::Value {
     let (is, version) = match standing() {
         Standing::Quiet => ("quiet", None),
         Standing::Fetching(v) => ("fetching", Some(v)),
@@ -296,7 +298,13 @@ pub(crate) fn view(checked: u64) -> serde_json::Value {
         Standing::NeedsMac(v) => ("needsMac", Some(v)),
         Standing::Refused => ("refused", None),
     };
-    serde_json::json!({ "is": is, "version": version, "checked": checked, "asking": asking() })
+    serde_json::json!({
+        "is": is,
+        "version": version,
+        "checked": checked,
+        "paused": paused,
+        "asking": asking(),
+    })
 }
 
 /// Returns the line for the menu bar panel, if there is a newer version to tell of.
@@ -355,9 +363,10 @@ pub(crate) enum Pressed {
 
 /// Ends SealedOff, puts the newer version in its place and starts it (*Restart to update*).
 ///
-/// The Mac asks first if a Space runs or SealedOff works on something, because that ends. It also
-/// asks if the version has new terms, or if updates are off or paused: the page could press its own
-/// button, and none of this is its to decide. A second press while it asks shows the question again.
+/// The Mac asks first if a Space runs or SealedOff works on something, because that ends, and if a
+/// Space is paused, because it may have to start fresh. It also asks if the version has new terms,
+/// or if updates are off or paused: the page could press its own button, and none of this is its to
+/// decide. A second press while it asks shows the question again.
 #[command]
 pub(crate) async fn newer_restart(app: Shared<'_>) -> crate::engine::Res<Pressed> {
     let terms = match standing() {
@@ -368,15 +377,22 @@ pub(crate) async fn newer_restart(app: Shared<'_>) -> crate::engine::Res<Pressed
     let host = app.handle;
     let works = app.jobs.wanted();
     let pressed = crate::shell::spawn_blocking(move || {
-        let names: Vec<String> = {
+        let (names, paused) = {
             let m = d.engine.lock().unwrap();
-            let ids = m.running_ids();
-            ids.iter()
-                .filter_map(|id| m.space(id).map(|r| r.name.clone()))
-                .collect()
+            let named = |ids: Vec<String>| -> Vec<String> {
+                ids.iter()
+                    .filter_map(|id| m.space(id).map(|r| r.name.clone()))
+                    .collect()
+            };
+            // One that is being paused or resumed is stopped as SealedOff ends.
+            let mut close = m.running_ids();
+            close.extend(m.turning_ids());
+            close.sort();
+            close.dedup();
+            (named(close), named(m.paused_ids()))
         };
         let own_will = terms || !crate::updates::by_itself(&d);
-        if names.is_empty() && !works && !own_will {
+        if names.is_empty() && paused.is_empty() && !works && !own_will {
             return Pressed::Restarts;
         }
         let Some(_asking) = Asking::begin(host) else {
@@ -384,13 +400,16 @@ pub(crate) async fn newer_restart(app: Shared<'_>) -> crate::engine::Res<Pressed
             return Pressed::Waits;
         };
         let t = Strings::load();
-        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let list = |names: &[String]| t.list(&names.iter().map(String::as_str).collect::<Vec<_>>());
         let mut body = Vec::new();
         if terms {
             body.push(t.t("newer.ask.terms", &[]));
         }
         if !names.is_empty() {
-            body.push(t.t("newer.ask.body", &[("names", &t.list(&names))]));
+            body.push(t.t("newer.ask.body", &[("names", &list(&names))]));
+        }
+        if !paused.is_empty() {
+            body.push(t.t("newer.ask.paused", &[("names", &list(&paused))]));
         }
         if works {
             body.push(t.t("newer.ask.work", &[]));
@@ -439,9 +458,10 @@ pub(crate) fn restarting() -> bool {
 }
 
 /// Returns whether a version that is ready may take this one's place now. `pressed` is whether the
-/// user asked for it, and `by_itself` whether updates are switched on and not paused.
-fn may_install(pressed: bool, terms: bool, by_itself: bool) -> bool {
-    pressed || (by_itself && !terms)
+/// user asked for it, `by_itself` whether updates are switched on and not paused, and `paused`
+/// whether a Space is paused.
+fn may_install(pressed: bool, terms: bool, by_itself: bool, paused: bool) -> bool {
+    pressed || (by_itself && !terms && !paused)
 }
 
 /// Puts the newer version in this one's place, if one is ready. Called as the program ends, when
@@ -465,11 +485,11 @@ pub(crate) fn install(host: &Handle) {
         return;
     };
     // The end must not wait for the engine. If it is busy, the update waits for the next time.
-    let by_itself = match app.desktop.engine.try_lock() {
-        Ok(m) => m.updates_standing().by_itself(),
-        Err(_) => false,
+    let (by_itself, paused) = match app.desktop.engine.try_lock() {
+        Ok(m) => (m.updates_standing().by_itself(), !m.paused_ids().is_empty()),
+        Err(_) => (false, true),
     };
-    if !may_install(restarting(), terms, by_itself) {
+    if !may_install(restarting(), terms, by_itself, paused) {
         return;
     }
     let Some(place) = renew::place(&crate::engine::state_dir()) else {
@@ -507,12 +527,13 @@ mod tests {
         assert!(keys[0] != keys[1] && !keys.contains(&image));
     }
 
-    /// By itself only while updates are on, and never past new terms.
+    /// By itself only while updates are on, never past new terms, and never under a paused Space.
     #[test]
     fn what_changes_the_terms_waits_for_a_press() {
-        assert!(may_install(false, false, true));
-        assert!(!may_install(false, false, false), "off or paused");
-        assert!(!may_install(false, true, true), "new terms");
-        assert!(may_install(true, true, false), "the user pressed");
+        assert!(may_install(false, false, true, false));
+        assert!(!may_install(false, false, false, false), "off or paused");
+        assert!(!may_install(false, true, true, false), "new terms");
+        assert!(!may_install(false, false, true, true), "a paused Space");
+        assert!(may_install(true, true, false, true), "the user pressed");
     }
 }

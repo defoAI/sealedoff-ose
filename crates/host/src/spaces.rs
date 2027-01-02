@@ -278,6 +278,8 @@ pub struct Space {
     /// How its services are doing, as it says itself. Empty while it does not run.
     pub services: Vec<sealedoff_protocol::ServiceInfo>,
     pub without_asking: bool,
+    /// Whether it has a start-up script: `on` if it runs at each start, `off` if it is turned off.
+    pub startup: Option<&'static str>,
     /// Whether it still waits for its template's first build, which turns its apps on.
     pub fresh: bool,
     /// Whether it forgets everything when it closes. Such a Space keeps no snapshots.
@@ -288,6 +290,15 @@ pub struct Space {
     /// Whether it is paused because the Mac locked. A Space that forgets is paused then, because
     /// stopping it would erase its files.
     pub paused: bool,
+    /// How it is paused to the disk, or `None` if it is not.
+    pub aside: Option<Aside>,
+    /// Why it can't be paused, or `None` if it can.
+    pub no_pause: Option<sealedoff_engine::pause::NoPause>,
+    /// What happens to it when the Mac locks: `pauses` or `stops`. Only for a Space that asks
+    /// before it opens.
+    pub with_mac: Option<&'static str>,
+    /// The apps that were open, if the Space could not come back from its pause and started fresh.
+    pub started_fresh: Option<Vec<String>>,
     /// Whether links open in a new throwaway instead of in this Space (PO-3).
     pub links_to_throwaway: bool,
     /// *Keep running*: whether it is on and still allowed, why it is not allowed (`asks`, `forgets`
@@ -390,6 +401,18 @@ pub struct MacView {
     pub used: u64,
 }
 
+/// A Space that is paused to the disk. What is open in it is never part of this.
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Aside {
+    /// When it was paused, in seconds since 1970.
+    pub at: u64,
+    /// How much room the pause takes on the disk.
+    pub bytes: u64,
+    /// Whether macOS was updated since, which may keep the Space from coming back.
+    pub doubtful: bool,
+}
+
 /// Work under way on a Space or a template. While it runs, another action on the same Space is
 /// refused.
 #[derive(Serialize, Clone)]
@@ -404,6 +427,44 @@ pub struct Busy {
     /// Whether the app was opened in a stopped Space, so that the steps include unlocking and
     /// starting it.
     pub from_locked: bool,
+    /// How long the work has been going on, in milliseconds, at the time the page asked.
+    pub for_ms: u64,
+    /// When the work began.
+    #[serde(skip)]
+    pub since: std::time::Instant,
+    /// The number of this mark. Only the one who set the mark takes it away again.
+    #[serde(skip)]
+    pub ticket: u64,
+}
+
+/// The number of the next mark.
+static TICKETS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// Returns what the engine is doing with a Space that the page has not marked. When the Mac locks,
+/// Spaces are paused without the page.
+fn turning(m: &SpaceManager, id: &str) -> Option<Busy> {
+    use sealedoff_engine::pause::Turn;
+    m.turning(id).map(|t| {
+        Busy::new(match t {
+            Turn::Pausing => "busy.pausing",
+            Turn::Resuming => "busy.resuming",
+        })
+    })
+}
+
+impl Busy {
+    /// Begins a mark for the work with the key `key`.
+    pub fn new(key: &'static str) -> Busy {
+        Busy {
+            key,
+            app: None,
+            stage: None,
+            from_locked: false,
+            for_ms: 0,
+            since: std::time::Instant::now(),
+            ticket: TICKETS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+        }
+    }
 }
 
 /// How many windows an app has open on the Mac.
@@ -741,7 +802,28 @@ fn space_view(
         waits_for_room: m.waits_for_room(&r.id),
         behind: m.is_behind(&r.id),
         from_file: !m.file_opens(&r.id).is_empty(),
-        busy: busy.get(&r.id).cloned(),
+        busy: busy
+            .get(&r.id)
+            .cloned()
+            .or_else(|| turning(m, &r.id))
+            .map(|b| Busy {
+                for_ms: b.since.elapsed().as_millis() as u64,
+                ..b
+            }),
+        aside: m.paused(&r.id).map(|p| Aside {
+            at: p.at,
+            bytes: p.bytes,
+            doubtful: m.pause_is_doubtful(&r.id),
+        }),
+        no_pause: m.no_pause(&r.id).ok().flatten(),
+        with_mac: (r.own.is_some()
+            || r.opens.unwrap_or(r.settings().unlock)
+                == sealedoff_policy::Unlock::TouchIdEveryOpen)
+            .then(|| match m.pauses_with_mac(&r.id) {
+                true => "pauses",
+                false => "stops",
+            }),
+        started_fresh: None,
         waiting: Vec::new(),
         windows: Vec::new(),
         items: Vec::new(),
@@ -754,6 +836,10 @@ fn space_view(
         tools: m.tools_of(&r.id),
         services: m.services(&r.id).to_vec(),
         without_asking: r.without_asking,
+        startup: r
+            .startup
+            .as_ref()
+            .map(|s| if s.may_run() { "on" } else { "off" }),
         fresh: r.fresh,
         disposable: r.disposable,
         throwaway: r.throwaway,

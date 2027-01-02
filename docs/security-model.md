@@ -23,7 +23,7 @@ No software is totally secure. This page says what SealedOff protects, what it d
 | You open a bad link, file or browser extension in a Space | It can't read your other Spaces, your files or your Mac's passwords |
 | An AI agent or a package in a Space does something harmful | It has that Space and its internet, not your Mac. Unless you hold the Space to a list of websites, that is the whole internet |
 | Your Mac is lost or stolen while it is off | Your Spaces' files are encrypted. They open with Touch ID, your Mac's password, or your master password or recovery key |
-| It is stolen while it is on, but locked | Spaces that ask each time have closed. Spaces that open with SealedOff stay open, protected by your Mac's lock like your other apps |
+| It is stolen while it is on, but locked | Spaces that ask each time have been paused and sealed, or stopped. Spaces that open with SealedOff stay open, protected by your Mac's lock like your other apps |
 | Another app on your Mac looks into SealedOff's folder | It finds your Spaces' files encrypted. Their settings, website lists, password hints and the Audit log are encrypted too. **It can see file names, which are made from your Spaces' names**, and sizes and times. If it changes them, SealedOff uses the strictest settings. The same goes for an older copy put back, in a released engine ([L-01](#known-limits)) |
 | Tor or your VPN stops working | A Space that uses it goes offline. It does not fall back to your normal internet |
 | You want something never to go online | An airgapped Space, such as the Vault, has no network at all, and that can't be changed |
@@ -61,7 +61,7 @@ itself, in its own words and in its own window.
 | a Space or template gets another name | changes how a Space looks |
 | a Space's files go into a template, from a template into a Space, into a clone of it, or into a file without a password | saves the Audit log or a list of connections to your Downloads |
 | files go from one place to another, where your settings say *Ask*, or a project comes from your Mac | sends files where your settings say *Allow*, or sends a picture without cleaning it first |
-| *Always allow*, an assistant working without asking, assistants being let in, or Docker being added to a Space | pauses updates or the Pi-hole for a while, shows a notification, or lets links open in the same Space instead of a new throwaway |
+| *Always allow*, an assistant working without asking, assistants being let in, Docker being added to a Space, or its start-up script running | pauses updates or the Pi-hole for a while, shows a notification, or lets links open in the same Space instead of a new throwaway |
 | a Space's traffic is recorded, or its VPN file is replaced | installs an app, a tool or a kit other than Docker, or changes which template a Space uses |
 
 A yes counts only if the question was in full view for a whole second, with no other program's window over it. Until then its
@@ -97,6 +97,13 @@ all the time.
 **Afterwards**
 - A throwaway leaves nothing in SealedOff. macOS, websites and your internet provider may still have traces.
 
+**Pausing and stopping**
+- A paused Space keeps more on your disk than a stopped one: what was in its memory too, such as open documents, passwords
+  and sign-ins. It is sealed under that Space's own key, so only someone who can open the Space can read it.
+- Stop is the stronger choice. A Space that is Locked down always stops when your Mac locks.
+- A pause can be used once, and an old copy put back is refused.
+- For the seconds a Space is being paused or resumed, another app running as you could read what was in its memory.
+
 ## How it works
 
 | Wall | What holds it |
@@ -128,12 +135,13 @@ all the time.
   can't gain rights by starting a program that has more. Docker's own two helpers can: they give containers account numbers
   that belong to nobody else. A Space can be given a *start-up script*, which runs as root in it each time it starts,
   before its apps open. It runs only after a yes for that very script, which a changed script and a record that can't be
-  trusted lose. A clone of the Space has the same script and the same yes. Today only a developer's command line gives a Space one; the app can't. The script is kept on the Mac
+  trusted lose. A clone of the Space has the same script and the same yes. You choose its folder in the engine's own chooser and give the yes in the engine's own window; an
+  assistant can do neither. The script is kept on the Mac
   and handed to the Space at each start, so nothing in the Space can change it.
 - **What the wall is.** The Mac and the other Spaces are protected by the virtual machine, not by who a program in it is: a
   root script gets no key, reaches only what the Space's firewall lets out, and what it changes in the Space's system is gone
   at the next start. One thing was held back inside the Space, by its own agent: which parts of a USB device an app sees.
-  So a Space whose start-up script may run is handed no device.
+  So a Space whose start-up script may run, or has run since it started, is handed no device.
 - **A fixed kernel.** Which parts of Linux a Space loads is decided as it starts, and before a start-up script runs. After
   that not even root can load one.
 - **What a Space says about itself is shown, not trusted**: that a container runs, or that it closed properly.

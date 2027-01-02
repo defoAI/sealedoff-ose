@@ -59,7 +59,8 @@ pub use files::pretend_space_file;
 pub use mac::{devices, microphones, needs_no_network, on_power, SPEAKERS};
 pub use panel::own_clipboard;
 pub use pretend::{
-    pretend_build, pretend_file, pretend_offline, pretend_print, pretend_slow, pretends,
+    pretend_build, pretend_file, pretend_folder, pretend_offline, pretend_print, pretend_slow,
+    pretends,
 };
 pub use quiet::{before_the_app, heard};
 use sealedoff_command::command;

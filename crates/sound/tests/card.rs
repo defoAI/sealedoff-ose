@@ -415,3 +415,46 @@ fn rubbish_from_a_space_never_hurts() {
     s.card.reset();
     assert_eq!(s.returned(), given);
 }
+
+/// Every buffer goes back before the memory is saved, and an app that was playing goes on with its
+/// next piece once the Space is resumed.
+#[test]
+fn a_paused_space_gets_every_buffer_back_and_plays_on() {
+    let mut s = Space::default();
+    s.run(0, PERIOD);
+    s.run(OUTS as u32, PERIOD);
+    s.play(0, 1000, 960);
+    s.play(0, 1000, 960);
+    s.listen(OUTS as u32, 960);
+    s.step(0);
+    let saved = s.card.save();
+    assert_eq!(s.returned(), 3, "each once");
+    let mut back = Space::default();
+    assert!(back.card.restore(&saved));
+    assert!(back.card.now().playing && back.card.now().listening);
+    back.play(0, 1000, 960);
+    assert_eq!(back.step(0)[400], 1000, "nothing asked for again");
+}
+
+/// Anything that no card has saved is refused, and the card is then like a new one.
+#[test]
+fn what_no_card_saved_leaves_the_card_as_new() {
+    let mut s = Space::default();
+    s.run(0, PERIOD);
+    let good = s.card.save();
+    let mut bad = vec![
+        vec![],
+        good[..good.len() - 1].to_vec(),
+        [&good[..], &[0]].concat(),
+    ];
+    for (at, v) in [(0, 9), (1, 77), (5, 255)] {
+        let mut b = good.clone();
+        b[at] = v;
+        bad.push(b);
+    }
+    for b in bad {
+        s.run(1, PERIOD);
+        assert!(!s.card.restore(&b), "{b:?}");
+        assert_eq!(s.card.now(), Now::default());
+    }
+}

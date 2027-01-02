@@ -55,7 +55,7 @@ Space reaches those.
 **Look after it.**
 
 ```bash
-sealedoff-ask show spaces                      # your Spaces, running or stopped
+sealedoff-ask show spaces                      # your Spaces, running, paused or stopped
 sealedoff-ask ask stop-space research
 sealedoff-ask ask take-snapshot research       # keeps a copy of its files; would stop it if it ran
 sealedoff-ask show snapshots research

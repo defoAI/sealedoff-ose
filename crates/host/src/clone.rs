@@ -76,7 +76,8 @@ pub struct Cloned {
     pub left_closed: bool,
 }
 
-/// Returns which files a clone of Space `id` gets, or `None` for one without files.
+/// Returns which files a clone of Space `id` gets, or `None` for one without files. Fails for a
+/// Space that is just being paused or resumed, if it is wanted as it is now.
 pub(crate) fn files_of(
     m: &SpaceManager,
     id: &str,
@@ -84,7 +85,10 @@ pub(crate) fn files_of(
 ) -> Result<Option<Files>, EngineError> {
     match what {
         What::Apps => Ok(None),
-        What::Now => Ok(Some(Files::Now)),
+        What::Now => {
+            m.settled(id)?;
+            Ok(Some(Files::Now))
+        }
         What::LastStop => match m.last_stop(id) {
             Some(s) => Ok(Some(Files::Snapshot(s.name))),
             None => Err(EngineError::NoSuchSnapshot("the last stop".into())),

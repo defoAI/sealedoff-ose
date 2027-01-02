@@ -57,16 +57,26 @@ mod tests {
     /// Paths are arguments of their own, whatever is in them: a space, or a leading dash.
     #[test]
     fn command_lines() {
-        let o = open_here(Path::new("/root/Documents/a b.pdf"));
+        let o = open_here(Path::new("/home/user/Documents/a b.pdf"));
         assert_eq!(o.program, Path::new("/sbin/sealedoff-agent"));
-        assert_eq!(o.args, ["open-here", "/root/Documents/a b.pdf"]);
+        assert_eq!(o.args, ["open-here", "/home/user/Documents/a b.pdf"]);
         let s = send(
             SendMode::Move,
-            &["/root/x".into(), "/root/-rf".into(), "/root/y z".into()],
+            &[
+                "/home/user/x".into(),
+                "/home/user/-rf".into(),
+                "/home/user/y z".into(),
+            ],
         );
         assert_eq!(
             s.args,
-            ["send", "--move", "/root/x", "/root/-rf", "/root/y z"]
+            [
+                "send",
+                "--move",
+                "/home/user/x",
+                "/home/user/-rf",
+                "/home/user/y z"
+            ]
         );
         assert_eq!(send(SendMode::Copy, &[]).args, ["send", "--copy"]);
     }
@@ -76,8 +86,8 @@ mod tests {
     #[test]
     fn real_bytes_are_kept() {
         use std::os::unix::ffi::OsStrExt;
-        let p = PathBuf::from(std::ffi::OsStr::from_bytes(b"/root/caf\xe9"));
+        let p = PathBuf::from(std::ffi::OsStr::from_bytes(b"/home/user/caf\xe9"));
         let s = send(SendMode::Copy, std::slice::from_ref(&p));
-        assert_eq!(s.args[2].as_bytes(), b"/root/caf\xe9");
+        assert_eq!(s.args[2].as_bytes(), b"/home/user/caf\xe9");
     }
 }

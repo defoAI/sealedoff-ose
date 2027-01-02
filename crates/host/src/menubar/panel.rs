@@ -180,10 +180,10 @@ pub(super) fn panel(l: &Look, s: &State, advanced: bool, t: &Strings) -> Panel {
         more: rest,
         running: Running {
             load: load.map(|k| t.t(k, &[])).unwrap_or_default(),
-            stop_all: if !rest || is_open == 0 {
+            stop_all: if !rest || (is_open == 0 && !l.spaces.iter().any(|x| x.paused)) {
                 String::new()
             } else {
-                t.t("stopAll", &[])
+                t.t("stopAll.ask", &[])
             },
             empty: if l.spaces.is_empty() {
                 t.t("panel.noSpaces", &[])
@@ -209,7 +209,7 @@ pub(super) fn panel(l: &Look, s: &State, advanced: bool, t: &Strings) -> Panel {
             Today::default()
         },
         foot: Foot {
-            ask: s.asking.then(|| ask(l, t)),
+            ask: s.asking.then(|| ask(t)),
             ..Default::default()
         },
         updates: l.updates.clone(),
@@ -468,7 +468,7 @@ pub(super) fn stopped_row(x: &Line, s: &State, t: &Strings) -> Row {
         s,
         x.instead.clone().unwrap_or_default(),
         "act",
-        "start",
+        if x.paused { "resume" } else { "start" },
         t,
     )
 }
@@ -504,58 +504,12 @@ pub(super) fn throwaway_row(l: &Look, n: usize, s: &State, rest: bool, t: &Strin
     }
 }
 
-/// Returns the question that *Quit* asks. It names what matters most: first what the user is still
-/// waiting for, then the Spaces set to keep running, and otherwise what happens to the open Spaces.
-pub(super) fn ask(l: &Look, t: &Strings) -> Ask {
-    let list = and_list(t, &l.kept);
-    let kept = |key: &str| t.plural(key, l.kept.len() as u64, &[("names", &list)]);
-    // The language decides how one sentence follows another.
-    let after = |a: &str, b: &str| t.t("list.sentences", &[("a", a), ("b", b)]);
-    if !l.unfinished.is_empty() {
-        let mut body = t.t("act.quit.body", &[]);
-        if !l.kept.is_empty() {
-            body = after(&body, &kept("keep.quit.body"));
-        }
-        return Ask {
-            title: t.plural(
-                "act.quit.title",
-                l.unfinished.len() as u64,
-                &[("name", &and_list(t, &l.unfinished))],
-            ),
-            body,
-            yes: t.t("act.quit.ok", &[]),
-            no: t.t("act.quit.stay", &[]),
-        };
-    }
-    if !l.kept.is_empty() {
-        return Ask {
-            title: kept("keep.quit.title"),
-            body: kept("keep.quit.body"),
-            yes: t.t("keep.quit.ok", &[]),
-            no: t.t("keep.quit.keep", &[]),
-        };
-    }
-    // Some open Spaces lose their files when they stop; those of the others are sealed.
-    let (gone, sealed): (Vec<&Line>, Vec<&Line>) = l
-        .spaces
-        .iter()
-        .filter(|x| x.open || x.throwaway)
-        .partition(|x| x.forgets || x.throwaway);
-    let mut body = match sealed.first() {
-        None => String::new(),
-        Some(x) if sealed.len() == 1 => t.t("panel.quit.named", &[("name", &x.name)]),
-        Some(_) => t.plural("panel.quit", sealed.len() as u64, &[]),
-    };
-    if !gone.is_empty() {
-        let too = t.t("panel.quit.forgets", &[]);
-        body = match body.is_empty() {
-            true => too,
-            false => after(&body, &too),
-        };
-    }
+/// Returns the question that *Quit* asks here, which is only used while nothing runs. Paused Spaces
+/// stay as they are.
+pub(super) fn ask(t: &Strings) -> Ask {
     Ask {
         title: t.t("panel.quit", &[]),
-        body,
+        body: String::new(),
         yes: t.t("act.quit.ok", &[]),
         no: t.t("cancel", &[]),
     }
@@ -726,7 +680,7 @@ mod tests {
         assert_eq!(r[1].say, "HOME");
         assert!(p.running.start.is_none());
         assert_eq!(p.running.load, "using a fair share of your Mac");
-        assert_eq!(p.running.stop_all, "Stop all");
+        assert_eq!(p.running.stop_all, "Stop all…");
         assert_eq!(p.running.work, "", "no work: no line");
         assert_eq!(
             (p.today.title.as_str(), p.today.at, p.today.none.as_str()),
@@ -1038,37 +992,31 @@ mod tests {
 
     /// Quit names what is unfinished first, then what keeps running, and else what is sealed.
     #[test]
-    fn quit_asks_in_the_words_that_fit() {
+    fn a_paused_space_is_resumed_and_can_be_stopped_with_all() {
         let t = Strings::load();
         let s = State {
             asking: true,
+            more: true,
             ..Default::default()
         };
-        let q = |l: &Look| panel(l, &s, false, &t).foot.ask.unwrap();
         let mut l = look();
-        let a = q(&l);
-        assert_eq!(a.title, "Quit SealedOff?");
-        assert_eq!(a.body, "WORK stops and its files are sealed.");
-        // The question does not claim that a Space that forgets has its files sealed.
-        l.spaces[1].forgets = true;
-        assert!(!q(&l).body.contains("sealed"));
-        l.kept = vec!["WORK".into()];
-        assert_eq!(q(&l).title, "WORK keeps running. Quit anyway?");
-        l.unfinished = vec!["Browser".into()];
-        let a = q(&l);
-        assert_eq!(a.title, "Browser isn’t ready yet");
-        assert!(a.body.contains("Quitting SealedOff stops WORK."));
-        assert_eq!(q(&Look::default()).body, "");
+        l.spaces.truncate(1);
+        (l.spaces[0].open, l.spaces[0].paused) = (false, true);
+        l.spaces[0].instead = Some(t.t("status.paused", &[]));
+        let p = panel(&l, &s, false, &t);
+        assert_eq!(p.running.rows[0].sub, "Paused");
+        assert_eq!(p.running.rows[0].button, "Resume");
+        assert_eq!(p.running.stop_all, "Stop all…");
+        let a = p.foot.ask.unwrap();
+        assert_eq!((a.title.as_str(), a.body.as_str()), ("Quit SealedOff?", ""));
     }
 
     /// In every language, each name and number is in its place and no words are missing.
     #[test]
     fn the_panel_is_whole_in_every_language() {
-        let names = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
         for l in sealedoff_words::LANGUAGES {
             let t = Strings::of(l.tag, None);
             let mut l = look();
-            l.kept = names(&["WORK", "Acme"]);
             l.today = Some(1_800_000_000);
             for asking in [false, true] {
                 let s = State {
@@ -1091,9 +1039,6 @@ mod tests {
                 };
                 assert!(r.sub.contains(two), "{}: {}", t.tag(), r.sub);
                 assert!(r.more.as_ref().unwrap().net.contains(&t.size(1_200_000)));
-                if let Some(ask) = &p.foot.ask {
-                    assert!(ask.title.contains("WORK") && ask.title.contains("Acme"));
-                }
                 // No gap in a sentence is left unfilled, and no key is shown because its words are
                 // missing.
                 let all = [&p.status, &r.sub, &r.say, &p.running.load, &p.foot.open];

@@ -27,6 +27,7 @@ sealedoff-words = { path = "../words" }
 sealedoff-window-core = { path = "../window-core" }
 sealedoff-platform-macos = { path = "../platform-macos" }
 zeroize = "1"
+serde_json = "1"
 serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]

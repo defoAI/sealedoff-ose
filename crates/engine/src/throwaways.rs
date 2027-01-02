@@ -398,6 +398,7 @@ impl SpaceManager {
         if on && record.own.is_some() {
             return Err(EngineError::OwnPasswordFirst(record.name));
         }
+        self.not_paused(id)?;
         // This has to happen while its stored key is still the one that opens the file.
         let vpn = if on { None } else { self.vpn_to_keep(id)? };
         self.spaces.get_mut(id).expect("checked above").disposable = on;

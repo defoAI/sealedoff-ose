@@ -120,6 +120,27 @@ fn home(path: &str) -> PathBuf {
     Path::new(HOME).join(path)
 }
 
+/// The home is at a path of the user's own, with the folders a home has, and the path it had before
+/// leads to the same files.
+#[test]
+fn the_home_has_its_folders_and_its_old_path_leads_to_it() {
+    use sealedoff_protocol::guest::{furnish, HOME_FOLDERS, OLD_HOME, USER_DIRS};
+    let _space = Space::new();
+    // The home was emptied for this test. The start of a Space's first app furnishes it like this.
+    as_user(|| furnish(Path::new(HOME))).unwrap();
+    for f in HOME_FOLDERS.iter().chain([&USER_DIRS]) {
+        let m = fs::symlink_metadata(home(f)).unwrap();
+        assert_eq!((m.uid(), m.gid()), (UID, user::GID), "{f}");
+    }
+    assert_eq!(fs::read_link(OLD_HOME).unwrap(), Path::new(HOME));
+    let account = fs::read_to_string("/etc/passwd").unwrap();
+    assert!(account.contains(&format!("user:x:1000:1000:user:{HOME}:")));
+    let said = app(&format!(
+        "pwd; echo $HOME; echo kept > Documents/a.txt; cat {OLD_HOME}/Documents/a.txt"
+    ));
+    assert_eq!(said.unwrap(), format!("{HOME}\n{HOME}\nkept\n"));
+}
+
 /// The test's home is a file system of 2 GB on a disk of 4 GB. Opening it makes it as large as the disk,
 /// and it can say afterwards what is free.
 #[test]
@@ -625,7 +646,9 @@ fn what_only_root_may_read_is_neither_offered_nor_opened() {
         home("etc/shadow"),
         home("secret-link.txt"),
         home("twice.txt"),
-        home("../etc/shadow"),
+        home("../../etc/shadow"),
+        // By the path the home had before, which still leads to it.
+        Path::new(sealedoff_protocol::guest::OLD_HOME).join("f/roots.txt"),
         "/proc/1/root/etc/shadow".into(),
     ];
     for p in &named {

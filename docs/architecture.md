@@ -89,7 +89,8 @@ draws, plays or carries; none of them believes what a guest says of itself.
 | **Templates** | A recipe (the signed Alpine base and its packages) and its versions, built in a builder VM with Alpine's own package manager. One job at a time, in a line the app shows |
 | **Crossings** | A paste or a file between Spaces, or to the Mac, is decided by the policy of both sides and asked by the Mac |
 | **Sound, devices** | A virtio sound card of SealedOff's own; Apple's USB passthrough for a device its owner hands over |
-| **Locking** | A Space that asks before it opens closes when the Mac locks, sleeps or switches user; the others stay open |
+| **Pausing** | A Space's VM saves its memory into an encrypted volume the engine makes for it, sealed under the Space's key; the volume is closed before the Space counts as paused, and removed before it runs again. Its network process or its small VMs end with the pause; a resume starts new ones, under the rules of that moment |
+| **Locking** | A Space that asks before it opens is paused, or stopped, when the Mac locks, sleeps or switches user; the others stay open |
 
 ## The crates
 

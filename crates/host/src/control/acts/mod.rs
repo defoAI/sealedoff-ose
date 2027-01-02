@@ -127,11 +127,11 @@ fn code_of(said: &Refused) -> Code {
         "error.spaceName" | "error.spaceNameTaken" => Code::NameNotUsable,
         "error.diskFull" | "error.macFull" | "error.noMemory" | "error.noRoom" => Code::NoRoom,
         "error.running" | "error.notRunning" | "error.twoMacs" | "error.notShown"
-        | "error.afterRestart" => Code::NotNow,
+        | "error.afterRestart" | "error.paused" | "error.macLocked" => Code::NotNow,
         "error.building" | "error.gettingReady" | "error.noFallback" | "error.macNotSetUp" => {
             Code::NotReady
         }
-        "error.copying" | "error.opening" => Code::Busy,
+        "error.copying" | "error.opening" | "error.turning" => Code::Busy,
         "error.cancelled" | "error.notAsked" | "error.resting" => Code::SaidNo,
         "error.touchLockout" => Code::NoAnswer,
         "error.termsRequired" => Code::Terms,
@@ -315,10 +315,21 @@ mod tests {
             "error.noNetwork",
             "error.keyNotThisSpace",
             "error.noMacs",
+            "error.noRoomToPause",
             "error.notAProject",
             "error.ownFirst",
             "error.ownForgets",
             "error.ownOnly",
+            // An assistant can't give a Space a start-up script, nor let one run.
+            "error.startup.changed",
+            "error.startup.file",
+            "error.startup.inUse",
+            "error.startup.name",
+            "error.startup.names",
+            "error.startup.noRun",
+            "error.startup.none",
+            "error.startup.notHere",
+            "error.startup.tooLarge",
             "error.templateName",
             "error.templateNameTaken",
             "error.tooManyThrowaways",

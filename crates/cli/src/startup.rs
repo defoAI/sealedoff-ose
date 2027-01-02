@@ -23,8 +23,8 @@
 use crate::file::Ended;
 use crate::guest::session;
 use crate::{Args, Done, Error};
-use sealedoff_engine::session::{Session, StartupSaid};
-use sealedoff_engine::startup::{state_word, what_word, Ran, StartupFile};
+use sealedoff_engine::session::Session;
+use sealedoff_engine::startup::{read_folder, state_word, what_word, Ran};
 use sealedoff_engine::SpaceManager;
 use sealedoff_protocol::{HostMsg, StartupState, StartupWhat, ABILITY_STARTUP};
 use std::io::Write;
@@ -52,7 +52,7 @@ open. It may hold a file `check`, which `try` runs as the Space's ordinary user 
 how the script's writer says what has to work. Both must be files that can be run. Everything else
 in the folder is there for them, in the folder they are started in.
 
-`--names` are names that are the Space's own. SealedOff never looks them up for the Space and lets
+`--names` are names that are the Space's own, besides those in the folder's file `names`, one to a line. SealedOff never looks them up for the Space and lets
 nothing out to them, with the script on, off or failed; the script makes them mean the Space.
 
 Exit codes: 0 done, and for `try` the script and the check ended with 0; 1 one of them did not, or
@@ -165,43 +165,6 @@ fn say(json: bool, doc: serde_json::Value, text: &str) -> Done {
     Ok(())
 }
 
-/// Reads the files of `folder` on this Mac as a start-up folder. A file that can be run stays one.
-/// Links are refused: the folder has to be whole by itself.
-fn read_folder(folder: &Path) -> Result<Vec<StartupFile>, Error> {
-    use std::os::unix::fs::PermissionsExt;
-    // What a Mac or an editor leaves in a folder and no script means.
-    const NOT_ITS: &[&str] = &[".DS_Store", "__pycache__", ".git"];
-    fn walk(root: &Path, dir: &Path, out: &mut Vec<StartupFile>) -> Result<(), Error> {
-        for entry in std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
-            let entry = entry?;
-            let (path, kind) = (entry.path(), entry.file_type()?);
-            if NOT_ITS.iter().any(|n| entry.file_name() == *n) {
-                continue;
-            }
-            if kind.is_dir() {
-                walk(root, &path, out)?;
-            } else if kind.is_file() {
-                let can_run = entry.metadata()?.permissions().mode() & 0o111 != 0;
-                let rel = path
-                    .strip_prefix(root)?
-                    .to_str()
-                    .ok_or("a name that is no text")?;
-                out.push(StartupFile {
-                    path: rel.to_string(),
-                    mode: if can_run { 0o755 } else { 0o644 },
-                    data: std::fs::read(&path)?,
-                });
-            } else {
-                return Err(format!("{}: only files and folders, no links", path.display()).into());
-            }
-        }
-        Ok(())
-    }
-    let mut out = Vec::new();
-    walk(folder, folder, &mut out)?;
-    Ok(out)
-}
-
 /// Prints whether Space `id` has a script, whether it may run, and how its last run went.
 fn state(m: &SpaceManager, id: &str, json: bool) -> Done {
     let kept = m.startup(id)?.cloned();
@@ -305,22 +268,6 @@ fn log(m: &SpaceManager, id: &str, what: Option<&str>, back: usize, json: bool) 
     }
 }
 
-/// Returns what is kept of a run: when it began, how it went and what it printed.
-fn ran(what: StartupWhat, said: &StartupSaid) -> Ran {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
-    Ran {
-        at: now.saturating_sub(said.seconds.into()),
-        what: what_word(what).into(),
-        state: state_word(said.state).into(),
-        exit: said.exit,
-        seconds: said.seconds,
-        output: String::from_utf8_lossy(&said.output).into_owned(),
-        cut: said.cut,
-    }
-}
-
 /// Hands the start-up folder of Space `id`, which has just started and been told its services, to
 /// its agent, runs the script and keeps how it went. `printed` gets what the script prints as it
 /// comes. Returns `None` for a Space that has no script, or whose script is off.
@@ -342,7 +289,7 @@ pub fn run_in(
     }
     session.startup_send(&files)?;
     let said = session.startup_run(StartupWhat::Script, within, printed)?;
-    let ran = ran(StartupWhat::Script, &said);
+    let ran = Ran::of(StartupWhat::Script, &said);
     m.startup_ran(id, ran.clone())?;
     Ok(Some(ran))
 }
@@ -407,7 +354,7 @@ fn try_it(m: &mut SpaceManager, id: &str, opts: &Try) -> Done {
     let mut check = None;
     if opts.check && kept.check && script.ok() {
         let said = s.startup_run(StartupWhat::Check, opts.check_within, live("check"))?;
-        let r = ran(StartupWhat::Check, &said);
+        let r = Ran::of(StartupWhat::Check, &said);
         m.startup_ran(id, r.clone())?;
         check = Some(r);
     }

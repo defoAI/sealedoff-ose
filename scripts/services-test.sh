@@ -41,7 +41,7 @@ fails() { echo "services-test: $1 (in $work)"; tail -15 "$work/log"; cat "$work/
 runs() {
   local space=$1; shift
   rm -rf "$work/check"; mkdir "$work/check"
-  { echo "set -ex; trap 'rm -rf /root/projects/check*' EXIT"; cat; } > "$work/check/run.sh"
+  { echo "set -ex; trap 'rm -rf /home/user/projects/check*' EXIT"; cat; } > "$work/check/run.sh"
   dev project "$space" "$work/check" >"$work/said" || fails "the script did not arrive"
   # A second project of that name would get another one, so the script removes its own folder at the end.
   dev services "$space" --run "$@" >"$work/said" || fails "the services did not run in $space"
@@ -91,7 +91,7 @@ IN
   said "a clone of the apps has PostgreSQL and none of the data, and it can be emptied"
   # Data of another version is left alone.
   runs bare <<'IN'
-cd /root/.local/share/sealedoff-postgres && kill -INT $(pgrep -o postgres) && sleep 2 && mv 18 17 && echo 17 > 17/PG_VERSION
+cd /home/user/.local/share/sealedoff-postgres && kill -INT $(pgrep -o postgres) && sleep 2 && mv 18 17 && echo 17 > 17/PG_VERSION
 IN
   dev services bare >"$work/said" || fails "it did not say how it is"
   grep -q OtherVersion "$work/said" || fails "it started on another version's data"
@@ -104,7 +104,7 @@ docker() {
   dev space-template work empty >/dev/null
   dev kit work docker >/dev/null || fails "Docker was not added"
   runs work <<'IN'
-mkdir -p /root/projects/shop/site && cd /root/projects/shop
+mkdir -p /home/user/projects/shop/site && cd /home/user/projects/shop
 echo one > site/index.html
 cat > compose.yaml <<'Y'
 services:
@@ -154,7 +154,7 @@ IN
   grep -q "emptied: true" "$work/said" || fails "it was not emptied"
   runs work <<'IN'
 test -z "$(docker ps -aq)$(docker images -q)$(docker volume ls -q)"
-test -f /root/projects/shop/compose.yaml
+test -f /home/user/projects/shop/compose.yaml
 docker run -d --restart always alpine:3.22 sh -c 'trap "" TERM; while :; do sleep 1; done'
 # Docker itself hangs now, so that nothing can end in order.
 kill -STOP $(pgrep -o dockerd)

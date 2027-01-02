@@ -27,6 +27,7 @@ use crate::elsewhere::AGENT;
 use crate::files;
 use crate::sys::PATH;
 use crate::user::HOME;
+use sealedoff_protocol::guest::OLD_HOME;
 use std::ffi::CString;
 use std::fs::{self, File};
 use std::os::fd::AsRawFd;
@@ -171,6 +172,14 @@ pub(crate) fn open_home() -> bool {
     crate::user::add_account();
     crate::memory::make_group();
     crate::user::take_home(home);
+    // The home was at another path once, which apps of that time wrote into their files.
+    if !crate::user::keep_old_path(
+        std::path::Path::new(OLD_HOME),
+        home,
+        std::path::Path::new("/"),
+    ) {
+        eprintln!("sealedoff-agent: {OLD_HOME} does not lead to the home");
+    }
     // The entry "In a throwaway", for files and links.
     crate::opener::install_throwaway_entry();
     // Delete what a crash left of files that were being received.

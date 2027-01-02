@@ -26,7 +26,7 @@ use crate::EngineError;
 use sealedoff_hypervisor::Channel;
 use sealedoff_protocol::{
     encode, Decoder, GuestMsg, HostMsg, ProjectEnd, RateLimiter, RateLimits, StartupState,
-    StartupWhat,
+    StartupWhat, ABILITY_PAUSE,
 };
 use sealedoff_spacefile::code::Code;
 use std::time::{Duration, Instant};
@@ -535,6 +535,32 @@ impl Session {
         self.reply()
     }
 
+    /// Has the Space write everything to its disk, before a pause. This waits for five seconds at
+    /// most: what an app has not written by then is in its memory, which the pause keeps too. An agent
+    /// that doesn't know the message is not asked.
+    pub fn write_out(&mut self) -> Result<(), EngineError> {
+        if !self.can(ABILITY_PAUSE)? {
+            return Ok(());
+        }
+        self.send(&HostMsg::WriteOut)?;
+        self.wait_for(Duration::from_secs(5), |m| {
+            matches!(m, GuestMsg::WrittenOut).then_some(())
+        })
+    }
+
+    /// Tells the Space the present time, after a pause, if its agent knows the message.
+    pub fn set_clock(&mut self) -> Result<(), EngineError> {
+        if !self.can(ABILITY_PAUSE)? {
+            return Ok(());
+        }
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default();
+        self.send(&HostMsg::Clock {
+            ms: now.as_millis() as u64,
+        })
+    }
+
     /// Starts an app of a kit. The guest is told whether the kit's assistant may work without
     /// asking, and the GitHub project the Space was started for.
     pub fn launch_kit(
@@ -778,6 +804,21 @@ impl Session {
             }
         }
         Ok(())
+    }
+
+    /// Returns whether the script was asked for since the Space started. A Space that was resumed from
+    /// a pause has run it, and is not handed it again.
+    pub fn startup_was_run(&mut self) -> Result<bool, EngineError> {
+        let what = StartupWhat::Script;
+        self.send(&HostMsg::StartupAsk { what, from: 0 })?;
+        self.wait_for(ANSWER, |m| match m {
+            GuestMsg::Startup {
+                what: StartupWhat::Script,
+                state,
+                ..
+            } => Some(state != StartupState::NotRun),
+            _ => None,
+        })
     }
 
     /// Has the agent run the start-up folder's script as root, or its check as the ordinary user,

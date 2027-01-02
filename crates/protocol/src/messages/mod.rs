@@ -333,6 +333,8 @@ pub enum GuestMsg {
         entries: Vec<ToolEntry>,
         last: bool,
     },
+    /// Every file is on the disk. The answer to `WriteOut`.
+    WrittenOut,
     /// Answers `StartupRun`, `StartupCheck` and `StartupAsk`: how that run is doing, and a part of
     /// what it printed. `from` is where this part begins in all that was kept, and `more` says that
     /// more of it is there already. `exit` counts only when the state is `Ended`. `cut` says that it
@@ -764,6 +766,15 @@ pub enum HostMsg {
     /// before. Nothing answers it.
     ApplianceFirewalls {
         rules: String,
+    },
+    /// Asks the agent to write every file to the disk, because the Space is about to be paused.
+    /// Answered with `WrittenOut`. This message and the next are only for an agent with
+    /// [`ABILITY_PAUSE`].
+    WriteOut,
+    /// Tells the agent the present time, in milliseconds since 1970, after a pause. There is no
+    /// answer.
+    Clock {
+        ms: u64,
     },
     /// The next part of a file of the Space's start-up folder. `first` begins the file, and the very
     /// first file begins the folder anew. Nothing answers it: a folder that did not arrive whole is

@@ -388,6 +388,7 @@ const GUEST_MESSAGES: &[&str] = &[
     "Services",
     "ServiceEmptied",
     "Tools",
+    "WrittenOut",
     "Startup",
 ];
 
@@ -466,6 +467,8 @@ const HOST_MESSAGES: &[&str] = &[
     "ServiceEmpty",
     "FetchTools",
     "ApplianceFirewalls",
+    "WriteOut",
+    "Clock",
     "StartupFile",
     "StartupRun",
     "StartupCheck",

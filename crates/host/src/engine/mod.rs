@@ -29,6 +29,7 @@
 //! - `opening.rs`: how a Space opens, and its own password.
 //! - `paths.rs`: where the programs, the image and the state folder are, and opening the engine.
 //! - `projects.rs`: bringing a project from the Mac into a Space.
+//! - `startup.rs`: a Space's start-up script.
 //! - `protection.rs`: what may leave a Space or come into it.
 //! - `sends.rs`: files on their way between Spaces.
 //! - `settings.rs`: the app's own settings.
@@ -59,6 +60,7 @@ mod protection;
 mod sends;
 mod settings;
 mod snapshots;
+mod startup;
 mod templates;
 mod tools;
 mod watching;
@@ -70,7 +72,7 @@ use crate::util::blocking;
 pub(crate) use apps::{open_staged, open_staged_if};
 pub(crate) use create::{appliances_missing, parse_color, prepare_appliances};
 pub(crate) use errors::{explain, keyed, Refused, Res};
-pub(crate) use lifecycle::{busy, delete_now, open_by, restart_now, start, stop_all, Mark};
+pub(crate) use lifecycle::{busy, delete_now, open_by, restart_now, start, Mark};
 pub(crate) use lifecycle::{unlock_own, unlock_with};
 use lock_guard::lock_guard;
 use menu::remove_quick_actions;
@@ -192,9 +194,14 @@ macro_rules! handlers {
             crate::control::assistants_disconnect,
             crate::spacefile::space_file_offer_ended,
             lifecycle::start,
-            lifecycle::stop,
+            crate::pause::stop,
+            crate::pause::stop_now,
+            crate::pause::pause,
+            crate::pause::pause_all,
+            crate::pause::fresh_read,
             lifecycle::restart,
-            lifecycle::stop_all,
+            crate::pause::stop_all,
+            crate::pause::stop_everything,
             apps::open_app,
             apps::stop_waiting,
             apps::switch_to,
@@ -254,6 +261,11 @@ macro_rules! handlers {
             projects::project_all,
             projects::project_go,
             projects::project_stop,
+            startup::startup_about,
+            startup::startup_choose,
+            startup::startup_allow,
+            startup::startup_stop,
+            startup::startup_remove,
             templates::update_template,
             templates::reset_template,
             templates::undo_template,

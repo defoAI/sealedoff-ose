@@ -63,6 +63,8 @@ pub struct SpaceView {
     pub(crate) ever_shown: AtomicBool,
     /// Whether it is ending, so that it is not ended twice.
     pub(crate) ending: AtomicBool,
+    /// Whether its start-up script still runs. No app is opened until it has ended.
+    pub(crate) setting_up: AtomicBool,
     /// Until when its next window may take the keyboard, because the user just opened something.
     pub(crate) focus_grant: Mutex<Option<Instant>>,
     /// When the user last refused to let a file out to a throwaway.

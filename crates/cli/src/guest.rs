@@ -70,11 +70,11 @@ pub fn memory_check(m: &mut SpaceManager, args: Args) -> Done {
 }
 
 /// Opens a Space with services, and waits until each runs or has said why not: `services <space> [--run]
-/// [--empty docker|postgres] [--cut]`.
+/// [--empty docker|postgres] [--pause] [--cut]`.
 ///
 /// Prints how they are doing and after how long. `--run` then runs the script `projects/check/run.sh` of
-/// its home and prints what it said, and `--empty` deletes what a service kept. At the end the Space is
-/// closed as the app closes one or, with `--cut`, stopped as if the power went.
+/// its home and prints what it said, and `--empty` deletes what a service kept. `--pause` pauses the
+/// Space and brings it back, and asks for the services and the script again. At the end the Space is closed as the app closes one or, with `--cut`, stopped as if the power went.
 pub fn services(m: &mut SpaceManager, args: Args) -> Done {
     use sealedoff_protocol::{encode, Decoder, Service, ServiceState};
     use std::time::{Duration, Instant};
@@ -141,6 +141,14 @@ pub fn services(m: &mut SpaceManager, args: Args) -> Done {
         println!("emptied: {}", session.service_empty(service)?);
         follow(m, &settled)?;
     }
+    if has("--pause") {
+        // The connections end with the pause, so what follows is asked on new ones.
+        drop((session, events));
+        crate::pause::aside(m, &id)?;
+        crate::pause::back(m, &id)?;
+        println!("paused and back");
+        return services_after_a_pause(m, &id, has("--run"));
+    }
     let asked = Instant::now();
     if !has("--cut") {
         session.send(&HostMsg::Shutdown)?;
@@ -158,6 +166,38 @@ pub fn services(m: &mut SpaceManager, args: Args) -> Done {
     }
     m.lock(&id)?;
     Ok(())
+}
+
+/// Waits until the services of Space `id` run after a pause, and has the script use them again.
+fn services_after_a_pause(m: &mut SpaceManager, id: &str, run: bool) -> Done {
+    use sealedoff_protocol::{encode, Decoder, ServiceState};
+    use std::time::{Duration, Instant};
+    let mut events = std::os::unix::net::UnixStream::from(m.connect_fd(id, CONTROL_PORT)?);
+    events.set_read_timeout(Some(Duration::from_secs(20)))?;
+    events.write_all(&encode(&HostMsg::HelloAck { session: 3 })?)?;
+    events.write_all(&encode(&HostMsg::Watch)?)?;
+    let (mut decoder, mut buf) = (Decoder::<GuestMsg>::new(), [0u8; 4096]);
+    let began = Instant::now();
+    let all = 'said: loop {
+        let n = events.read(&mut buf)?;
+        if n == 0 {
+            return Err("the Space closed the connection".into());
+        }
+        decoder.push(&buf[..n]);
+        while let Some(msg) = decoder.next_msg()? {
+            if let GuestMsg::Services { list } = msg {
+                break 'said list;
+            }
+        }
+    };
+    println!("{} ms: {all:?}", began.elapsed().as_millis());
+    if all.is_empty() || all.iter().any(|s| s.state != ServiceState::Running) {
+        return Err("a service does not run after the pause".into());
+    }
+    if run {
+        println!("{}", session(m, id)?.run_check_script()?);
+    }
+    Ok(m.lock(id)?)
 }
 
 /// Measures how fast the agent answers: `ping <space> [app]`.

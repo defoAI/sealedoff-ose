@@ -105,6 +105,7 @@ impl Desktop {
         started: &dyn Fn(),
     ) -> Result<Arc<SpaceView>, Error> {
         let (view, links) = self.open_one(id, start, started)?;
+        self.startup_wait(&view);
         // This waits for the agent's answer, so it comes after `open_one` has let the next Space
         // open.
         if links {
@@ -130,6 +131,7 @@ impl Desktop {
         started: &dyn Fn(),
     ) -> Result<(Arc<SpaceView>, bool), Error> {
         let mut timed = sealedoff_devlog::span("space", id, || "open".into());
+        let stops = self.stops_of(id);
         let _one_at_a_time = self.opening.lock().unwrap();
         timed.step("its turn");
         if self.space(id).is_none() {
@@ -147,14 +149,25 @@ impl Desktop {
             timed.end(None::<&Error>);
             return Ok((v, false));
         }
-        // Unlock the key and start the virtual machine.
-        let up = start(&mut self.engine.lock().unwrap());
+        // Unlock the key and start the virtual machine, unless the Space was stopped before its turn
+        // came.
+        let up = {
+            let mut eng = self.engine.lock().unwrap();
+            match self.stops_of(id) == stops {
+                true => start(&mut eng),
+                false => Err(EngineError::StoppedMeanwhile(id.into())),
+            }
+        };
         if let Err(e) = up {
             timed.end(Some(&e));
             return Err(e.into());
         }
         timed.step("started");
         started();
+        if let Err(e) = self.bring_back(id) {
+            timed.end(Some(&e));
+            return Err(e.into());
+        }
         let shown = self.show_started(id, &mut timed);
         timed.end(shown.as_ref().err());
         if shown.is_err() {
@@ -166,7 +179,7 @@ impl Desktop {
 
     /// Connects to Space `id`, which has just started, and makes a place for its windows. Returns
     /// the Space, and whether its links open in a throwaway.
-    fn show_started(
+    pub(crate) fn show_started(
         self: &Arc<Self>,
         id: &str,
         timed: &mut sealedoff_devlog::Span,
@@ -224,6 +237,7 @@ impl Desktop {
                 shown: Mutex::default(),
                 ever_shown: AtomicBool::new(false),
                 ending: AtomicBool::new(false),
+                setting_up: AtomicBool::new(false),
                 focus_grant: Mutex::default(),
                 said_no_at: Mutex::default(),
                 copy_key_at: Mutex::default(),
@@ -257,6 +271,9 @@ impl Desktop {
                 session.send(&services)?;
             }
         }
+        // Then its start-up script, if its owner let it run. That may take minutes, and other Spaces can
+        // open meanwhile; what opens an app in this one waits for it.
+        self.startup_begin(&view);
         // The engine's lock is free again here, since this waits for the main thread, which may
         // itself be waiting for that lock in a paste.
         let (read_only, memory) = read_only;
@@ -268,7 +285,9 @@ impl Desktop {
             scale: windowhost::scale(),
         });
         self.types_as(&view, &windowhost::layout());
+        let kept = self.as_kept(&view);
         self.read(view.clone(), events);
+        self.windows_back(&view, kept);
         if let Some(w) = watch {
             self.watch(view.clone(), w);
         }

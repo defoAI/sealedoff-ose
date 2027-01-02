@@ -31,8 +31,10 @@
 //!   `crates/guest-agent/src/startup.rs` runs it.
 //! - `firewall/mod.rs` puts the names into the Space's rules, and `devices.rs` asks
 //!   [`SpaceRecord::runs_as_root`].
-//! - The developer's command line (`crates/cli/src/startup.rs`) calls all of it. The app has no
-//!   screen for it yet, so nothing of the app can give the yes.
+//! - `crates/desktop-macos/src/startup.rs` runs the script when the app opens a Space, and
+//!   `crates/host/src/engine/startup.rs` has the app's commands: the engine itself has the user
+//!   choose the folder and asks for the yes.
+//! - The developer's command line (`crates/cli/src/startup.rs`) calls all of it too.
 
 use crate::record::SpaceRecord;
 use crate::sealed::Record;
@@ -134,6 +136,22 @@ pub struct Ran {
 }
 
 impl Ran {
+    /// Returns what is kept of a run that has just gone as the Space `said`.
+    pub fn of(what: StartupWhat, said: &crate::session::StartupSaid) -> Ran {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        Ran {
+            at: now.saturating_sub(said.seconds.into()),
+            what: what_word(what).into(),
+            state: state_word(said.state).into(),
+            exit: said.exit,
+            seconds: said.seconds,
+            output: String::from_utf8_lossy(&said.output).into_owned(),
+            cut: said.cut,
+        }
+    }
+
     /// Returns whether it ended by itself with 0.
     pub fn ok(&self) -> bool {
         self.state == state_word(StartupState::Ended) && self.exit == 0
@@ -234,6 +252,73 @@ fn unpack(mut b: &[u8]) -> Option<Vec<StartupFile>> {
     b.is_empty().then_some(files)
 }
 
+/// The file of the folder that lists names of the Space's own, one to a line. A line that begins with
+/// `#` is a comment.
+pub const NAMES_FILE: &str = "names";
+
+/// Returns the names that the folder itself lists, as they are written.
+fn names_in(files: &[StartupFile]) -> Vec<String> {
+    let list = files.iter().find(|f| f.path == NAMES_FILE);
+    let text = list.map(|f| String::from_utf8_lossy(&f.data).into_owned());
+    let lines = text.iter().flat_map(|t| t.lines()).map(str::trim);
+    lines
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(String::from)
+        .collect()
+}
+
+/// Reads the folder at `from` on this Mac as a start-up folder. A file that can be run stays one.
+/// What the Mac or an editor leaves in a folder is left out. Anything but files and folders is
+/// refused, a link too: the folder has to be whole by itself. It stops as soon as there is more than
+/// a start-up folder may hold, so that a wrong folder is not read through.
+pub fn read_folder(from: &std::path::Path) -> Result<Vec<StartupFile>, EngineError> {
+    use std::io::Read;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    const NOT_ITS: &[&str] = &[".DS_Store", "__pycache__", ".git"];
+    let (mut out, mut bytes) = (Vec::new(), 0u64);
+    let mut dirs = vec![(from.to_path_buf(), String::new())];
+    while let Some((dir, under)) = dirs.pop() {
+        for entry in std::fs::read_dir(&dir)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            if NOT_ITS.iter().any(|n| name == *n) {
+                continue;
+            }
+            let shown = format!("{under}{}", name.to_string_lossy());
+            let Some(name) = name.to_str() else {
+                return Err(StartupError::File(shown).into());
+            };
+            let (path, kind) = (format!("{under}{name}"), entry.file_type()?);
+            if kind.is_dir() {
+                dirs.push((entry.path(), format!("{path}/")));
+                if dirs.len() > MAX_STARTUP_FILES {
+                    return Err(StartupError::TooLarge.into());
+                }
+                continue;
+            }
+            if !kind.is_file() {
+                return Err(StartupError::File(path).into());
+            }
+            let file = std::fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_NOFOLLOW)
+                .open(entry.path())?;
+            let can_run = file.metadata()?.permissions().mode() & 0o111 != 0;
+            // One byte more than there is room for shows that it is too much.
+            let mut data = Vec::new();
+            file.take(MAX_STARTUP_BYTES - bytes + 1)
+                .read_to_end(&mut data)?;
+            bytes += data.len() as u64;
+            if bytes > MAX_STARTUP_BYTES || out.len() >= MAX_STARTUP_FILES {
+                return Err(StartupError::TooLarge.into());
+            }
+            let mode = if can_run { 0o755 } else { 0o644 };
+            out.push(StartupFile { path, mode, data });
+        }
+    }
+    Ok(out)
+}
+
 /// Returns `files` in the order of their paths, if they can be a start-up folder.
 fn checked(mut files: Vec<StartupFile>) -> Result<Vec<StartupFile>, StartupError> {
     files.sort_by(|a, b| a.path.cmp(&b.path));
@@ -258,6 +343,11 @@ impl SpaceManager {
     /// Returns the sealed record that holds Space `id`'s start-up folder, or its runs.
     fn startup_record(id: &str, which: &str) -> String {
         format!("startup/{id}/{which}")
+    }
+
+    /// Returns whether Space `id` can have a start-up script.
+    pub fn takes_startup(&self, id: &str) -> bool {
+        matches!(self.startup_refusal(id), Ok(None))
     }
 
     /// Returns why Space `id` can't have a start-up script, or `None` if it can. A script is root in
@@ -329,7 +419,8 @@ impl SpaceManager {
             return Err(StartupError::NotThisSpace(self.record(id)?.name.clone(), why).into());
         }
         let files = checked(files)?;
-        let names = self.startup_names(id, names)?;
+        let names = [names, &names_in(&files)].concat();
+        let names = self.startup_names(id, &names)?;
         let packed = pack(&files, &names);
         let kept = Kept {
             sha256: crate::hex(&Sha256::digest(&packed)),
@@ -382,7 +473,22 @@ impl SpaceManager {
         let before = r.clone();
         let now = self.spaces.get_mut(id).expect("checked above");
         now.startup = Some(Kept { allowed, ..kept });
-        self.save_change(id, before)
+        self.save_change(id, before)?;
+        self.startup_noted(
+            id,
+            if on {
+                "feed.startup.on"
+            } else {
+                "feed.startup.off"
+            },
+        );
+        Ok(())
+    }
+
+    /// Writes the line `key` about Space `id` into the feed and the Audit log.
+    fn startup_noted(&mut self, id: &str, key: &str) {
+        use sealedoff_policy::Endpoint;
+        self.note_or_say(key, Endpoint::Space(id.into()), Endpoint::Mac, None, None);
     }
 
     /// Takes the start-up script out of Space `id`, with its names and what was kept of its runs.
@@ -396,6 +502,7 @@ impl SpaceManager {
         self.save_change(id, before)?;
         self.forget_startup(id);
         self.judge_space(id);
+        self.startup_noted(id, "feed.startup.gone");
         Ok(())
     }
 
@@ -446,11 +553,21 @@ impl SpaceManager {
     /// Returns the folder to hand to Space `id` as it starts: `None` if it has no script or the
     /// script is off. A folder that is not the one the yes was given for is an error, and nothing
     /// runs.
-    pub fn startup_folder(&self, id: &str) -> Result<Option<Vec<StartupFile>>, EngineError> {
+    pub fn startup_folder(&mut self, id: &str) -> Result<Option<Vec<StartupFile>>, EngineError> {
         if !self.record(id)?.runs_as_root() || self.startup_refusal(id)?.is_some() {
             return Ok(None);
         }
-        self.startup_kept(id).map(Some)
+        let files = self.startup_kept(id)?;
+        self.has_root(id);
+        Ok(Some(files))
+    }
+
+    /// Notes that a program of Space `id` may be root until the Space stops. It is handed no device
+    /// until then, whatever becomes of the yes.
+    pub fn has_root(&mut self, id: &str) {
+        if let Some(r) = self.running.get_mut(id) {
+            r.as_root = true;
+        }
     }
 
     /// Returns how the last runs in Space `id` went, the newest last. A list whose seal does not
@@ -617,6 +734,42 @@ mod tests {
         }
         m.remove_startup(&id).unwrap();
         assert!(may_look_up(&m, &id, "files.example.org"));
+    }
+
+    /// The folder can list the names itself, and a folder on the Mac is read with what can be run.
+    #[test]
+    fn a_folder_on_the_mac_is_read_with_its_names() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let at = tempfile::tempdir().unwrap();
+        let put = |path: &str, data: &[u8], mode: u32| {
+            let to = at.path().join(path);
+            std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+            std::fs::write(&to, data).unwrap();
+            std::fs::set_permissions(&to, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        put("run", b"#!/bin/sh\n", 0o700);
+        put("conf/site", b"x", 0o600);
+        put(
+            NAMES_FILE,
+            b"# the two\nfiles.example.org\n\n up.example.org \n",
+            0o644,
+        );
+        put(".DS_Store", b"x", 0o644);
+        let (_dir, mut m, id) = work();
+        let files = read_folder(at.path()).unwrap();
+        let kept = m.set_startup(&id, files, &[]).unwrap();
+        assert_eq!(kept.names, ["files.example.org", "up.example.org"]);
+        assert_eq!(kept.files, 3);
+        m.allow_startup(&id).unwrap();
+        let folder = m.startup_folder(&id).unwrap().unwrap();
+        let mode = |p: &str| folder.iter().find(|f| f.path == p).unwrap().mode;
+        assert_eq!((mode("run"), mode("conf/site")), (0o755, 0o644));
+        // A link is refused, and so is more than a folder may hold.
+        symlink("/etc/passwd", at.path().join("link")).unwrap();
+        assert!(read_folder(at.path()).is_err());
+        std::fs::remove_file(at.path().join("link")).unwrap();
+        put("large", &vec![0; MAX_STARTUP_BYTES as usize + 1], 0o644);
+        assert!(read_folder(at.path()).is_err());
     }
 
     /// A name has to be a website's, more than an ending, and none the Space is to reach.

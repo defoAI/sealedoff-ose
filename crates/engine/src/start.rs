@@ -50,6 +50,8 @@ struct System {
     image: BaseImage<File>,
     /// The hash of the version, to notice later that the template has a newer one.
     version: Option<String>,
+    /// The file that version is in, or `None` for the signed base.
+    file: Option<String>,
     /// The ids of the apps in it.
     apps: Vec<String>,
     /// Whether its agent understands a message about the language.
@@ -68,8 +70,30 @@ struct Disks {
     hold: std::sync::Arc<disk::Hold>,
     /// The home's key.
     key: VolumeKey,
+    /// The key of the root disk. It is stored only inside a pause, sealed.
+    root_key: VolumeKey,
     /// The files that exist only while the Space runs, deleted when this is dropped.
     files: RunFiles,
+}
+
+/// The VM of a Linux Space that was started or resumed, with its disks and what it was made with.
+/// The fields are dropped in this order, so the VM goes before its disks.
+pub(crate) struct Started {
+    pub(crate) vm: Box<dyn Vm>,
+    pub(crate) root: disk::DiskServer,
+    pub(crate) home: disk::DiskServer,
+    /// Makes both wait while the Mac is full.
+    pub(crate) hold: std::sync::Arc<disk::Hold>,
+    pub(crate) key: VolumeKey,
+    pub(crate) root_key: VolumeKey,
+    pub(crate) spec: VmSpec,
+    pub(crate) size_mb: u64,
+    pub(crate) booted: Option<String>,
+    pub(crate) image: Option<String>,
+    pub(crate) booted_apps: Vec<String>,
+    /// Whether its agent understands what it is told of a language.
+    pub(crate) knows_languages: bool,
+    pub(crate) worker: sealedoff_hypervisor::NewWorker,
 }
 
 impl SpaceManager {
@@ -137,6 +161,14 @@ impl SpaceManager {
         if self.running.contains_key(id) {
             return self.resume(id, &record, how);
         }
+        self.fresh.remove(id);
+        // A Space that was paused to the disk comes back as it was, once its key is opened.
+        if self.paused.contains_key(id) {
+            let opened = self.open_key(id, &record, how)?;
+            timed.step("key unlocked");
+            self.snapshot_before_assistant(&record);
+            return self.resume_begin(id, &record, opened);
+        }
         // A Mac Space boots from its own disk, with no template and no root disk made by SealedOff.
         if record.is_mac() {
             let opened = self.open_key(id, &record, how)?;
@@ -179,72 +211,117 @@ impl SpaceManager {
         disks.home.admit(peer);
         vm.start()?;
         timed.step("VM booting");
+        // A Space has now started on this version of the template, so *Undo* may go back to it.
+        if !self.file_jobs.contains(id) {
+            self.template_ran(&system.template);
+        }
+        let Disks {
+            root,
+            home,
+            hold,
+            key,
+            root_key,
+            files,
+        } = disks;
+        let (_, size_mb) = size::of(&record, self.host);
+        self.settle_started(
+            &record,
+            Started {
+                vm,
+                root,
+                home,
+                hold,
+                key,
+                root_key,
+                spec,
+                size_mb,
+                booted: system.version,
+                image: system.file,
+                booted_apps: system.apps,
+                knows_languages: system.knows_languages,
+                worker,
+            },
+        )?;
+        timed.step("network given");
+        // The Space runs now, so its files stay until it is locked.
+        files.keep();
+        self.started(id, &record);
+        Ok(())
+    }
+
+    /// Gives a VM that runs its network and its sound, and enters it in the list of running Spaces.
+    /// If it can't have its network, it is ended.
+    pub(crate) fn settle_started(
+        &mut self,
+        record: &SpaceRecord,
+        mut s: Started,
+    ) -> Result<(), EngineError> {
+        let id = record.id.as_str();
         // The network and the sound are links the VM already has; what is behind them is decided
         // here.
-        let (net, chain) = self.give_network(&record, vm.as_mut(), &disks.key)?;
-        timed.step("network given");
-        let sound = self.start_sound(&record, vm.as_mut());
+        let (net, chain) = self.give_network(record, s.vm.as_mut(), &s.key)?;
+        let sound = self.start_sound(record, s.vm.as_mut());
         // The VM is made with the most memory the Space may have; its agent holds its programs to
         // its size.
-        let (_, size_mb) = size::of(&record, self.host);
         let held = size::Held::new(
-            spec.cpus,
-            size_mb,
-            spec.memory_mb,
-            self.start_memory(size_mb),
+            s.spec.cpus,
+            s.size_mb,
+            s.spec.memory_mb,
+            self.start_memory(s.size_mb),
             record.size.memory_mb.is_none(),
         );
         // What was said of its memory in the last run is over.
         self.memory_trouble.remove(id);
+        let worker = s.worker.found();
         // "What's running" shows this VM from now on.
         let watch = self.monitor.watch(
             format!("space:{id}"),
             monitor::Watch {
                 kind: monitor::Kind::Space,
                 subject: id.to_string(),
-                pid: vm.pid(),
-                worker: worker.found(),
-                cpus: spec.cpus,
-                memory_mb: size_mb,
-                disks: vec![disks.root.counters.clone(), disks.home.counters.clone()],
+                pid: s.vm.pid(),
+                worker,
+                cpus: s.spec.cpus,
+                memory_mb: s.size_mb,
+                disks: vec![s.root.counters.clone(), s.home.counters.clone()],
                 net: net.as_ref().map(|n| n.counters.clone()),
                 steps: None,
             },
         );
-        // A Space has now started on this version of the template, so *Undo* may go back to it.
-        if !self.file_jobs.contains(id) {
-            self.template_ran(&system.template);
-        }
         // Enter it in the list of running Spaces, with everything that has to end with it.
-        let speaks = Some((self.speaks(&record), system.knows_languages));
+        let speaks = Some((self.speaks(record), s.knows_languages));
         self.running.insert(
             id.to_string(),
             Running {
-                vm,
-                root: Some(disks.root),
-                private: disks.home,
-                hold: Some(disks.hold),
-                key: disks.key,
-                booted_apps: system.apps,
+                socket: s.spec.devices.contains(&Device::Usb),
+                vm: s.vm,
+                root: Some(s.root),
+                private: s.home,
+                hold: Some(s.hold),
+                key: s.key,
+                root_key: Some(s.root_key),
+                spec: s.spec,
+                size_mb: s.size_mb,
+                worker,
+                image: s.image,
+                booted_apps: s.booted_apps,
                 sound,
                 mac_sound: None,
-                booted: system.version,
+                booted: s.booted,
                 net,
                 chain,
                 chain_error: None,
                 mac: false,
                 stop_asked: false,
-                socket: spec.devices.contains(&Device::Usb),
                 held: Some(held),
                 speaks,
                 clean: None,
                 services: Vec::new(),
+                as_root: false,
                 _watch: watch,
             },
         );
-        // The Space runs now, so its files stay until it is locked.
-        disks.files.keep();
-        self.started(id, &record);
+        self.judge_space(id);
         Ok(())
     }
 
@@ -278,6 +355,10 @@ impl SpaceManager {
         }
         if self.copying.contains_key(id) {
             return Err(EngineError::Copying(record.name));
+        }
+        self.settled(id)?;
+        if self.file_jobs.contains(id) {
+            self.not_paused(id)?;
         }
         Ok(record)
     }
@@ -319,6 +400,7 @@ impl SpaceManager {
             return Ok(System {
                 image: self.base_image()?,
                 version: Some(self.signed()),
+                file: None,
                 apps: Vec::new(),
                 knows_languages: true,
                 template: EMPTY_TEMPLATE.to_string(),
@@ -328,6 +410,7 @@ impl SpaceManager {
         Ok(System {
             image: self.template_base(&template)?,
             version: self.template_version(&template),
+            file: current.image.clone(),
             apps: self
                 .template_apps(&template)
                 .into_iter()
@@ -378,11 +461,8 @@ impl SpaceManager {
             }
         };
         // The root: always new, over the template's image.
-        let root = Layered::create(
-            image,
-            file_rw(&self.root_path(id), true)?,
-            &VolumeKey::generate()?,
-        )?;
+        let root_key = VolumeKey::generate()?;
+        let root = Layered::create(image, file_rw(&self.root_path(id), true)?, &root_key)?;
         // When the engine runs as root, each Space's sockets belong to that Space's own Mac
         // account.
         let owner = if self.accounts {
@@ -401,6 +481,7 @@ impl SpaceManager {
             home: serve("home", home)?,
             hold,
             key,
+            root_key,
             files,
         })
     }
@@ -451,7 +532,6 @@ impl SpaceManager {
             format_args!("{}: not yet covered by the master password", record.id),
             self.cover_running(id),
         );
-        self.judge_space(id);
         self.note_space(id, "feed.open.started");
         // "Keep running" looks after the Space again, even if it had given up after too many
         // restarts.
@@ -560,6 +640,8 @@ impl SpaceManager {
             initramfs: self.base.initramfs.clone(),
             devices,
             mac: None,
+            machine: None,
+            pause_dir: matches!(self.no_pause(&r.id), Ok(None)).then(|| self.pause_mount(&r.id)),
         }
     }
 }

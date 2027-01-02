@@ -69,9 +69,11 @@ pub mod listening;
 mod opening;
 mod outbox;
 mod paste;
+mod pause;
 pub mod projects;
 pub mod sends;
 pub mod sound;
+mod startup;
 pub mod to_mac;
 mod typing;
 mod view;
@@ -86,11 +88,18 @@ pub(crate) use view::{split, SLOTS};
 // `apps` has the same functions as the window host, but draws each app's windows in a process of
 // its own.
 use sealedoff_platform_macos::apps as windowhost;
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
 /// Any error of this crate. Those that a caller tells apart have types of their own: the engine's
 /// errors, those of the Space image, and [`OpeningAnother`].
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
+
+/// Returns the text of `e` for a log: an engine error without the names in it.
+pub fn for_log(e: &Error) -> String {
+    e.downcast_ref::<sealedoff_engine::EngineError>()
+        .map_or_else(|| e.to_string(), sealedoff_engine::EngineError::for_log)
+}
 
 /// The error for an app that was asked for in a Space where another one is still opening.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -124,6 +133,9 @@ pub struct Desktop {
     pub engine: Arc<sealedoff_devlog::Lock<SpaceManager>>,
     /// The words of the language SealedOff is set to.
     pub strings: Strings,
+    /// Called when the user presses the keys that stop everything in a Space's window.
+    #[allow(clippy::type_complexity)]
+    pub(crate) everything_pressed: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
     /// Called when the user presses the button that says a Space runs with older apps.
     pub(crate) update_pressed: Mutex<Option<UpdateHook>>,
     /// The open Spaces, each at the index of its display slot.
@@ -154,6 +166,14 @@ pub struct Desktop {
     pub(crate) devices: devices::Handing,
     /// Which Space hears the microphone.
     pub(crate) hearing: listening::Hearing,
+    /// What is remembered of the windows of a Space that is being paused or resumed, until they are
+    /// shown again.
+    pub(crate) kept: Mutex<HashMap<String, pause::Kept>>,
+    /// How often each Space was told to stop. An opening that waited for its turn sees from this
+    /// that it is over.
+    pub(crate) stops: Mutex<HashMap<String, u64>>,
+    /// The Spaces that could not come back from a pause, with the apps that were open in each.
+    pub(crate) fresh: Mutex<HashMap<String, Vec<String>>>,
 }
 
 static DESKTOP: OnceLock<Arc<Desktop>> = OnceLock::new();
@@ -181,10 +201,12 @@ impl Desktop {
     }
 
     fn new(engine: Arc<sealedoff_devlog::Lock<SpaceManager>>) -> Desktop {
+        engine.lock().unwrap().resume_in_steps();
         Desktop {
             engine,
             strings: Strings::load(),
             update_pressed: Mutex::new(None),
+            everything_pressed: Mutex::new(None),
             slots: Mutex::new(vec![None; SLOTS]),
             pending: clipboard::ClipboardReads::new(sealedoff_protocol::MAX_CLIPBOARD),
             #[cfg(feature = "self-test")]
@@ -198,6 +220,9 @@ impl Desktop {
             on_send: Mutex::new(None),
             devices: Default::default(),
             hearing: Default::default(),
+            kept: Default::default(),
+            stops: Default::default(),
+            fresh: Default::default(),
         }
     }
 

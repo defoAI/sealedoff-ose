@@ -200,12 +200,13 @@ D="scripts/sealedoff-dev.sh --state /tmp/so --backend apple-vmm --kernel $I/Imag
 | `$D vpn-test personal wireguard\|openvpn` | The VPN end to end against a local test server VM (fresh keys and certificates each run) |
 | `$D first-run` | The Vault, airgapped, on Passwords (what the first run's Vault step does); once per state |
 | `$D connections personal example.com 45 [file.pcap]` | What a Space is connected to while its agent fetches a site, Tor paths too; optionally a packet record |
+| `$D pause-check work 5 [app]` | A Space paused and brought back 5 times, its window as it was, each step timed |
 | `$D block personal example.com`, `unblock` | Block a site in a Space |
 | `$D kits`, `kit code python`, `kit-remove code python` | Kits: list them, add one to a Space (its template built), take it out |
 | `$D kit code claude`, `without-asking code on`, `go-back code` | The coding assistant, its switch, its snapshot |
 | `$D kit code dev`, `show code 60 --app sealedoff-kit-dev` | The Development kit, opened |
 | `$D persona "Night Owl" private tor bluesky`, `personas`, `persona-site night-owl bluesky` | A persona, every persona, the address a site opens |
-| `$D kit code docker`, `services code [--run] [--empty docker] [--cut]` | Docker or PostgreSQL in a Space: open it, see how they do, run `projects/check/run.sh` in it (image with `--checks`), close it or cut it off |
+| `$D kit code docker`, `services code [--run] [--empty docker] [--pause] [--cut]` | Docker or PostgreSQL in a Space: open it, see how they do, run `projects/check/run.sh` in it (image with `--checks`), close it or cut it off. With `--pause`, they are asked again after a pause |
 | `$D startup code set my-startup --names files.example.org`, `startup code allow`, `startup code try`, `startup code log` | A start-up script: take a folder, let it run as root at each start, run it and its `check` on a real Space and print what they say, read it again. `startup help` has the rest |
 | `$D tools code psql`, `tools code` | Find a package without a window; those a Space has. `template install <t> <package>` adds one |
 | `$D save-as-template code "My dev setup"`, `start-from my-dev-setup "Billing bug" owner/project` | A Space's data as a template, a Space from it |
