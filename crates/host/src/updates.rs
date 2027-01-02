@@ -9,8 +9,8 @@
 //! yes.
 //!
 //! How it works:
-//! 1. The page asks for `updates` and draws it. Its buttons check now, pause, switch updates off,
-//!    or undo one.
+//! 1. The page asks for `updates` and draws it. Its buttons update the Spaces now, pause, switch
+//!    updates off, or undo one.
 //! 2. *Finish updating…* (`updates_finish`) shows the sheet. The user can choose to do it now, or
 //!    *Tonight*.
 //! 3. `carry_out` closes each Space that was chosen and, where the plan says so, starts it again
@@ -79,15 +79,30 @@ pub(crate) fn live(d: &Desktop) -> HashMap<String, (bool, bool)> {
 #[command]
 pub(crate) async fn updates(app: Shared<'_>) -> Res<serde_json::Value> {
     let d = app.desktop.clone();
-    let working = app.jobs.updating();
+    let updating = app.jobs.updating();
     blocking(move || {
         // The marks on the Spaces' windows are brought up to date along with the page.
         d.chips_shown_everywhere();
         let live = live(&d);
-        let (view, checked, paused) = {
+        let (view, working, own) = {
             let m = d.engine.lock().unwrap();
             let view = m.updates_view(&|id| live.get(id).is_some_and(|l| l.0));
-            (view, m.newer_seen().1, !m.paused_ids().is_empty())
+            let working = updating.map(|u| {
+                let names: Vec<String> = u
+                    .job
+                    .spaces
+                    .iter()
+                    .filter_map(|id| m.space(id).map(|r| r.name.clone()))
+                    .collect();
+                serde_json::json!({
+                    "is": crate::jobs::state_of(&u.job),
+                    "names": names,
+                    "at": u.at,
+                    "of": u.of,
+                })
+            });
+            let own = crate::newer::view(m.newer_seen(), !m.paused_ids().is_empty());
+            (view, working, own)
         };
         // The app adds what the engine does not know.
         let mut v = serde_json::to_value(view).map_err(Refused::other)?;
@@ -99,15 +114,15 @@ pub(crate) async fn updates(app: Shared<'_>) -> Res<serde_json::Value> {
         v["tonight"] = tonight.into();
         v["working"] = working.into();
         v["version"] = env!("CARGO_PKG_VERSION").into();
-        v["own"] = crate::newer::view(checked, paused);
+        v["own"] = own;
         Ok(v)
     })
     .await
 }
 
-/// Starts an update of every set of apps in use (*Check again*, *Check now*). Returns how many
-/// there are. It runs even if updates are off or paused, because the user asked for it. It also looks
-/// for a newer SealedOff.
+/// Starts an update of every set of apps in use (*Update now*). Returns how many there are. It runs
+/// even if updates are off or paused, because the user asked for it. It does not look for a newer
+/// SealedOff, which never waits for these (`newer.rs`).
 #[command]
 pub(crate) async fn updates_check(app: Shared<'_>) -> Res<usize> {
     let due = engine(app, |m| m.updates_to_check()).await?;
@@ -115,7 +130,6 @@ pub(crate) async fn updates_check(app: Shared<'_>) -> Res<usize> {
     for t in due {
         crate::jobs::send(&app.handle, t, Task::Update, true);
     }
-    look_for_newer(&app.handle, true);
     Ok(n)
 }
 
@@ -717,7 +731,7 @@ pub(crate) fn watch(handle: Handle) {
 ///
 /// Whoever has not agreed to the terms is not looked after, nor whoever turned updates off, unless
 /// they ask.
-fn look_for_newer(handle: &Handle, asked: bool) {
+pub(crate) fn look_for_newer(handle: &Handle, asked: bool) {
     if crate::journeys::enabled() {
         return;
     }

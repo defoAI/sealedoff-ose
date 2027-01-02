@@ -280,13 +280,32 @@ pub(crate) fn get(note: &Note, dir: &Path) -> Result<Renewal, Why> {
     got
 }
 
+/// Where the download under way goes, and how large it will be.
+static COMING: Mutex<Option<(PathBuf, u64)>> = Mutex::new(None);
+
+/// Returns how many percent of the download have arrived, or `None` if none is under way.
+pub(crate) fn arrived() -> Option<u8> {
+    let coming = COMING.lock().unwrap_or_else(|e| e.into_inner());
+    let (at, size) = coming.as_ref()?;
+    Some(percent(std::fs::metadata(at).map_or(0, |m| m.len()), *size))
+}
+
+/// Returns how many percent of `all` `some` is, from 0 to 100.
+fn percent(some: u64, all: u64) -> u8 {
+    (some.saturating_mul(100) / all.max(1)).min(100) as u8
+}
+
 /// Downloads the disk image to `to`, and checks that it is the one `note` names.
 fn download(note: &Note, to: &Path) -> Result<(), Why> {
     let address = format!("{DOWNLOADS}{}", note.file_name());
     // A download that has nearly stopped is given up, and so is one that takes longer than an hour.
     let slow = ["--speed-limit", "1000", "--speed-time", "60", "--output"].map(OsStr::new);
     let more = [&slow[..], &[to.as_os_str(), OsStr::new(&address)]].concat();
-    curl(note.size, "3600", &more).ok_or_else(|| later("the download did not arrive"))?;
+    let coming = |is| *COMING.lock().unwrap_or_else(|e| e.into_inner()) = is;
+    coming(Some((to.into(), note.size)));
+    let got = curl(note.size, "3600", &more);
+    coming(None);
+    got.ok_or_else(|| later("the download did not arrive"))?;
     is_the_one(note, to)
 }
 
@@ -518,6 +537,15 @@ mod tests {
             issued: 1,
             ends: 2,
         }
+    }
+
+    #[test]
+    fn a_download_is_never_said_to_be_more_than_whole() {
+        assert_eq!(percent(0, 90_000_000), 0);
+        assert_eq!(percent(36_900_000, 90_000_000), 41);
+        assert_eq!(percent(89_999_999, 90_000_000), 99);
+        assert_eq!(percent(91_000_000, 90_000_000), 100);
+        assert_eq!(percent(0, 0), 0);
     }
 
     #[test]

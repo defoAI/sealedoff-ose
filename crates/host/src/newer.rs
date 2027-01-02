@@ -22,7 +22,8 @@
 //! this happens only when they check for updates themselves.
 //!
 //! Where it fits:
-//! - `updates.rs` calls [`look`] once a minute and when the user checks, and shows [`view`].
+//! - `updates.rs` calls [`look`] once a minute and when the user checks ([`newer_check`]), and shows
+//!   [`view`]. Updates of the apps in Spaces are its own: none of this waits for them.
 //! - `engine/mod.rs` calls [`install`] as the program ends.
 
 use crate::renew::{self, Renewal, Why};
@@ -67,6 +68,27 @@ enum Standing {
     Yours(String),
     /// What arrived was not from us.
     Refused,
+}
+
+/// What is known of the last look for a newer version since SealedOff started.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Look {
+    /// There was none, or what it found is in [`Standing`].
+    None,
+    /// It is under way.
+    Checking,
+    /// It found that this version is the newest.
+    Newest,
+    /// Nothing could be learned.
+    Failed,
+}
+
+static LOOK: Mutex<Look> = Mutex::new(Look::None);
+
+/// Notes what is known of the last look.
+fn looked(is: Look) {
+    *LOOK.lock().unwrap_or_else(|e| e.into_inner()) = is;
 }
 
 /// When to look next, and how things stand.
@@ -153,28 +175,41 @@ pub(crate) fn look(d: &Desktop, asked: bool, changed: impl Fn()) {
     }
     let keys = keys();
     if keys.is_empty() {
+        // A development build can't tell. It says so only to somebody who asks.
+        if asked {
+            looked(Look::Failed);
+            changed();
+        }
         return;
     }
+    looked(Look::Checking);
+    changed();
     let time = unix_now();
     let refused = |why: String| {
         eprintln!("SealedOff: an update was refused: {why}");
+        looked(Look::None);
         if now(Standing::Refused) {
             let m = d.engine.lock().unwrap();
             m.note_update("feed.update.selfRefused", None);
         }
         changed();
     };
+    let not_known = || {
+        d.engine.lock().unwrap().newer_not_known(time);
+        looked(Look::Failed);
+        changed();
+    };
     let note = match renew::note(WHERE).map(|f| release::read(&f, &keys)) {
         Some(Ok(note)) => note,
         Some(Err(ImageError::BadSignature)) => return refused("the note's signature".into()),
         // No internet, or the page of a network that wants a sign-in first.
-        _ => return d.engine.lock().unwrap().newer_not_known(time),
+        _ => return not_known(),
     };
     let here = release::version(crate::shell::VERSION).unwrap_or_default();
     let seen = d.engine.lock().unwrap().newer_seen().0.max(FIRST_NOTE);
     let offers = note.offers(here, seen, time);
     if offers == Err(Not::Current) {
-        return d.engine.lock().unwrap().newer_not_known(time);
+        return not_known();
     }
     d.engine.lock().unwrap().set_newer_seen(note.issued, time);
     let runs = renew::macos().is_some_and(|has| release::macos_is_enough(&has, &note.macos));
@@ -185,11 +220,14 @@ pub(crate) fn look(d: &Desktop, asked: bool, changed: impl Fn()) {
             Err(_) => Standing::Quiet,
             Ok(()) => Standing::NeedsMac(version),
         };
-        if now(is) {
-            changed();
-        }
-        return;
+        looked(match is {
+            Standing::Quiet => Look::Newest,
+            _ => Look::None,
+        });
+        now(is);
+        return changed();
     }
+    looked(Look::None);
     let before = match standing() {
         Standing::Ready {
             version: v,
@@ -204,7 +242,8 @@ pub(crate) fn look(d: &Desktop, asked: bool, changed: impl Fn()) {
                 ends: note.ends,
                 new,
             });
-            return next(EVERY);
+            next(EVERY);
+            return changed();
         }
         // A lower one that is ready stays so until this one is. A higher one was withdrawn.
         Standing::Ready { version: v, .. } if release::version(&v) < release::version(&version) => {
@@ -281,10 +320,30 @@ fn tell(d: &Desktop, version: &str, title: &str, body: &str) {
     );
 }
 
-/// Returns what the Updates page shows of SealedOff's own version. `checked` is when it was last
-/// known whether there is a newer one, and `paused` whether a Space is paused.
-pub(crate) fn view(checked: u64, paused: bool) -> serde_json::Value {
-    let (is, version) = match standing() {
+/// Looks for a newer SealedOff now (*Check for Updates…*, *Check now*), also while updates are off or
+/// paused, because the user asked for it. It starts no update of a Space and waits for none. Returns
+/// at once; the page is told how it goes. Returns false if nothing may be fetched until the user has
+/// answered what they want of updates.
+#[command]
+pub(crate) async fn newer_check(app: Shared<'_>) -> crate::engine::Res<bool> {
+    use sealedoff_engine::updates::Standing as Chosen;
+    let may = crate::engine::engine(app, |m| Ok(m.updates_standing() != Chosen::Untrusted)).await?;
+    if may {
+        crate::updates::look_for_newer(&app.handle, true);
+    }
+    Ok(may)
+}
+
+/// Returns what the Updates page shows of SealedOff's own version. `seen` is when the newest release
+/// note was signed, or 0 if none was ever read, and when it was last known whether there is a newer
+/// version. `paused` is whether a Space is paused.
+pub(crate) fn view(seen: (u64, u64), paused: bool) -> serde_json::Value {
+    let standing = standing();
+    let arrived = match standing {
+        Standing::Fetching(_) => renew::arrived(),
+        _ => None,
+    };
+    let (is, version) = match standing {
         Standing::Quiet => ("quiet", None),
         Standing::Fetching(v) => ("fetching", Some(v)),
         Standing::Ready {
@@ -301,7 +360,10 @@ pub(crate) fn view(checked: u64, paused: bool) -> serde_json::Value {
     serde_json::json!({
         "is": is,
         "version": version,
-        "checked": checked,
+        "look": *LOOK.lock().unwrap_or_else(|e| e.into_inner()),
+        "arrived": arrived,
+        "checked": seen.1,
+        "known": seen.0 > 0,
         "paused": paused,
         "asking": asking(),
     })
@@ -363,8 +425,9 @@ pub(crate) enum Pressed {
 
 /// Ends SealedOff, puts the newer version in its place and starts it (*Restart to update*).
 ///
-/// The Mac asks first if a Space runs or SealedOff works on something, because that ends, and if a
-/// Space is paused, because it may have to start fresh. It also asks if the version has new terms,
+/// The Mac asks first if a Space runs or something is being done to one, because that ends, and if a
+/// Space is paused, because it may have to start fresh. Builds and updates of templates are no reason
+/// to ask: they start again with the newer version. It also asks if the version has new terms,
 /// or if updates are off or paused: the page could press its own button, and none of this is its to
 /// decide. A second press while it asks shows the question again.
 #[command]
@@ -375,7 +438,9 @@ pub(crate) async fn newer_restart(app: Shared<'_>) -> crate::engine::Res<Pressed
     };
     let d = app.desktop.clone();
     let host = app.handle;
-    let works = app.jobs.wanted();
+    // The list of apps is fetched again by itself.
+    let works =
+        (app.busy.lock().unwrap_or_else(|e| e.into_inner()).keys()).any(|id| id != "catalog");
     let pressed = crate::shell::spawn_blocking(move || {
         let (names, paused) = {
             let m = d.engine.lock().unwrap();
@@ -392,29 +457,14 @@ pub(crate) async fn newer_restart(app: Shared<'_>) -> crate::engine::Res<Pressed
             (named(close), named(m.paused_ids()))
         };
         let own_will = terms || !crate::updates::by_itself(&d);
-        if names.is_empty() && paused.is_empty() && !works && !own_will {
+        let t = Strings::load();
+        let Some(body) = why_ask(&t, &names, &paused, works, terms, own_will) else {
             return Pressed::Restarts;
-        }
+        };
         let Some(_asking) = Asking::begin(host) else {
             sealedoff_platform_macos::apps::show_question();
             return Pressed::Waits;
         };
-        let t = Strings::load();
-        let list = |names: &[String]| t.list(&names.iter().map(String::as_str).collect::<Vec<_>>());
-        let mut body = Vec::new();
-        if terms {
-            body.push(t.t("newer.ask.terms", &[]));
-        }
-        if !names.is_empty() {
-            body.push(t.t("newer.ask.body", &[("names", &list(&names))]));
-        }
-        if !paused.is_empty() {
-            body.push(t.t("newer.ask.paused", &[("names", &list(&paused))]));
-        }
-        if works {
-            body.push(t.t("newer.ask.work", &[]));
-        }
-        let body = body.join("\n\n");
         // Three times *Not now* must not make the button dead: the user saves their work and presses
         // it again.
         match crate::updates::asked_each_time(
@@ -436,11 +486,50 @@ pub(crate) async fn newer_restart(app: Shared<'_>) -> crate::engine::Res<Pressed
     Ok(pressed)
 }
 
-/// Makes the page believe that `version` is ready, or that nothing is. Nothing of it exists, so it
+/// Returns what the question of *Restart to update* says, or `None` if nothing has to be asked.
+/// `names` are the Spaces that close, `paused` those that are paused, and `works` is whether something
+/// is being done to a Space. `own_will` is whether only the user may decide this, whatever is open.
+fn why_ask(
+    t: &Strings,
+    names: &[String],
+    paused: &[String],
+    works: bool,
+    terms: bool,
+    own_will: bool,
+) -> Option<String> {
+    if names.is_empty() && paused.is_empty() && !works && !own_will {
+        return None;
+    }
+    let list = |names: &[String]| t.list(&names.iter().map(String::as_str).collect::<Vec<_>>());
+    let mut body = Vec::new();
+    if terms {
+        body.push(t.t("newer.ask.terms", &[]));
+    }
+    if !names.is_empty() {
+        body.push(t.t("newer.ask.body", &[("names", &list(names))]));
+    }
+    if !paused.is_empty() {
+        body.push(t.t("newer.ask.paused", &[("names", &list(paused))]));
+    }
+    if works {
+        body.push(t.t("newer.ask.work", &[]));
+    }
+    Some(body.join("\n\n"))
+}
+
+/// Makes the page believe that `version` is ready, or that nothing is. With `how` it is being fetched
+/// instead, or a look for one is under way, found nothing newer or failed. Nothing of it exists, so it
 /// can't be put in place.
 #[cfg(feature = "ui-test")]
-pub(crate) fn pretend(host: &Handle, version: Option<String>) {
+pub(crate) fn pretend(host: &Handle, version: Option<String>, how: Option<&str>) {
+    looked(match how {
+        Some("checking") => Look::Checking,
+        Some("newest") => Look::Newest,
+        Some("failed") => Look::Failed,
+        _ => Look::None,
+    });
     now(match version {
+        Some(version) if how == Some("fetching") => Standing::Fetching(version),
         Some(version) => Standing::Ready {
             version,
             terms: false,
@@ -525,6 +614,25 @@ mod tests {
         let image = sealedoff_image::parse_public_key(image).unwrap();
         assert_eq!(keys.len(), 2);
         assert!(keys[0] != keys[1] && !keys.contains(&image));
+    }
+
+    /// Builds and updates of templates start again by themselves, so they are never in the question.
+    #[test]
+    fn restart_to_update_asks_only_about_what_would_be_lost() {
+        let t = Strings::of("en", None);
+        let some = |n: &str| vec![n.to_string()];
+        let ask = |names: &[String], paused: &[String], works, terms, own_will| {
+            why_ask(&t, names, paused, works, terms, own_will)
+        };
+        assert_eq!(ask(&[], &[], false, false, false), None);
+        let open = ask(&some("Work"), &[], false, false, false).unwrap();
+        assert!(open.contains("Work") && !open.contains("\n"));
+        assert!(ask(&[], &some("Money"), false, false, false)
+            .unwrap()
+            .contains("Money"));
+        assert!(ask(&[], &[], true, false, false).is_some());
+        assert!(ask(&[], &[], false, true, true).is_some(), "new terms");
+        assert!(ask(&[], &[], false, false, true).is_some(), "off or paused");
     }
 
     /// By itself only while updates are on, never past new terms, and never under a paused Space.
