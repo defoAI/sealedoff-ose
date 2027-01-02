@@ -20,7 +20,10 @@
 //! - Used by the maker's tool, `crates/tool`. The engine uses [`spool`] when it saves a Space.
 
 use crate::archive::{self, Hashing, Times};
-use crate::card::{Card, Part, PartKind, Wrong, BASE, CONTRACT, FIRST_SEALEDOFF, FORMAT};
+use crate::card::{
+    Card, Part, PartKind, Startup, Wrong, BASE, CONTRACT, FIRST_SEALEDOFF, FIRST_WITH_STARTUP,
+    FORMAT, NEWEST,
+};
 use crate::code::{Code, Refusal, Where};
 use crate::container::{self, Session};
 use crate::mark::{HandOver, Mark, SecretKey};
@@ -33,8 +36,36 @@ use std::path::Path;
 pub const CARD_FILE: &str = "space.toml";
 /// The folder of the maker's programs.
 pub const PROGRAMS: &str = "programs";
+/// The folder with the start-up script, whose file `run` it is.
+pub const STARTUP: &str = "startup";
+/// The file in it that is run, and the one that lists the names which the script makes the Space's
+/// own: one to a line, and a line that begins with `#` is a comment.
+pub const STARTUP_RUN: &str = "run";
+/// The file with the names: see [`STARTUP_RUN`].
+pub const STARTUP_NAMES: &str = "names";
 /// The folder of files for the Space's home.
 pub const FILES: &str = "files";
+
+/// Returns the name of the folder that a part of this kind is packed from.
+pub fn folder_of(kind: PartKind) -> &'static str {
+    match kind {
+        PartKind::Programs => PROGRAMS,
+        PartKind::Startup => STARTUP,
+        PartKind::Files => FILES,
+    }
+}
+
+/// Every kind of part, in the order in which they follow the card.
+const KINDS: [PartKind; 3] = [PartKind::Programs, PartKind::Startup, PartKind::Files];
+
+/// Returns the names that the text of [`STARTUP_NAMES`] lists, as they are written.
+pub fn names_listed(text: &str) -> Vec<String> {
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(String::from)
+        .collect()
+}
 
 /// A broken rule in a maker's folder, with where it is and what to do about it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -144,7 +175,7 @@ fn hint_for(r: &Refusal, wrong: Option<&Wrong>) -> Option<String> {
         (Code::CardField, _) if matches!(last, "contract" | "base" | "needs" | "parts") => {
             format!("`{last}` is written by the tool when it packs: take it out of {CARD_FILE}.")
         }
-        (Code::CardField, _) if last == "format" => format!("`format` is {FORMAT}."),
+        (Code::CardField, _) if last == "format" => "Leave `format` out: the tool writes the one that fits.".into(),
         (Code::CardField, _) => "A value of the wrong kind (text where a list goes, a number where text goes), or a table written twice. `sealedoff schema` and `sealedoff new` show each field's form.".into(),
         (Code::AsksOutside, _) => match ASKS.iter().find(|(n, _)| *n == last) {
             Some((_, [])) => format!("`{}` is a list of websites' names.", toml(last)),
@@ -349,18 +380,22 @@ pub fn read(toml_text: &str) -> (Option<Card>, Vec<Found>) {
         }
         o.insert(name.into(), ours);
     }
-    if o.contains_key("parts") {
-        return (
-            None,
-            vec![found(Refusal::new(Code::CardField, Where::Card, "parts"))],
-        );
+    // What the card says of the parts and of the start-up script, the tool works out from the folders.
+    for name in ["parts", "startup"] {
+        if o.contains_key(name) {
+            return (
+                None,
+                vec![found(Refusal::new(Code::CardField, Where::Card, name))],
+            );
+        }
     }
     o.entry("asks").or_insert_with(|| serde_json::json!({}));
     o.entry("apps")
         .or_insert_with(|| serde_json::json!({ "template": "everyday" }));
     match value.get("format").and_then(|f| f.as_u64()) {
-        Some(f) if f == FORMAT as u64 => {}
-        Some(f) if f > FORMAT as u64 => {
+        // Which of the two it is depends on what is in the folder, so either may be written here.
+        Some(f) if (FORMAT as u64..=NEWEST as u64).contains(&f) => {}
+        Some(f) if f > NEWEST as u64 => {
             return (
                 None,
                 vec![found(Refusal::new(
@@ -390,7 +425,10 @@ pub fn read(toml_text: &str) -> (Option<Card>, Vec<Found>) {
     }
     loop {
         match Card::from_value_said(value.clone()) {
-            Ok(card) => return (Some(card), all),
+            Ok(mut card) => {
+                card.format = card.format_needed();
+                return (Some(card), all);
+            }
             Err((mut r, wrong)) => {
                 let mut aside = false;
                 if let Wrong::Unknown(known) = &wrong {
@@ -515,7 +553,7 @@ pub fn to_toml(card: &Card) -> io::Result<String> {
     }
     let mut value = serde_json::to_value(card).expect("plain data");
     if let Some(o) = value.as_object_mut() {
-        for ours in ["contract", "base", "needs", "parts"] {
+        for ours in ["contract", "base", "needs", "startup", "parts"] {
             o.remove(ours);
         }
     }
@@ -605,7 +643,7 @@ fn cannot_travel(dir: &Path, root: &Path, kind: PartKind, out: &mut Vec<Found>) 
             say(
                 Code::NotPlain,
                 if t.is_symlink() {
-                    "This is a link, and a maker's programs have none. Put the file itself here."
+                    "This is a link, and only files/ may have them. Put the file itself here."
                 } else {
                     "This is a pipe, a socket or a device, and cannot be packed. Take it out."
                 },
@@ -635,19 +673,25 @@ pub fn unreadable(folder: &Path) -> Option<(std::path::PathBuf, std::io::Error)>
         }
         None
     }
-    [CARD_FILE, PROGRAMS, FILES]
+    [CARD_FILE, PROGRAMS, STARTUP, FILES]
         .iter()
         .map(|n| folder.join(n))
         .filter(|p| p.symlink_metadata().is_ok())
         .find_map(|p| walk(&p))
 }
 
-/// Packs one of the two folders. Returns `None` if it is missing or empty.
+/// What is left out of a folder without a word. In a start-up folder nobody means what the Mac or
+/// Python leaves there; everything in `files/` goes into the Space as it is.
+fn not_packed(kind: PartKind) -> &'static [&'static str] {
+    match kind {
+        PartKind::Startup => &[".DS_Store", "__pycache__", ".git"],
+        PartKind::Programs | PartKind::Files => &[],
+    }
+}
+
+/// Packs one of the folders. Returns `None` if it is missing or empty.
 fn pack_part(folder: &Path, kind: PartKind) -> Result<Option<(Part, File)>, Refusal> {
-    let dir = folder.join(match kind {
-        PartKind::Programs => PROGRAMS,
-        PartKind::Files => FILES,
-    });
+    let dir = folder.join(folder_of(kind));
     match std::fs::symlink_metadata(&dir) {
         Ok(m) if m.is_dir() => {}
         Ok(_) => return Err(Refusal::new(Code::NotPlain, kind.part(), "")),
@@ -657,7 +701,7 @@ fn pack_part(folder: &Path, kind: PartKind) -> Result<Option<(Part, File)>, Refu
     let out = Hashing::new(spool().map_err(ended)?);
     // A maker's files are packed without times and with two kinds of mode only, so the bytes are
     // the same on any computer.
-    let (out, packed) = archive::pack_dir(&dir, out, kind, Times::Reproducible, &[])?;
+    let (out, packed) = archive::pack_dir(&dir, out, kind, Times::Reproducible, not_packed(kind))?;
     if packed.entries == 0 {
         return Ok(None);
     }
@@ -693,12 +737,9 @@ pub fn read_folder(folder: &Path) -> Result<Folder, Vec<Found>> {
     };
     let mut parts = Vec::new();
     let mut found = first;
-    // Pack the two folders, unless something in them can't be packed.
-    for kind in [PartKind::Programs, PartKind::Files] {
-        let dir = folder.join(match kind {
-            PartKind::Programs => PROGRAMS,
-            PartKind::Files => FILES,
-        });
+    // Pack each folder, unless something in it can't be packed.
+    for kind in KINDS {
+        let dir = folder.join(folder_of(kind));
         let before = found.len();
         cannot_travel(&dir, &dir, kind, &mut found);
         if found.len() > before {
@@ -707,6 +748,28 @@ pub fn read_folder(folder: &Path) -> Result<Folder, Vec<Found>> {
         if let Some((part, file)) = pack_part(folder, kind).map_err(only)? {
             card.parts.push(part);
             parts.push((kind, file));
+        }
+    }
+    // The start-up script: the card gets its names, and the file the format that has such scripts.
+    if card.part(PartKind::Startup).is_some() {
+        let dir = folder.join(STARTUP);
+        let listed = std::fs::read_to_string(dir.join(STARTUP_NAMES)).unwrap_or_default();
+        card.startup = Some(Startup {
+            names: names_listed(&listed),
+        });
+        card.needs = FIRST_WITH_STARTUP.into();
+        card.format = card.format_needed();
+        let run = std::fs::symlink_metadata(dir.join(STARTUP_RUN));
+        let can_run = |m: std::fs::Metadata| {
+            use std::os::unix::fs::PermissionsExt;
+            m.is_file() && m.len() > 0 && m.permissions().mode() & 0o111 != 0
+        };
+        if !run.is_ok_and(can_run) {
+            found.push(Found {
+                refusal: Refusal::new(Code::Startup, Where::Startup, STARTUP_RUN),
+                line: None,
+                hint: Some("startup/ needs a file called run that can be run (chmod +x it). It is what runs each time the Space starts.".into()),
+            });
         }
     }
     found.extend(card.check(true).into_iter().map(|refusal| {
@@ -773,7 +836,7 @@ impl Folder {
         key: Option<&SecretKey>,
         password: Option<(&str, Cost)>,
     ) -> io::Result<W> {
-        let mark = key.map(|k| k.mark(&self.card.to_bytes(), FORMAT));
+        let mark = key.map(|k| k.mark(&self.card.to_bytes(), self.card.format));
         let mut files: Vec<(PartKind, Option<File>)> =
             self.parts.drain(..).map(|(k, f)| (k, Some(f))).collect();
         container::write(
@@ -836,9 +899,9 @@ pub fn sign<W: Write>(
     file.seek(SeekFrom::Start(0)).map_err(ended)?;
     let session = Session::begin_to_sign(file, password)?;
     let opened = session.check(file)?;
-    let mut mark: Mark = key.mark(&opened.card_bytes, FORMAT);
+    let mut mark: Mark = key.mark(&opened.card_bytes, opened.card.format);
     mark.hand_overs = hand_overs;
-    mark.check(&opened.card_bytes, FORMAT, &opened.card.id)?;
+    mark.check(&opened.card_bytes, opened.card.format, &opened.card.id)?;
     let out = container::write(
         out,
         &opened.card,
@@ -897,6 +960,9 @@ files       = "ask"     # ask, block
 # default  = "desk.example.org"
 # optional = true       # may be left without an answer
 # choices  = ["One", "Two"]                # with kind = "choice"
+
+# A script that runs as the Space's administrator each time it starts goes into a folder startup/ beside
+# this file, as startup/run. `sealedoff guide` has an example. SealedOff asks the person before it runs.
 
 # Who the sheet says it is from (SealedOff has not checked):
 # [maker]
@@ -1056,7 +1122,7 @@ label = "Ihre Acme-Kontonummer"
             [(Code::Programs, "programs.check".into(), line("check  "))]
         );
         assert_eq!(
-            at(&TOML.replace("format  = 1", "format  = 2"))[0].0,
+            at(&TOML.replace("format  = 1", "format  = 3"))[0].0,
             Code::NewerFormat
         );
         assert_eq!(

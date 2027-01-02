@@ -1549,5 +1549,7 @@
  "error.startup.changed": "Het opstartscript dat voor {space} is bewaard, is beschadigd. Kies de map opnieuw.",
  "feed.startup.on": "Het opstartscript van {from} wordt nu bij elke start uitgevoerd.",
  "feed.startup.off": "Het opstartscript van {from} wordt niet meer uitgevoerd.",
- "feed.startup.gone": "Het opstartscript van {from} is verwijderd."
+ "feed.startup.gone": "Het opstartscript van {from} is verwijderd.",
+ "file.sheet.startup": "Brengt een opstartscript mee. Het zet deze Space bij elke start klaar, met volledige controle erover. SealedOff vraagt het je voordat het wordt uitgevoerd.",
+ "file.sheet.startup.names": "In deze Space openen deze adressen de Space zelf en geen website op het internet: {sites}"
 }

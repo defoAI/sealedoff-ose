@@ -26,7 +26,7 @@
 
 mod save;
 
-pub use save::{pack, save, write, Saved, Spool};
+pub use save::{pack, save, write, Saved, Script, Spool};
 
 use crate::appliances::{ApplianceKind, Internet};
 use crate::kinds::Kind;
@@ -45,9 +45,12 @@ use std::fs::File;
 use std::path::Path;
 use std::sync::Arc;
 
-/// Returns the largest a Space file may be: its two parts, and room for the card and the mark.
+/// Returns the largest a Space file may be: its parts, and room for the card and the mark.
 fn max_file() -> u64 {
-    PartKind::Programs.max_bytes() + PartKind::Files.max_bytes() + (1 << 20)
+    PartKind::Programs.max_bytes()
+        + PartKind::Startup.max_bytes()
+        + PartKind::Files.max_bytes()
+        + (1 << 20)
 }
 
 /// The most templates there may be between a Space's own and the stock one it began as, so that a
@@ -117,6 +120,57 @@ impl std::fmt::Debug for FileRead {
 /// Returns the refusal for a file that could not be read to its end.
 fn ended() -> Refusal {
     Refusal::file(Code::ReaderEnded)
+}
+
+/// Returns the websites that the kits of `card` need.
+fn kit_sites(card: &Card) -> impl Iterator<Item = &'static str> + '_ {
+    let kits = card.apps.kits.iter().filter_map(|k| crate::kits::get(k));
+    kits.flat_map(|k| k.sites.iter().copied())
+}
+
+/// Returns the websites a Space from `card` reaches if it has a list: those that the card asks for, and
+/// those without which its kits would not work.
+fn reached(card: &Card) -> Vec<String> {
+    let mut all = card.asks.websites.clone();
+    if card.asks.internet == card::Internet::Listed {
+        for s in kit_sites(card) {
+            if !all.iter().any(|w| w == s) {
+                all.push(s.to_string());
+            }
+        }
+    }
+    all
+}
+
+/// Reads the start-up script out of a Space file that was checked, packed as it is.
+fn packed_startup(read: &FileRead) -> Result<Option<(Vec<u8>, crate::startup::Packed)>, Refusal> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let card = &read.opened.card;
+    let Some(part) = card.part(PartKind::Startup) else {
+        return Ok(None);
+    };
+    let from = At {
+        file: read.file.clone(),
+        at: 0,
+    };
+    let mut data = Vec::new();
+    read.session
+        .part(from, card, PartKind::Startup)
+        .and_then(|p| {
+            p.take(PartKind::Startup.max_bytes() + 1)
+                .read_to_end(&mut data)
+        })
+        .map_err(|_| ended())?;
+    // The file could have been written to since it was checked.
+    if crate::hex(&Sha256::digest(&data)) != part.sha256 {
+        return Err(Refusal::file(Code::FileChanged));
+    }
+    let unpacks_to = crate::startup::Packed {
+        entries: part.entries,
+        bytes: part.bytes,
+    };
+    Ok(Some((data, unpacks_to)))
 }
 
 /// An open file with a read position of its own, so that another holder of the same open file can't
@@ -280,6 +334,9 @@ pub struct Plan {
     pub free_name: String,
     pub color: Color,
     pub symbol: Symbol,
+    /// Lines about the start-up script it brings; none if it brings none. The script is off until the user lets it run, which the
+    /// engine asks once the Space is added.
+    pub startup: Vec<Line>,
     /// The name of a Space already added from the same Space file.
     pub already: Option<String>,
 }
@@ -412,6 +469,17 @@ impl SpaceManager {
         {
             return Err(Refusal::new(Code::NewerFormat, Where::Card, "questions"));
         }
+        // A name can't be the Space's own and a website that one of its kits needs.
+        for (i, n) in card.startup.iter().flat_map(|s| &s.names).enumerate() {
+            let under = sealedoff_firewall::is_under;
+            if kit_sites(card).any(|s| under(s, n) || under(n, s)) {
+                return Err(Refusal::new(
+                    Code::Startup,
+                    Where::Card,
+                    format!("startup.names[{i}]"),
+                ));
+            }
+        }
         // This version does not carry a maker's own programs into a Space, so a file with programs
         // is refused as one for a newer SealedOff, before anything is made.
         if card.programs.is_some() || card.part(PartKind::Programs).is_some() {
@@ -466,6 +534,10 @@ impl SpaceManager {
             || self
                 .template(&card.apps.template)
                 .is_ok_and(|t| t.needs_build_now(&self.signed()));
+        // The websites of its kits are on the Space's list too, so the sheet names them with the
+        // card's own.
+        let mut reaching = card.clone();
+        reaching.asks.websites = reached(card);
         // Put the sheet together. The lines about what the Space does come from the file's own
         // crate, which every maker's tool uses too.
         Ok(Plan {
@@ -477,8 +549,9 @@ impl SpaceManager {
             name: name.to_string(),
             about: about.map(str::to_string),
             who: sheet::who(card, o.mark.is_some()),
-            starts: sheet::starts(card),
-            promise: sheet::promise(card),
+            starts: sheet::starts(&reaching),
+            promise: sheet::promise(&reaching),
+            startup: sheet::startup(card),
             holds: sheet::holds(card)
                 .into_iter()
                 .map(|(kind, entries, bytes)| Holds {
@@ -595,8 +668,8 @@ impl SpaceManager {
                 address,
             });
         }
-        // What the Space may reach: the card's list, and each website the user gave as an answer.
-        let mut reach = card.asks.websites.clone();
+        // What the Space may reach: the card's list with what its kits need, and each website the user gave as an answer.
+        let mut reach = reached(card);
         if card.asks.internet == card::Internet::Listed {
             for (kind, a) in answers.values() {
                 if *kind == QuestionKind::Website && !reach.contains(a) {
@@ -604,9 +677,10 @@ impl SpaceManager {
                 }
             }
         }
+        let startup = packed_startup(read)?;
         // Everything is checked. Make the template first, then the Space on it.
         let template = self.file_template(card)?;
-        let made = self.file_space(card, o, &template, choice, open, &answers, reach);
+        let made = self.file_space(card, o, &template, choice, open, &answers, reach, startup);
         if made.is_err() && template != card.apps.template {
             // The template was made for this Space alone, so it is removed again.
             self.templates.templates.remove(&template);
@@ -665,6 +739,7 @@ impl SpaceManager {
         open: Vec<Entry>,
         answers: &BTreeMap<String, (QuestionKind, String)>,
         reach: Vec<String>,
+        startup: Option<(Vec<u8>, crate::startup::Packed)>,
     ) -> Result<SpaceRecord, FileError> {
         let langs = self.languages();
         let langs: Vec<&str> = langs.iter().map(String::as_str).collect();
@@ -723,8 +798,13 @@ impl SpaceManager {
                 // Pending until [`fill`] has put its files in.
                 pending: card.part(PartKind::Files).is_some(),
             });
-            let record = r.clone();
             self.save()?;
+            // Its start-up script is kept, and is off: the engine asks about it next.
+            if let Some((data, unpacks_to)) = startup {
+                let names = card.startup.as_ref().map(|s| s.names.as_slice());
+                self.set_startup_packed(&id, data, unpacks_to, names.unwrap_or_default())?;
+            }
+            let record = self.spaces.get(&id).expect("made above").clone();
             // The feed says that the Space was added once it is whole. If it has files,
             // [`Self::file_filled`] says so later.
             if !record.origin.as_ref().is_some_and(|o| o.pending) {
@@ -1257,7 +1337,7 @@ name = "Acme Tisch"
         let spool = pack(Box::new(channel)).unwrap();
         at_work.join().unwrap();
         let out = dir.path().join("with files.sealedoff");
-        let saved = write(&card.unwrap(), Some(spool), &out, None, false).unwrap();
+        let saved = write(&card.unwrap(), Some(spool), None, &out, None, false).unwrap();
         assert_eq!(saved.left_out, 1);
 
         let f = read(&out, None).unwrap();
@@ -1513,11 +1593,13 @@ name = "Acme Tisch"
         );
         assert!(card.id.starts_with("saved."));
         let out = dir.path().join("Client work.sealedoff");
-        let saved = write(&card, None, &out, None, false).unwrap();
+        let saved = write(&card, None, None, &out, None, false).unwrap();
         assert_eq!(saved.size, std::fs::metadata(&out).unwrap().len());
         // Saving never writes over an existing file, and leaves no temporary file beside it.
         assert_eq!(
-            write(&card, None, &out, None, false).unwrap_err().code,
+            write(&card, None, None, &out, None, false)
+                .unwrap_err()
+                .code,
             Code::NotSaved
         );
         assert!(!dir.path().join("Client work.sealedoff.saving").exists());
@@ -1543,6 +1625,7 @@ name = "Acme Tisch"
         write(
             &card,
             None,
+            None,
             &locked,
             Some("a password for this file"),
             false,
@@ -1554,6 +1637,117 @@ name = "Acme Tisch"
             Code::WrongPassword
         );
         assert!(read(&locked, Some("a password for this file")).is_ok());
+    }
+
+    /// Packs a maker's folder with a start-up script, and reads it as a user's Mac does.
+    fn with_script(dir: &Path, card: &str, names: &str) -> FileRead {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = dir.join("maker");
+        let startup = folder.join("startup");
+        std::fs::create_dir_all(&startup).unwrap();
+        std::fs::write(folder.join("space.toml"), card).unwrap();
+        std::fs::write(startup.join("run"), "#!/bin/sh\necho ready\n").unwrap();
+        std::fs::write(startup.join("names"), names).unwrap();
+        let may_run = std::fs::Permissions::from_mode(0o755);
+        std::fs::set_permissions(startup.join("run"), may_run).unwrap();
+        let packed = source::read_folder(&folder).unwrap_or_else(|e| panic!("{e:?}"));
+        let path = dir.join("with-script.sealedoff");
+        let out = packed.write(Vec::new(), None, None).unwrap();
+        std::fs::write(&path, out).unwrap();
+        read(&path, None).unwrap()
+    }
+
+    const SITE: &str = r#"
+id      = "example.acme.site"
+version = "1.0.0"
+name    = "Site"
+
+[apps]
+template = "empty"
+kits     = ["claude"]
+
+[asks]
+internet = "listed"
+websites = ["acme.example"]
+"#;
+
+    /// A Space file's start-up script arrives switched off, packed as it came; its names never reach the
+    /// internet for that Space from the first moment; and saved again, the Space takes it along.
+    #[test]
+    fn a_start_up_script_comes_with_the_file_and_waits_for_a_yes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut m = manager(dir.path());
+        let f = with_script(dir.path(), SITE, "files.example.org\n");
+        let plan = m.file_plan(&f).unwrap();
+        assert_eq!(plan.startup.last().unwrap().sites, ["files.example.org"]);
+        let made = m.file_add(&f, &plan.file, Choice::default()).unwrap();
+        let kept = made.startup.clone().unwrap();
+        assert!(!kept.may_run() && kept.packed.is_some());
+        assert!(m.startup_folder(&made.id).unwrap().is_none());
+        let rules = m.rules_of(m.record(&made.id).unwrap());
+        assert!(!rules.may_look_up("files.example.org") && rules.may_look_up("acme.example"));
+        // After the yes it is handed over as the one packed file, which unpacks to the folder.
+        m.allow_startup(&made.id).unwrap();
+        let handed = m.startup_folder(&made.id).unwrap().unwrap();
+        assert_eq!(handed.packed.unwrap().entries, 2);
+        let part = f.opened.card.part(PartKind::Startup).unwrap();
+        let data = &handed.files[0].data;
+        assert_eq!(sealedoff_spacefile::sha256_hex(data), part.sha256);
+        // Saved and added again, it is there, and off again.
+        let out = dir.path().join("again.sealedoff");
+        save(&mut m, &made.id, false, &out, None, false).unwrap();
+        let again = read(&out, None).unwrap();
+        assert_eq!(again.opened.card.part(PartKind::Startup), Some(part));
+        let plan = m.file_plan(&again).unwrap();
+        let second = m.file_add(&again, &plan.file, Choice::default()).unwrap();
+        assert!(!second.startup.as_ref().unwrap().may_run());
+        // Nothing of packing or adding is left in the state folder beside the two Spaces' own.
+        m.delete(&second.id).unwrap();
+        m.delete(&made.id).unwrap();
+        let left = std::fs::read_dir(dir.path().join("startup")).map_or(0, |d| d.count());
+        assert_eq!(left, 0);
+    }
+
+    /// A script that was chosen as a folder on this Mac travels too.
+    #[test]
+    fn a_folder_chosen_here_is_saved_with_the_space() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut m = manager(dir.path());
+        let id = m.create(Kind::Work, None).unwrap().id;
+        let run = crate::startup::StartupFile {
+            path: "run".into(),
+            mode: 0o755,
+            data: b"#!/bin/sh\necho ready\n".to_vec(),
+        };
+        m.set_startup(&id, vec![run], &["files.example.org".into()])
+            .unwrap();
+        let out = dir.path().join("work.sealedoff");
+        save(&mut m, &id, false, &out, None, false).unwrap();
+        let card = read(&out, None).unwrap().opened.card;
+        assert_eq!(card.startup.unwrap().names, ["files.example.org"]);
+        assert!(!dir.path().join(format!("startup-packing-{id}")).exists());
+    }
+
+    /// A Space that reaches only a list reaches what its kits need too, and the sheet says so. A name
+    /// that a kit needs can't be the Space's own.
+    #[test]
+    fn the_websites_of_its_kits_are_on_the_list_and_on_the_sheet() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut m = manager(dir.path());
+        let f = file(dir.path(), SITE, None);
+        let plan = m.file_plan(&f).unwrap();
+        for site in ["acme.example", "claude.ai", "anthropic.com"] {
+            assert!(plan.starts[0].sites.iter().any(|s| s == site), "{site}");
+            assert!(plan.promise.sites.iter().any(|s| s == site), "{site}");
+        }
+        let made = m.file_add(&f, &plan.file, Choice::default()).unwrap();
+        let mut list = made.allowlist.clone();
+        let mut said = plan.starts[0].sites.clone();
+        list.sort();
+        said.sort();
+        assert_eq!(list, said, "the Space reaches what the sheet said");
+        let clash = with_script(dir.path(), SITE, "www.claude.ai\n");
+        assert_eq!(m.file_plan(&clash).unwrap_err().code, Code::Startup);
     }
 
     /// Settings that a card has no words for are saved as the next stricter ones, and some kinds of

@@ -23,6 +23,12 @@ use serde::{Deserialize, Serialize};
 /// The ability to take and run a start-up script (`StartupFile`, `StartupRun`, `StartupAsk`).
 pub const ABILITY_STARTUP: &str = "startup";
 
+/// The ability to take a start-up folder as a Space file brought it, packed (`StartupPacked`).
+pub const ABILITY_STARTUP_PACKED: &str = "startup-packed";
+
+/// The name under which a packed folder is handed over, as the one file there is.
+pub const STARTUP_PACKED: &str = "packed";
+
 /// The file of the folder that is run as root at a start.
 pub const STARTUP_RUN: &str = "run";
 

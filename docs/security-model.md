@@ -135,8 +135,9 @@ all the time.
   can't gain rights by starting a program that has more. Docker's own two helpers can: they give containers account numbers
   that belong to nobody else. A Space can be given a *start-up script*, which runs as root in it each time it starts,
   before its apps open. It runs only after a yes for that very script, which a changed script and a record that can't be
-  trusted lose. A clone of the Space has the same script and the same yes. You choose its folder in the engine's own chooser and give the yes in the engine's own window; an
-  assistant can do neither. The script is kept on the Mac
+  trusted lose. A clone of the Space has the same script and the same yes. It comes with a Space file, or you choose its folder in the engine's own chooser. You give the yes in
+  the engine's own window; an assistant can't. A script from a Space file is opened by nothing on the Mac: it stays packed
+  as it came and is unpacked only in its Space, after your yes. The script is kept on the Mac
   and handed to the Space at each start, so nothing in the Space can change it.
 - **What the wall is.** The Mac and the other Spaces are protected by the virtual machine, not by who a program in it is: a
   root script gets no key, reaches only what the Space's firewall lets out, and what it changes in the Space's system is gone

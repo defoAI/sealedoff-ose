@@ -473,4 +473,5 @@ const HOST_MESSAGES: &[&str] = &[
     "StartupRun",
     "StartupCheck",
     "StartupAsk",
+    "StartupPacked",
 ];

@@ -1549,5 +1549,7 @@
  "error.startup.changed": "El script de inicio guardado para {space} está dañado. Elige su carpeta otra vez.",
  "feed.startup.on": "El script de inicio de {from} se ejecuta ahora en cada inicio.",
  "feed.startup.off": "El script de inicio de {from} ya no se ejecuta.",
- "feed.startup.gone": "Se eliminó el script de inicio de {from}."
+ "feed.startup.gone": "Se eliminó el script de inicio de {from}.",
+ "file.sheet.startup": "Trae un script de inicio. Prepara este Espacio cada vez que se inicia, con control total sobre él. SealedOff te pregunta antes de que se ejecute.",
+ "file.sheet.startup.names": "En este Espacio, estas direcciones abren el propio Espacio y no un sitio web de internet: {sites}"
 }

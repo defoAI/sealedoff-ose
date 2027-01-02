@@ -285,10 +285,7 @@ pub(crate) struct Listed {
 
 /// Returns the name of the folder that a part is packed from.
 pub(crate) fn part_name(kind: PartKind) -> &'static str {
-    match kind {
-        PartKind::Programs => source::PROGRAMS,
-        PartKind::Files => source::FILES,
-    }
+    source::folder_of(kind)
 }
 
 #[cfg(test)]

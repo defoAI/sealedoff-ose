@@ -1,0 +1,135 @@
+{
+  "bad/startup-after-the-files.sealedoff": {
+    "gives": "SF-108",
+    "at": "read",
+    "locked": false,
+    "size": 3326,
+    "sha256": "2000ee849dac47212424dcb2117cc10f1104ddc0535bc773f5d95a528fb0aa86"
+  },
+  "bad/startup-format-2-for-nothing.sealedoff": {
+    "gives": "SF-103",
+    "at": "read",
+    "locked": false,
+    "size": 3055,
+    "sha256": "cfee28adf6fa9f6e20f101f7ae6876ead903d9acbfdfdf3c00dc2d8f3c43ed1f"
+  },
+  "bad/startup-format-newer.sealedoff": {
+    "gives": "SF-103",
+    "at": "read",
+    "locked": false,
+    "size": 3326,
+    "sha256": "97174d73bad623432ca0886ba61c800425b2c079708367076b403f500c8a5614"
+  },
+  "bad/startup-head-of-format-1.sealedoff": {
+    "gives": "SF-103",
+    "at": "read",
+    "locked": false,
+    "size": 3326,
+    "sha256": "be45930e55cc4499c6148b436730b21f336d5661dd1596bda804f5e60e569a20"
+  },
+  "bad/startup-in-a-space-that-erases.sealedoff": {
+    "gives": "SF-210",
+    "at": "read",
+    "locked": false,
+    "size": 966,
+    "sha256": "8418387c79ed8096b1d4d77ce981a8a46d76820fe3b816e8f436d14c411016e7"
+  },
+  "bad/startup-name-an-ending.sealedoff": {
+    "gives": "SF-223",
+    "at": "read",
+    "locked": false,
+    "size": 3311,
+    "sha256": "300f09c8af984ce074ee7ffefb4b4979e7a9336467bd5a97fbf24aa63deb7081"
+  },
+  "bad/startup-name-it-asks-to-reach.sealedoff": {
+    "gives": "SF-223",
+    "at": "read",
+    "locked": false,
+    "size": 3358,
+    "sha256": "0ddc2d0689d68208ee2d75ffb86b3b6688bce43918f8c80ab571136c563fe313"
+  },
+  "bad/startup-name-not-a-website.sealedoff": {
+    "gives": "SF-223",
+    "at": "read",
+    "locked": false,
+    "size": 3315,
+    "sha256": "e14735af2e87bb167fbc378e36450aad45b6839065b34bcfbe46b2199199ee47"
+  },
+  "bad/startup-name-twice.sealedoff": {
+    "gives": "SF-223",
+    "at": "read",
+    "locked": false,
+    "size": 3341,
+    "sha256": "6883adf9545ce8cc4e04684f3526e90da2cd6d5c12ca3399dcfa6631dec867c6"
+  },
+  "bad/startup-not-there.sealedoff": {
+    "gives": "SF-223",
+    "at": "read",
+    "locked": false,
+    "size": 3101,
+    "sha256": "85fd8965ca7e24131b3e2e3f3a6f906ad2008e56cd5eefd9f5684646341f6305"
+  },
+  "bad/startup-packed-climbs-out.sealedoff": {
+    "gives": "SF-402",
+    "at": "unpack",
+    "locked": false,
+    "size": 903,
+    "sha256": "01273f6471375918825b33b76d7fb593f2041dc1d53f256be4a1a0b04a56c307"
+  },
+  "bad/startup-packed-link.sealedoff": {
+    "gives": "SF-403",
+    "at": "unpack",
+    "locked": false,
+    "size": 907,
+    "sha256": "24c121de8c4c01412d5d38e7c8ec9ab161ebb453bea865b0946fb9938cc3384e"
+  },
+  "bad/startup-the-card-says-nothing.sealedoff": {
+    "gives": "SF-223",
+    "at": "read",
+    "locked": false,
+    "size": 3281,
+    "sha256": "7bad627e7f88e9c3ecc469e9a66d7e88c24d73a339dbdd3549281c8d20c8d874"
+  },
+  "bad/startup-too-large.sealedoff": {
+    "gives": "SF-106",
+    "at": "read",
+    "locked": false,
+    "size": 3332,
+    "sha256": "980d0502da1f2451c1002b529e468cd12c6b2c4d472f6eeaad702ff7e741f2d6"
+  },
+  "bad/startup-too-many-entries.sealedoff": {
+    "gives": "SF-404",
+    "at": "read",
+    "locked": false,
+    "size": 3328,
+    "sha256": "768fe06a6b1709e838a964586dafe417d7431ed4a88d76132fc5aac99e7df60a"
+  },
+  "bad/startup-too-many-names.sealedoff": {
+    "gives": "SF-223",
+    "at": "read",
+    "locked": false,
+    "size": 3650,
+    "sha256": "a4c4cfd66e80298934f16bd66b1fc9fbfa25cfaa2f7d7c128e44f549ec8eb550"
+  },
+  "good/startup-locked.sealedoff": {
+    "gives": "ok",
+    "at": "read",
+    "locked": true,
+    "size": 3391,
+    "sha256": "8571967fed73b091d119e4f858bd6baff7ce0ba0943a4888304e9847ce807a91"
+  },
+  "good/startup-unmarked.sealedoff": {
+    "gives": "ok",
+    "at": "read",
+    "locked": false,
+    "size": 742,
+    "sha256": "3a92bd7462a9524a267919e76345089ab181625f44d5366bad42bb89dfab47c0"
+  },
+  "good/startup-with-files.sealedoff": {
+    "gives": "ok",
+    "at": "read",
+    "locked": false,
+    "size": 3326,
+    "sha256": "fea6f1248284f3ca5073d05c129c2837ea1afeb05ea8b56ddd391552434ee0df"
+  }
+}

@@ -19,7 +19,7 @@ use crate::answers::{port, session};
 use crate::view::SpaceView;
 use crate::{Desktop, Error, GUEST_ANSWER};
 use sealedoff_engine::session::Session;
-use sealedoff_engine::startup::{state_word, what_word, Ran, StartupFile};
+use sealedoff_engine::startup::{state_word, what_word, Handed, Ran};
 use sealedoff_protocol::{HostMsg, StartupState, StartupWhat, ABILITY_STARTUP};
 use std::sync::atomic::Ordering::SeqCst;
 use std::sync::Arc;
@@ -52,8 +52,8 @@ impl Desktop {
         });
     }
 
-    /// Hands `files` to Space `id`, runs the script, and keeps how it went.
-    fn startup_run(&self, id: &str, files: &[StartupFile]) -> Result<(), Error> {
+    /// Hands `folder` to Space `id`, runs the script, and keeps how it went.
+    fn startup_run(&self, id: &str, folder: &Handed) -> Result<(), Error> {
         let channel = self.dial(id, port::AGENT)?;
         let mut s = Session::open_within(Box::new(channel), session::STARTUP, Some(GUEST_ANSWER))?;
         if !s.can(ABILITY_STARTUP)? {
@@ -66,7 +66,7 @@ impl Desktop {
         // by itself. The same word here comes before the script for certain, and is taken once.
         let services: HostMsg = self.engine.lock().unwrap().services_message(id);
         s.send(&services)?;
-        s.startup_send(files)?;
+        s.startup_send(folder)?;
         let said = s.startup_run(StartupWhat::Script, WITHIN, |_| {})?;
         let ran = Ran::of(StartupWhat::Script, &said);
         self.engine.lock().unwrap().startup_ran(id, ran)?;

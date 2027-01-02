@@ -43,7 +43,7 @@ use sealedoff_firewall::{Action, Place, Rule};
 use sealedoff_netbroker::clean_host_name;
 use sealedoff_protocol::{
     startup_mode_ok, startup_path_ok, StartupState, StartupWhat, MAX_STARTUP_BYTES,
-    MAX_STARTUP_FILES, STARTUP_CHECK, STARTUP_RUN,
+    MAX_STARTUP_FILES, STARTUP_CHECK, STARTUP_PACKED, STARTUP_RUN,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -91,6 +91,20 @@ pub struct StartupFile {
     pub data: Vec<u8>,
 }
 
+/// What a packed start-up folder unpacks to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Packed {
+    pub entries: u64,
+    pub bytes: u64,
+}
+
+/// A start-up folder on its way into its Space: its files, or the one file it is packed in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Handed {
+    pub files: Vec<StartupFile>,
+    pub packed: Option<Packed>,
+}
+
 /// What a Space's record says about its start-up script.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Kept {
@@ -104,6 +118,10 @@ pub struct Kept {
     /// Whether the folder has a `check`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub check: bool,
+    /// What it unpacks to, if it came in a Space file. It is then kept as it came, packed, and is opened
+    /// only inside the Space; nobody on the Mac has looked into it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub packed: Option<Packed>,
     /// The hash the owner's yes was given for. The script may run only while this is the folder's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allowed: Option<String>,
@@ -254,17 +272,13 @@ fn unpack(mut b: &[u8]) -> Option<Vec<StartupFile>> {
 
 /// The file of the folder that lists names of the Space's own, one to a line. A line that begins with
 /// `#` is a comment.
-pub const NAMES_FILE: &str = "names";
+pub const NAMES_FILE: &str = sealedoff_spacefile::source::STARTUP_NAMES;
 
 /// Returns the names that the folder itself lists, as they are written.
 fn names_in(files: &[StartupFile]) -> Vec<String> {
     let list = files.iter().find(|f| f.path == NAMES_FILE);
     let text = list.map(|f| String::from_utf8_lossy(&f.data).into_owned());
-    let lines = text.iter().flat_map(|t| t.lines()).map(str::trim);
-    lines
-        .filter(|l| !l.is_empty() && !l.starts_with('#'))
-        .map(String::from)
-        .collect()
+    sealedoff_spacefile::source::names_listed(&text.unwrap_or_default())
 }
 
 /// Reads the folder at `from` on this Mac as a start-up folder. A file that can be run stays one.
@@ -420,13 +434,49 @@ impl SpaceManager {
         }
         let files = checked(files)?;
         let names = [names, &names_in(&files)].concat();
-        let names = self.startup_names(id, &names)?;
+        self.keep_startup(id, files, &names, None)
+    }
+
+    /// Gives Space `id` the start-up folder that came packed in a Space file, as [`Self::set_startup`]
+    /// gives it one. `data` is the part as it is in the file, and `names` are the card's. It is not
+    /// opened here.
+    pub(crate) fn set_startup_packed(
+        &mut self,
+        id: &str,
+        data: Vec<u8>,
+        unpacks_to: Packed,
+        names: &[String],
+    ) -> Result<Kept, EngineError> {
+        if let Some(why) = self.startup_refusal(id)? {
+            return Err(StartupError::NotThisSpace(self.record(id)?.name.clone(), why).into());
+        }
+        if data.len() as u64 > MAX_STARTUP_BYTES {
+            return Err(StartupError::TooLarge.into());
+        }
+        let file = StartupFile {
+            path: STARTUP_PACKED.into(),
+            mode: 0o644,
+            data,
+        };
+        self.keep_startup(id, vec![file], names, Some(unpacks_to))
+    }
+
+    /// Keeps `files` as the start-up folder of Space `id`, switched off.
+    fn keep_startup(
+        &mut self,
+        id: &str,
+        files: Vec<StartupFile>,
+        names: &[String],
+        packed_to: Option<Packed>,
+    ) -> Result<Kept, EngineError> {
+        let names = self.startup_names(id, names)?;
         let packed = pack(&files, &names);
         let kept = Kept {
             sha256: crate::hex(&Sha256::digest(&packed)),
             names,
-            files: files.len() as u32,
-            bytes: files.iter().map(|f| f.data.len() as u64).sum(),
+            files: packed_to.map_or(files.len() as u32, |p| p.entries as u32),
+            bytes: packed_to.map_or(files.iter().map(|f| f.data.len() as u64).sum(), |p| p.bytes),
+            packed: packed_to,
             check: files
                 .iter()
                 .any(|f| f.path == STARTUP_CHECK && f.mode == 0o755),
@@ -535,7 +585,7 @@ impl SpaceManager {
     }
 
     /// Returns the folder kept for Space `id`, if its seal holds and it is the one the record names.
-    fn startup_kept(&self, id: &str) -> Result<Vec<StartupFile>, EngineError> {
+    pub(crate) fn startup_kept(&self, id: &str) -> Result<Vec<StartupFile>, EngineError> {
         let r = self.record(id)?;
         let Some(kept) = &r.startup else {
             return Err(StartupError::None(r.name.clone()).into());
@@ -553,13 +603,14 @@ impl SpaceManager {
     /// Returns the folder to hand to Space `id` as it starts: `None` if it has no script or the
     /// script is off. A folder that is not the one the yes was given for is an error, and nothing
     /// runs.
-    pub fn startup_folder(&mut self, id: &str) -> Result<Option<Vec<StartupFile>>, EngineError> {
+    pub fn startup_folder(&mut self, id: &str) -> Result<Option<Handed>, EngineError> {
         if !self.record(id)?.runs_as_root() || self.startup_refusal(id)?.is_some() {
             return Ok(None);
         }
         let files = self.startup_kept(id)?;
+        let packed = self.startup(id)?.and_then(|k| k.packed);
         self.has_root(id);
-        Ok(Some(files))
+        Ok(Some(Handed { files, packed }))
     }
 
     /// Notes that a program of Space `id` may be root until the Space stops. It is handed no device
@@ -682,8 +733,8 @@ mod tests {
         assert_eq!(m.startup_folder(&id).unwrap(), None);
         m.allow_startup(&id).unwrap();
         assert_eq!(
-            m.startup_folder(&id).unwrap(),
-            Some(checked(folder()).unwrap())
+            m.startup_folder(&id).unwrap().unwrap().files,
+            checked(folder()).unwrap()
         );
         assert!(m.record(&id).unwrap().runs_as_root());
         // Another folder: the yes is gone.
@@ -761,7 +812,7 @@ mod tests {
         assert_eq!(kept.names, ["files.example.org", "up.example.org"]);
         assert_eq!(kept.files, 3);
         m.allow_startup(&id).unwrap();
-        let folder = m.startup_folder(&id).unwrap().unwrap();
+        let folder = m.startup_folder(&id).unwrap().unwrap().files;
         let mode = |p: &str| folder.iter().find(|f| f.path == p).unwrap().mode;
         assert_eq!((mode("run"), mode("conf/site")), (0o755, 0o644));
         // A link is refused, and so is more than a folder may hold.

@@ -71,7 +71,7 @@ pub mod sheet;
 pub mod source;
 pub mod words;
 
-pub use card::{Card, Part, PartKind, CONTRACT, FORMAT};
+pub use card::{Card, Part, PartKind, CONTRACT, FORMAT, NEWEST};
 pub use code::{Code, Refusal, Said, Where};
 pub use container::{open, Opened, Session};
 pub use mark::{Key, Mark, SecretKey, WebsiteFile};

@@ -50,6 +50,7 @@ const ABILITIES: &[&str] = &[
     sealedoff_protocol::ABILITY_SERVICES,
     sealedoff_protocol::ABILITY_PAUSE,
     sealedoff_protocol::ABILITY_STARTUP,
+    sealedoff_protocol::ABILITY_STARTUP_PACKED,
 ];
 /// What the agent calls itself in its hello.
 const VERSION: &str = concat!("sealedoff-agent ", env!("CARGO_PKG_VERSION"));
@@ -426,6 +427,12 @@ fn handle(msg: HostMsg, out: &mut Out, session: &mut Session) -> bool {
         } => {
             if crate::user::has_home() {
                 crate::startup::file(&path, mode, &data, first, last);
+            }
+            true
+        }
+        HostMsg::StartupPacked { entries, bytes } => {
+            if crate::user::has_home() {
+                crate::startup::packed(entries, bytes);
             }
             true
         }

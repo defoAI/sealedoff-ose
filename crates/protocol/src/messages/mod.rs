@@ -803,4 +803,11 @@ pub enum HostMsg {
         what: StartupWhat,
         from: u32,
     },
+    /// The one file that came, [`STARTUP_PACKED`], is the start-up folder as a Space file brought it. It
+    /// unpacks to `entries` entries with `bytes` bytes. Nothing answers it: one that can't be unpacked
+    /// is found when it is to run. Only for an agent with [`ABILITY_STARTUP_PACKED`].
+    StartupPacked {
+        entries: u64,
+        bytes: u64,
+    },
 }

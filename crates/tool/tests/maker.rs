@@ -454,6 +454,34 @@ fn what_fails_part_way_leaves_nothing_behind() {
     assert!(left.is_empty(), "{left:?}");
 }
 
+/// A folder with `startup/` packs to a file that carries the script and its names, and unpacks to the
+/// same folder again. Without a `run` that can be run it is refused.
+#[test]
+fn a_start_up_script_travels_in_the_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = tempfile::tempdir().unwrap();
+    ok(tool(d.path(), &["new", "site", "--id", "org.example.site"]));
+    let startup = d.path().join("site/startup");
+    std::fs::create_dir(&startup).unwrap();
+    std::fs::write(startup.join("run"), "#!/bin/sh\necho ready\n").unwrap();
+    std::fs::write(startup.join("names"), "# ours\nfiles.example.org\n").unwrap();
+    std::fs::write(startup.join(".DS_Store"), "x").unwrap();
+    let refused = tool(d.path(), &["check", "site"]);
+    assert!(err(&refused).contains("SF-223"), "{}", err(&refused));
+    let may_run = std::fs::Permissions::from_mode(0o755);
+    std::fs::set_permissions(startup.join("run"), may_run).unwrap();
+    ok(tool(d.path(), &["pack", "site", "-o", "a.sealedoff"]));
+    let card = json(tool(d.path(), &["show", "a.sealedoff", "--list", "--json"]));
+    assert_eq!(card["card"]["format"], 2);
+    assert_eq!(card["card"]["startup"]["names"][0], "files.example.org");
+    assert_eq!(card["entries"].as_array().unwrap().len(), 2, "{card}");
+    ok(tool(d.path(), &["check", "a.sealedoff"]));
+    ok(tool(d.path(), &["unpack", "a.sealedoff", "again"]));
+    ok(tool(d.path(), &["pack", "again", "-o", "b.sealedoff"]));
+    let read = |n: &str| std::fs::read(d.path().join(n)).unwrap();
+    assert_eq!(read("a.sealedoff"), read("b.sealedoff"));
+}
+
 #[test]
 fn the_tool_says_which_format_it_writes() {
     let d = tempfile::tempdir().unwrap();

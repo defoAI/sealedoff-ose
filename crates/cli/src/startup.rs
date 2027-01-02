@@ -352,11 +352,18 @@ fn try_it(m: &mut SpaceManager, id: &str, opts: &Try) -> Done {
         }
     };
     let mut check = None;
-    if opts.check && kept.check && script.ok() {
+    // Nobody on the Mac looks into a folder that came packed, so the Space is asked for its check, and
+    // says if it has none.
+    let may_have = kept.check || kept.packed.is_some();
+    let mut has = kept.check;
+    if opts.check && may_have && script.ok() {
         let said = s.startup_run(StartupWhat::Check, opts.check_within, live("check"))?;
         let r = Ran::of(StartupWhat::Check, &said);
-        m.startup_ran(id, r.clone())?;
-        check = Some(r);
+        has |= !(said.state == StartupState::NotStarted && r.output.contains("os error 2"));
+        if has {
+            m.startup_ran(id, r.clone())?;
+            check = Some(r);
+        }
     }
     if opts.keep > 0 {
         eprintln!("{id} stays open for {} s", opts.keep);
@@ -389,7 +396,7 @@ fn try_it(m: &mut SpaceManager, id: &str, opts: &Try) -> Done {
     } else {
         println!("{id}: started in {:.1} s", booted.as_secs_f64());
         println!("  script: {}", went(&script));
-        match (&check, kept.check, opts.check) {
+        match (&check, has || (may_have && !script.ok()), opts.check) {
             (Some(c), ..) => println!("  check: {}", went(c)),
             (None, true, true) => println!("  check: not run, because the script did not end well"),
             (None, false, _) => println!("  check: the folder has none"),

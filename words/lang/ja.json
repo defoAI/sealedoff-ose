@@ -1508,5 +1508,7 @@
  "error.startup.changed": "「{space}」用に保存された起動スクリプトが壊れています。フォルダをもう一度選択してください。",
  "feed.startup.on": "{from}の起動スクリプトは、起動のたびに実行されるようになりました。",
  "feed.startup.off": "{from}の起動スクリプトは実行されなくなりました。",
- "feed.startup.gone": "{from}の起動スクリプトを削除しました。"
+ "feed.startup.gone": "{from}の起動スクリプトを削除しました。",
+ "file.sheet.startup": "起動スクリプトが付いています。起動するたびに、このスペースを完全に制御できる状態で準備を行います。実行される前にSealedOffが確認します。",
+ "file.sheet.startup.names": "このスペースでは、次のアドレスはインターネット上のWebサイトではなく、スペース自身を開きます: {sites}"
 }

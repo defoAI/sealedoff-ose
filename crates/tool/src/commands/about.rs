@@ -42,12 +42,14 @@ pub(crate) fn help(a: &Args) -> Result<(), Fail> {
 /// reads it.
 pub(crate) fn version(_: &Args) -> Result<(), Fail> {
     done(
-        serde_json::json!({ "format": card::FORMAT, "contract": card::CONTRACT, "base": card::BASE, "needs": card::FIRST_SEALEDOFF }),
+        serde_json::json!({ "format": card::FORMAT, "contract": card::CONTRACT, "base": card::BASE, "needs": card::FIRST_SEALEDOFF, "newest_format": card::NEWEST, "startup_needs": card::FIRST_WITH_STARTUP }),
         || {
             println!(
-                "sealedoff: Space file format {}, for SealedOff {} or newer",
+                "sealedoff: Space file format {}, for SealedOff {} or newer; with a start-up script format {}, for {} or newer",
                 card::FORMAT,
-                card::FIRST_SEALEDOFF
+                card::FIRST_SEALEDOFF,
+                card::NEWEST,
+                card::FIRST_WITH_STARTUP
             )
         },
     );
@@ -94,11 +96,12 @@ pub(crate) fn schema() -> serde_json::Value {
     let f = |kind: &str, needed: bool, what: &str| serde_json::json!({ "kind": kind, "needed": needed, "what": what });
     serde_json::json!({
         "format": card::FORMAT,
+        "newest_format": card::NEWEST,
         "contract": card::CONTRACT,
         "base": card::BASE,
         "needs": card::FIRST_SEALEDOFF,
         "file": source::CARD_FILE,
-        "folders": { source::FILES: "what goes into the Space's home, as it is", source::PROGRAMS: "a maker's programs (SealedOff does not run them yet)" },
+        "folders": { source::FILES: "what goes into the Space's home, as it is", source::STARTUP: "a script `run` that runs as the Space's administrator each time it starts, once its person said yes, with what it needs; `names` lists the websites' names it makes the Space's own", source::PROGRAMS: "a maker's programs (SealedOff does not run them yet)" },
         "templates": card::TEMPLATES,
         "colors": card::COLORS,
         "symbols": card::SYMBOLS,
@@ -144,6 +147,7 @@ pub(crate) fn schema() -> serde_json::Value {
             "packages": card::MAX_PACKAGES, "kits": card::MAX_KITS, "open": card::MAX_OPEN, "languages": card::MAX_LANGUAGES,
             "card_bytes": card::MAX_CARD,
             "programs_bytes": PartKind::Programs.max_bytes(), "programs_entries": PartKind::Programs.max_entries(),
+            "startup_bytes": PartKind::Startup.max_bytes(), "startup_entries": PartKind::Startup.max_entries(), "startup_names": card::MAX_STARTUP_NAMES,
             "files_bytes": PartKind::Files.max_bytes(), "files_entries": PartKind::Files.max_entries(),
             "link_characters": link::MAX_LINK,
         },

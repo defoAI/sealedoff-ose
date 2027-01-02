@@ -10,7 +10,7 @@ use libfuzzer_sys::fuzz_target;
 use sealedoff_spacefile::{archive, card::{Part, PartKind}};
 
 fuzz_target!(|data: &[u8]| {
-    for kind in [PartKind::Programs, PartKind::Files] {
+    for kind in [PartKind::Programs, PartKind::Startup, PartKind::Files] {
         let part = Part {
             kind,
             size: data.len() as u64,

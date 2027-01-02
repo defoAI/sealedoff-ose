@@ -145,7 +145,7 @@ codes! {
         "A Space file ends exactly where its last part ends.",
         "The file was cut short on its way. Copy or download it again.";
     NewerFormat = "SF-103", Newer,
-        "This SealedOff reads Space files of format 1.",
+        "This SealedOff reads Space files of formats 1 and 2. The head and the card name the same one.",
         "The file was made by a newer tool. Update SealedOff, or pack it with a tool of this format.";
     PartDiffers = "SF-104", Damaged,
         "Every part is as long as the card says and has the hash the card names.",
@@ -154,13 +154,13 @@ codes! {
         "A Space file holds only parts this SealedOff understands; none is ever skipped.",
         "The file holds a part from a newer format. Update SealedOff.";
     TooBig = "SF-106", NotMadeProperly,
-        "A card is at most 64 KiB, the maker's programs 512 MiB, a Space's files 8 GiB.",
+        "A card is at most 64 KiB, the maker's programs 512 MiB, a start-up script 16 MiB, a Space's files 8 GiB.",
         "Make the part smaller. Large data belongs on a server the Space reaches, not in the file.";
     NotAFile = "SF-107", NotOne,
         "A Space file is one ordinary file.",
         "A folder, a link or a pipe was given. Give the packed file.";
     PartsOutOfOrder = "SF-108", Damaged,
-        "The card comes first, then the mark, the programs, the files: each once, in that order, and nothing after.",
+        "The card comes first, then the mark, the programs, the start-up script, the files: each once, in that order, and nothing after.",
         "Pack it again with `sealedoff pack`; parts cannot be added or moved by hand.";
     // ---- the card
     CardNotRead = "SF-201", NotMadeProperly,
@@ -221,7 +221,7 @@ codes! {
         "Words in another language are under a language tag such as de or pt-BR, and follow the rules of the words they stand for.",
         "Fix the language section named.";
     PartsList = "SF-220", NotMadeProperly,
-        "The card lists its parts: programs before files, each once, with its size, hash, entries and bytes.",
+        "The card lists its parts: programs, the start-up script, files, each once and in that order, with its size, hash, entries and bytes.",
         "Pack it again with `sealedoff pack`.";
     Project = "SF-221", NotMadeProperly,
         "A GitHub project is owner/name in GitHub's own characters.",
@@ -231,6 +231,9 @@ codes! {
     Needs = "SF-222", Newer,
         "A Space file says the oldest SealedOff that can add it; this SealedOff is older.",
         "Update SealedOff, which says SF-103 for this itself.";
+    Startup = "SF-223", NotMadeProperly,
+        "A start-up script comes with what the card says of it: at most 16 websites' names, each once, none that the Space file asks to reach. It has a file `run` that can be run.",
+        "Look at startup/names and startup/run, then `sealedoff check`.";
     // ---- the seal and the mark
     PasswordNeeded = "SF-301", Password,
         "A locked Space file opens only with its own password.",
@@ -261,7 +264,7 @@ codes! {
         "A packed path stays inside its folder: not absolute, no `..`, no empty part.",
         "Take the entry out.";
     NotPlain = "SF-403", NotMadeProperly,
-        "Packed files are plain files and folders (and links, among a Space's files): no devices, no pipes, no sockets. A maker's programs have no links either.",
+        "Packed files are plain files and folders (and links, among a Space's files): no devices, no pipes, no sockets. A maker's programs and a start-up script have no links either.",
         "Take what is named out of the folder, or put a plain file in its place.";
     TooMany = "SF-404", NotMadeProperly,
         "Packed files are as many as the card says, and no more than the format allows.",
@@ -322,6 +325,8 @@ pub enum Where {
     Mark,
     /// The maker's programs.
     Programs,
+    /// The start-up script.
+    Startup,
     /// The Space's files.
     Files,
 }
@@ -335,6 +340,7 @@ impl Where {
             Where::Card => "card",
             Where::Mark => "mark",
             Where::Programs => "programs",
+            Where::Startup => "startup",
             Where::Files => "files",
         }
     }

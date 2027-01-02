@@ -1,14 +1,17 @@
 # The Space file format
 
 A Space file (`.sealedoff`) is a Space someone can save, send or make by hand: a **card** that says how the
-Space looks and what it asks for, and, if it has them, its maker's **mark**, the maker's **programs** and the
-Space's **files**. This page is the format, number **1**, in enough detail to write a reader or a writer from
+Space looks and what it asks for, and, if it has them, its maker's **mark**, the maker's **programs**, a
+**start-up script** and the Space's **files**. This page is the format, numbers **1** and **2**, in enough detail to write a reader or a writer from
 it. To make one, use the tool:
 [`crates/tool/GUIDE.md`](../crates/tool/GUIDE.md).
 
 The code is [`crates/spacefile`](../crates/spacefile) (Apache-2.0). Where this page and the code differ, the code
 is what SealedOff does, and the difference is a bug worth reporting. The strings of the format that carry the
-product's name (the first line, the labels of the seal and the mark, how keys and links begin) are fixed for format 1.
+product's name (the first line, the labels of the seal and the mark, how keys and links begin) are fixed.
+
+**Format 2 is format 1 with a start-up script.** A file that has one is of format 2, and a file that has none is of
+format 1, so that every SealedOff reads what it can. A writer never uses 2 for anything else, and a reader refuses it.
 
 - [Rules for a reader](#rules-for-a-reader)
 - [The file](#the-file): [head](#the-head), [body](#the-body)
@@ -27,7 +30,8 @@ product's name (the first line, the labels of the seal and the mark, how keys an
 2. **Know a length before reading it**, and hold it to its limit.
 3. **Compare the card with its own spelling** ([below](#one-spelling)).
 4. **Never unpack where it matters.** SealedOff reads the card on the Mac, and unpacks files only in a VM with
-   no network.
+   no network. A start-up script stays packed on the Mac. It is unpacked only in its Space, and only once its
+   person let it run.
 
 Numbers are little-endian unless this page says big-endian. `u8`, `u16`, `u64` are unsigned, `i64` is signed.
 SHA-256 values in the card are 64 lower-case hex digits. *base64url* is RFC 4648's URL alphabet without `=`.
@@ -37,7 +41,7 @@ SHA-256 values in the card are 64 lower-case hex digits. *base64url* is RFC 4648
 ```text
 first line   67 characters and a line feed   "SealedOff Space file. Open it with SealedOff: https://sealedoff.app\n"
 magic        4 bytes                         "SOSF"
-format       u16                             1
+format       u16                             1, or 2 with a start-up script
 lock         u8                              0 not locked, 1 locked with a password
   cost       u8        only when locked      1 standard, 2 strong
   salt       16 bytes  only when locked      random, fresh for every file
@@ -55,17 +59,17 @@ file; a higher one is *made for a newer SealedOff*. Any other value of `lock` or
 One part after another, to the end of the file (of the opened stream, when locked):
 
 ```text
-kind     u8     1 card   2 mark   3 programs   4 files
+kind     u8     1 card   2 mark   3 programs   4 files   6 start-up script (format 2)
 length   u64    the bytes that follow
 bytes
 ```
 
 - The card is first, once, 1 byte to 64 KiB.
 - The mark comes straight after it, or is not there: at most 4 KiB.
-- Then exactly the parts the card lists, in its order: `programs` before `files`, each at most once.
+- Then exactly the parts the card lists, in its order: `programs`, `startup`, `files`, each at most once.
 - Each of those has the length and the SHA-256 the card gives for it. The hash is of the bytes as they are in
   the body: packed, and opened if the file is locked.
-- Nothing follows the last part. Kinds 5 to 31 are kept for later formats: a reader says the file is for a newer
+- Nothing follows the last part. Kinds 5 and 7 to 31 are kept for later formats: a reader says the file is for a newer
   SealedOff. Any other kind, or a part out of its place, is damage.
 
 ## The card
@@ -97,7 +101,7 @@ The smallest kept card (377 bytes, on one line in the file):
 
 | Field | | What it is |
 | --- | --- | --- |
-| `format` | always | `1`, the same as in the head |
+| `format` | always | `1`, or `2` exactly when there is a `startup`; the same as in the head |
 | `contract` | always | `1`: what a maker's program may count on inside a Space. Not written down yet, as SealedOff refuses a file with programs for now |
 | `id` | always | 3 to 64 of `a-z`, `0-9`, `.` and `-`, beginning and ending with a letter or digit. The maker's, kept for good |
 | `version` | always | `1.2.0` or `1.2.0-rc.1`: three numbers of at most 6 digits, no leading zeros; a pre-release of at most 4 parts of 1 to 16 letters, digits and hyphens. Ordered as SemVer orders them |
@@ -149,6 +153,8 @@ here, or a value that is not here, refuses the file**: nothing is narrowed to so
 | `programs.open[].run` | always | A program path, never a command line |
 | `programs.open[].icon` | | A program path |
 | `programs.open[].terminal` | always | `false`, `true` |
+| `startup` | | The [start-up script](#the-start-up-script). There exactly when a `startup` part is |
+| `startup.names` | | At most 16 [websites' names](#websites-and-addresses), none twice, none under or over one in `asks.websites`. In the Space they mean the Space itself |
 
 #### Questions
 
@@ -169,8 +175,8 @@ website's name, or, for a `secret`, anything without control characters.
 
 | Field | | What it is |
 | --- | --- | --- |
-| `kind` | always | `programs` or `files`, in that order |
-| `size` | always | Its bytes in the body: 1 to 512 MiB for programs, 1 to 8 GiB for files |
+| `kind` | always | `programs`, `startup` or `files`, in that order |
+| `size` | always | Its bytes in the body: 1 to 512 MiB for programs, 1 to 16 MiB for a start-up script, 1 to 8 GiB for files |
 | `sha256` | always | Of those bytes |
 | `entries` | always | How many folders, files and links it unpacks to: at most 20,000 and 524,288 |
 | `bytes` | always | How many bytes its files and its links' targets come to, unpacked: the same most as `size` |
@@ -202,6 +208,20 @@ login, query or fragment.
 
 A **program path** is at most 255 characters: relative, its parts of letters, digits, `._-+`, none empty, `.` or `..`.
 
+### The start-up script
+
+The part `startup` is a folder whose file `run`, which must be executable, SealedOff runs **as root** in the Space each
+time it starts, before its apps open. It arrives off: the person is asked once the Space is added, and it runs only after
+a yes for that very part. It may hold a file `check`, which a developer's tool runs as the Space's ordinary user, and a file
+`names`, from which the maker's tool takes `startup.names`.
+
+It needs no mark. Anybody can make a mark and SealedOff checks nobody's yet, so a mark would say nothing about a
+script; the person's yes is what stands before it.
+
+The names in `startup.names` are never looked up for the Space and nothing goes out to them, from the moment it is added and
+whether the script runs or not. The script makes them mean the Space, and an `open` address may use them with any
+`internet`. A Space that erases its files each time has no start-up script.
+
 ## Packed files
 
 A `programs` or `files` part is a raw deflate stream (RFC 1951, no zlib or gzip wrapper) of:
@@ -227,7 +247,7 @@ bytes              a file's bytes, or a link's target (1 to 4096 bytes, no zero 
 - A **path** is relative, its parts joined by `/`: none empty, `.` or `..`, each at most 255 bytes, at most 64 of
   them, no control character.
 - A **folder comes before what is in it**, and no path is there twice.
-- `programs` holds folders and files, no links.
+- `programs` and `startup` hold folders and files, no links. `startup` has at most 256 entries.
 - There are as many entries as the card's `entries`, and file sizes and link lengths add up to its `bytes`. The
   stream ends at the end entry, and the part ends where the stream does.
 
@@ -314,12 +334,12 @@ can be held to the kept files below.
 | **SF-1xx** | **The file** |
 | SF-101 | A Space file begins with its first line of text and the letters SOSF. |
 | SF-102 | A Space file ends exactly where its last part ends. |
-| SF-103 | This SealedOff reads Space files of format 1. |
+| SF-103 | This SealedOff reads Space files of formats 1 and 2. The head and the card name the same one. |
 | SF-104 | Every part is as long as the card says and has the hash the card names. |
 | SF-105 | A Space file holds only parts this SealedOff understands; none is ever skipped. |
-| SF-106 | A card is at most 64 KiB, the maker's programs 512 MiB, a Space's files 8 GiB. |
+| SF-106 | A card is at most 64 KiB, the maker's programs 512 MiB, a start-up script 16 MiB, a Space's files 8 GiB. |
 | SF-107 | A Space file is one ordinary file. |
-| SF-108 | The card comes first, then the mark, the programs, the files: each once, in that order, and nothing after. |
+| SF-108 | The card comes first, then the mark, the programs, the start-up script, the files: each once, in that order, and nothing after. |
 | **SF-2xx** | **The card** |
 | SF-201 | The card is JSON in the one form the tool writes: no field twice, none unknown, nothing between. |
 | SF-202 | Every field of the card is one this format knows, of the kind it should be. |
@@ -340,9 +360,10 @@ can be held to the kept files below.
 | SF-217 | Only a marked Space file brings programs or asks a secret. |
 | SF-218 | This SealedOff runs programs under contract 1, on the base alpine-3.24. |
 | SF-219 | Words in another language are under a language tag such as de or pt-BR, and follow the rules of the words they stand for. |
-| SF-220 | The card lists its parts: programs before files, each once, with its size, hash, entries and bytes. |
+| SF-220 | The card lists its parts: programs, the start-up script, files, each once and in that order, with its size, hash, entries and bytes. |
 | SF-221 | A GitHub project is owner/name in GitHub's own characters. |
 | SF-222 | A Space file says the oldest SealedOff that can add it; this SealedOff is older. (Kept for this and not given: SealedOff says SF-103.) |
+| SF-223 | A start-up script comes with what the card says of it: at most 16 websites' names, each once, none that the Space file asks to reach. It has a file `run` that can be run. |
 | **SF-3xx** | **The seal and the mark** |
 | SF-301 | A locked Space file opens only with its own password. |
 | SF-302 | The password must be the one the Space file was locked with. |
@@ -354,7 +375,7 @@ can be held to the kept files below.
 | **SF-4xx** | **What is packed** |
 | SF-401 | Packed files are a stream the tool writes: a known beginning, whole entries, an end. |
 | SF-402 | A packed path stays inside its folder: not absolute, no `..`, no empty part. |
-| SF-403 | Packed files are plain files and folders (and links, among a Space's files): no devices, no pipes, no sockets. A maker's programs have no links either. |
+| SF-403 | Packed files are plain files and folders (and links, among a Space's files): no devices, no pipes, no sockets. A maker's programs and a start-up script have no links either. |
 | SF-404 | Packed files are as many as the card says, and no more than the format allows. |
 | SF-405 | Packed files are as large as each entry says and as the card says in all. |
 | SF-406 | A packed path is at most 1024 bytes, each part at most 255, 64 folders deep. |
@@ -377,6 +398,7 @@ can be held to the kept files below.
 | --- | --- |
 | [`tests/corpus/v1/good`](../crates/spacefile/tests/corpus/v1/good) | 8 Space files every reader of format 1 must read: a card alone, with files, with programs, marked, marked with a hand-over, locked |
 | [`tests/corpus/v1/bad`](../crates/spacefile/tests/corpus/v1/bad) | 120 of the 129 that must be refused; the larger ones are kept by hash alone |
+| [`tests/corpus/v2`](../crates/spacefile/tests/corpus/v2) | The same for format 2: 3 that every reader of it must read, and 16 that must be refused |
 | [`tests/corpus/v1/expected.json`](../crates/spacefile/tests/corpus/v1/expected.json) | For each: `ok` or its code, whether it is found out on reading (`read`) or only on unpacking (`unpack`), its size and SHA-256 |
 | [`tests/kat`](../crates/spacefile/tests/kat) | Known answers for the stretch, the check and key, a sealed body and a mark, and the hash of a known folder packed |
 

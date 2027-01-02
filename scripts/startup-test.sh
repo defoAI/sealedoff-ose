@@ -5,7 +5,7 @@
 # Tests a Space's start-up script with a real virtual machine: that it is root, that the Space's programs are not, and
 # what holds when it fails, hangs or is off.
 #
-#   scripts/startup-test.sh    all of it; under a minute, and needs no network
+#   scripts/startup-test.sh    all of it; about a minute, and needs no network
 #
 #   SEALEDOFF_JOURNEY_DIR    the folder for temporary files (/tmp)
 #
@@ -16,7 +16,9 @@
 # 3. A clone of the Space is tried too. Then the same is done with a script that fails, with one that hangs and leaves a program behind, and with the script
 #    off.
 #
-# The folder is left for the system to tidy, and the last line names it. The Space in it is deleted.
+# 4. The script comes in a Space file, goes into a saved one, and comes in two files that break the format.
+#
+# The folder is left for the system to tidy, and the last line names it. The Spaces in it are deleted.
 #
 # Where it fits:
 # - Run by hand, and worth running after a change to crates/guest-agent/src/startup.rs or crates/engine/src/startup.rs.
@@ -122,4 +124,41 @@ dev try work files.startup.test 443 >"$work/said" || fails "the name is still ke
 said "off runs nothing and keeps the name; taken out, the name is the internet's again"
 
 dev delete work >/dev/null
+
+# The same script in a Space file, made with the maker's tool as anybody makes one.
+cargo build -q --release --locked -p sealedoff-tool
+maker=target/release/sealedoff
+"$maker" new "$work/site" --id test.sealedoff.site --name Site >/dev/null
+sed -i '' -e 's/"browser"/"empty"/' -e 's/internet    = "any" /internet    = "none"/' "$work/site/space.toml"
+cp -R "$work/good" "$work/site/startup"
+echo files.startup.test > "$work/site/startup/names"
+"$maker" pack "$work/site" -o "$work/site.sealedoff" >/dev/null || fails "the maker's tool did not pack the script"
+dev file add "$work/site.sealedoff" >"$work/said" || fails "the Space file was not added"
+if dev startup site try >"$work/said"; then fails "a script from a Space file ran without a yes"; fi
+if dev try site files.startup.test 443 >"$work/said"; then fails "its name goes to the internet"; fi
+dev startup site allow >/dev/null
+dev startup site try >"$work/said" || fails "the script from the Space file, or its check, did not end well"
+grep -q "check: ended well" "$work/said" || fails "the check from the Space file did not end well"
+said "a Space file brings it: off until a yes, unpacked in its Space, run and checked"
+# Saved and added again it is the same script, and off again.
+dev file save site "$work/again.sealedoff" >/dev/null || fails "the Space was not saved"
+dev delete site >/dev/null
+dev file add "$work/again.sealedoff" >/dev/null || fails "the saved file was not added"
+if dev startup site try >"$work/said"; then fails "a saved Space file brought its yes along"; fi
+dev startup site allow >/dev/null
+dev startup site try --no-check >"$work/said" || fails "the script of a saved Space did not run"
+dev delete site >/dev/null
+said "a saved Space takes it along, and its yes stays behind"
+# A part that no tool would write: a link in place of the script. Nothing runs, and the log says why.
+dev file break "$work/broken" >/dev/null
+for bad in startup-packed-link startup-packed-climbs-out; do
+  dev file add "$work/broken/$bad.sealedoff" >/dev/null || fails "$bad: only its Space can know that it is bad"
+  dev startup fixture allow >/dev/null
+  if dev startup fixture try >"$work/said"; then fails "$bad ran"; fi
+  grep -q "could not be started" "$work/said" || fails "$bad is not said to have not started"
+  if dev startup fixture log script >"$work/said"; then fails "the log of $bad ends with 0"; fi
+  grep -q "SF-40" "$work/said" || fails "$bad: the log has no code"
+  dev delete fixture >/dev/null
+done
+said "a script part that breaks the format runs nothing, and the log says which rule"
 echo "startup-test: all well ($work)"

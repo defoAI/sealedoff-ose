@@ -29,7 +29,7 @@ sealedoff-ask do  set-space research --copying-out block --microphone block
 sealedoff-ask ask add-websites research example.net
 sealedoff-ask ask add-kit research claude      # Claude Code, a terminal, Git and Firefox; opens no website
 # What Claude needs to sign in and work: Anthropic's websites, and two that check for a human.
-sealedoff-ask ask add-websites research anthropic.com,claude.ai,claude.com,claudeusercontent.com,hcaptcha.com,challenges.cloudflare.com
+sealedoff-ask ask add-websites research anthropic.com,claude.ai,claude.com,hcaptcha.com,challenges.cloudflare.com
 sealedoff-ask ask add-websites research github.com,githubassets.com,githubusercontent.com   # to get a project from there
 sealedoff-ask ask add-websites research npmjs.org,pypi.org,pythonhosted.org                 # for npm and pip
 sealedoff-ask show jobs                        # how far an install is

@@ -475,6 +475,8 @@ pub fn said_of(
         "locked": false,
         "bytes": plan.size,
         "asks": plan.starts.iter().map(line).collect::<Vec<_>>(),
+        // It arrives off. The person is asked about it after they added the Space.
+        "start_up_script": plan.startup.iter().map(line).collect::<Vec<_>>(),
         "template": plan.template,
         "packages": plan.packages,
         "kits": plan.kits,
@@ -610,16 +612,17 @@ pub fn ask_where(app: &App, id: &str, message: &str, ends: u32) -> Option<PathBu
 fn put(
     card: &sealedoff_spacefile::card::Card,
     files: Option<spacefile::Spool>,
+    script: Option<spacefile::Script>,
     out: &Path,
     password: Option<&str>,
     strong: bool,
 ) -> Result<spacefile::Saved, Refusal> {
     if !out.is_file() {
-        return spacefile::write(card, files, out, password, strong);
+        return spacefile::write(card, files, script, out, password, strong);
     }
     let no = |_| Refusal::file(Code::NotSaved);
     let new = crate::util::beside(out).map_err(no)?;
-    let saved = spacefile::write(card, files, &new, password, strong)?;
+    let saved = spacefile::write(card, files, script, &new, password, strong)?;
     if let Err(e) = std::fs::rename(&new, out) {
         let _ = std::fs::remove_file(&new);
         return Err(no(e));
@@ -629,7 +632,7 @@ fn put(
 
 /// Saves the settings of Space `id` to `out`, for an assistant.
 ///
-/// The Space's files and the project it was made for are never included. Its list of websites is
+/// The Space's files, its start-up script and the project it was made for are never included. Its list of websites is
 /// left out if it is one that assistants are not shown, or if `hide` (Hide details) is on. Returns
 /// how many websites could not go into the file, or `None` if the whole list was left out.
 pub fn save_settings_only(app: &App, id: &str, out: &Path, hide: bool) -> Res<Option<u32>> {
@@ -646,7 +649,7 @@ pub fn save_settings_only(app: &App, id: &str, out: &Path, hide: bool) -> Res<Op
     if left_out.is_none() {
         card.asks.websites.clear();
     }
-    put(&card, None, out, None, false).map_err(|r| refused(&r))?;
+    put(&card, None, None, out, None, false).map_err(|r| refused(&r))?;
     let _ = app
         .desktop
         .engine
@@ -734,7 +737,9 @@ pub async fn space_file_save(
         };
         let strong = strong.unwrap_or(false);
         let password = password.as_ref().map(|p| p.as_str());
-        let saved = put(&card, files, &out, password, strong).map_err(|r| refused(&r))?;
+        let script = d.engine.lock().unwrap().file_script_of(&i);
+        let script = script.map_err(|r| refused(&r))?;
+        let saved = put(&card, files, script, &out, password, strong).map_err(|r| refused(&r))?;
         let _ = d.engine.lock().unwrap().file_saved(&i);
         Ok(SavedView {
             size: saved.size,
