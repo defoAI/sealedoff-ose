@@ -62,6 +62,11 @@ pub fn pretend_build(
     None
 }
 
+/// Returns `None`: the user chooses the folder with a start-up script.
+pub fn pretend_folder() -> Option<Option<std::path::PathBuf>> {
+    None
+}
+
 /// Does nothing: *Not now* on the terms quits the app in this build.
 pub fn note_not_now() {}
 

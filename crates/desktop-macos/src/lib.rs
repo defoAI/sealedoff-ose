@@ -73,6 +73,7 @@ mod pause;
 pub mod projects;
 pub mod sends;
 pub mod sound;
+mod startup;
 pub mod to_mac;
 mod typing;
 mod view;

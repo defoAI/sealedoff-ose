@@ -33,6 +33,7 @@ repository's root themselves.
 | `clone-test.sh` | A Space cloned with its files and without, and each clone opened and compared, on real VMs |
 | `firewall-test.sh` | Firewalls and captures on real VMs, with two websites. Needs the internet, so it is run by hand |
 | `space-files-test.sh` | Space files packed, added, saved and refused, on real VMs |
+| `startup-test.sh` | A Space's start-up script on a real VM: root before the apps, checked as the user, and what holds when it fails, hangs or is off |
 | `apps-test.sh` | Which app comes to the front, with real windows. Takes the front for some seconds |
 | `guest-tests.sh`, `guest-tests-vm.py` | The tests of what runs inside a Space, as root in a small VM: what an app could try against the agent, and typing. No window |
 | `listen-test.sh` | The microphone's app, with a tone for a microphone |

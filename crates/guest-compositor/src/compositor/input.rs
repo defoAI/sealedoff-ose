@@ -423,6 +423,10 @@ impl App {
             | HostMsg::AppliancePause { .. }
             | HostMsg::ApplianceStopped
             | HostMsg::ApplianceFirewalls { .. }
+            | HostMsg::StartupFile { .. }
+            | HostMsg::StartupRun { .. }
+            | HostMsg::StartupCheck { .. }
+            | HostMsg::StartupAsk { .. }
             | HostMsg::ExitCheck
             | HostMsg::Hold { .. }
             | HostMsg::WriteOut

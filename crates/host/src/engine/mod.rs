@@ -29,6 +29,7 @@
 //! - `opening.rs`: how a Space opens, and its own password.
 //! - `paths.rs`: where the programs, the image and the state folder are, and opening the engine.
 //! - `projects.rs`: bringing a project from the Mac into a Space.
+//! - `startup.rs`: a Space's start-up script.
 //! - `protection.rs`: what may leave a Space or come into it.
 //! - `sends.rs`: files on their way between Spaces.
 //! - `settings.rs`: the app's own settings.
@@ -59,6 +60,7 @@ mod protection;
 mod sends;
 mod settings;
 mod snapshots;
+mod startup;
 mod templates;
 mod tools;
 mod watching;
@@ -259,6 +261,11 @@ macro_rules! handlers {
             projects::project_all,
             projects::project_go,
             projects::project_stop,
+            startup::startup_about,
+            startup::startup_choose,
+            startup::startup_allow,
+            startup::startup_stop,
+            startup::startup_remove,
             templates::update_template,
             templates::reset_template,
             templates::undo_template,

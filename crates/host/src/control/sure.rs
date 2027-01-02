@@ -148,6 +148,31 @@ const RULES: &[(&str, Rule)] = &[
     }),
     ("add_kit", |n| n.add_kit()),
     ("empty_service", |n| n.empty_service()),
+    ("startup_allow", |n| {
+        let r = n.space()?;
+        let Some(kept) = &r.startup else {
+            return Ok(None);
+        };
+        let mut q = n.about(
+            &r.name,
+            "sure.startup",
+            "sure.startup.body",
+            "sure.startup.ok",
+        );
+        q.stands = Some(starting_up(&r.id, &kept.sha256));
+        Ok(Some(q))
+    }),
+    ("startup_remove", |n| {
+        let r = n.space()?;
+        Ok(r.startup.as_ref().map(|_| {
+            n.about(
+                &r.name,
+                "sure.startupGone",
+                "sure.startupGone.body",
+                "sure.startupGone.ok",
+            )
+        }))
+    }),
     ("always_allow", |n| {
         n.always(
             &crate::spaces::endpoint(n.arg("from")?),
@@ -473,6 +498,7 @@ const UNASKED: &[&str] = &[
     "opening",
     "overview",
     "projects",
+    "startup_about",
     "recovery",
     "rules_view",
     "running",
@@ -551,6 +577,7 @@ const UNASKED: &[&str] = &[
     "master_window",
     "own_window",
     "project_choose",
+    "startup_choose",
     "save_audit_copy",
     "save_connection_log",
     "save_set_up",
@@ -566,6 +593,8 @@ const UNASKED: &[&str] = &[
     // Files that go where the user points, one send at a time.
     "project_all",
     "project_stop",
+    // It only makes the Space stricter: nothing in it is root from its next start.
+    "startup_stop",
     "send_cancel",
     "send_clean",
     "send_decline",
@@ -703,6 +732,11 @@ pub(crate) fn docker_in(planned: &str) -> String {
 /// What a yes to deleting all that `service` kept in Space `id` stands for.
 pub(crate) fn emptying(id: &str, service: sealedoff_protocol::Service) -> String {
     format!("empty {service:?} in {id}")
+}
+
+/// What a yes to the start-up script of Space `id` stands for: the folder with this hash.
+pub(crate) fn starting_up(id: &str, sha256: &str) -> String {
+    format!("start-up script {sha256} in {id}")
 }
 
 /// What a yes to send `id` stands for.

@@ -120,6 +120,14 @@ static AGAIN: [AtomicBool; Service::ALL.len()] =
 /// Held while a service is emptied, so that it is not started meanwhile.
 static EMPTYING: Mutex<()> = Mutex::new(());
 
+/// Whether the Mac has said which services run, after which the kernel takes no more parts.
+static TOLD: AtomicBool = AtomicBool::new(false);
+
+/// Returns whether the Mac has said which services this Space runs.
+pub fn told() -> bool {
+    TOLD.load(Ordering::SeqCst)
+}
+
 /// Runs `services` until the VM ends. Only the first call does anything.
 pub fn run(services: &[Service]) {
     static ONCE: std::sync::Once = std::sync::Once::new();
@@ -135,6 +143,7 @@ pub fn run(services: &[Service]) {
         if let Err(e) = fs::write("/proc/sys/kernel/modules_disabled", "1") {
             eprintln!("sealedoff-agent: modules can still be loaded: {e}");
         }
+        TOLD.store(true, Ordering::SeqCst);
         *locked(&LIST) = services
             .iter()
             .map(|s| ServiceInfo {

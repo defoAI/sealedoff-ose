@@ -175,6 +175,16 @@ pub fn samples() -> Vec<GuestMsg> {
             }],
             last: true,
         },
+        GuestMsg::Startup {
+            what: StartupWhat::Script,
+            state: StartupState::Ended,
+            exit: 3,
+            seconds: 7,
+            from: 0,
+            output: b"ready\n".to_vec(),
+            more: false,
+            cut: false,
+        },
         GuestMsg::ProjectEnded(ProjectEnd::NoRoom),
         GuestMsg::ProjectEnded(ProjectEnd::Failed),
         GuestMsg::Updated {
@@ -526,6 +536,19 @@ pub fn host_samples() -> Vec<HostMsg> {
         HostMsg::FetchTools,
         HostMsg::WriteOut,
         HostMsg::Clock { ms: 1 },
+        HostMsg::StartupFile {
+            path: "bin/serve".into(),
+            mode: 0o755,
+            data: vec![7; 40],
+            first: true,
+            last: true,
+        },
+        HostMsg::StartupRun { within: 180 },
+        HostMsg::StartupCheck { within: 60 },
+        HostMsg::StartupAsk {
+            what: StartupWhat::Check,
+            from: 12,
+        },
     ]
 }
 

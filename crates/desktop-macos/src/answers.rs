@@ -66,6 +66,8 @@ pub(crate) mod session {
     pub const PROJECT: u64 = 4;
     /// Deletes what a service kept.
     pub const SERVICE: u64 = 5;
+    /// Hands over the start-up script, and follows it.
+    pub const STARTUP: u64 = 6;
 }
 
 #[cfg(test)]

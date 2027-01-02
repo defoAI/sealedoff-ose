@@ -143,6 +143,10 @@ const COMMANDS: &[Subject] = &[
                 "clone <space> <name> [--apps-only|--last-stop]",
                 "another Space like it, with its files or without",
             ),
+            (
+                "startup <space> [set <folder>|allow|off|remove|try|log]",
+                "its start-up script, run as root at each start; `startup help` has every flag",
+            ),
             ("kits", "every kit and where it is on"),
             ("kit <space> <kit>", "add one"),
             ("kit-remove <space> <kit>", "take one out"),

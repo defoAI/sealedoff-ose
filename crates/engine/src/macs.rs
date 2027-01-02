@@ -1015,6 +1015,7 @@ impl SpaceManager {
             speaks: None,
             clean: None,
             services: Vec::new(),
+            as_root: false,
             socket: false,
             _watch: watch,
         })

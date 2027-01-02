@@ -268,7 +268,10 @@ impl SpaceManager {
         let Some(record) = self.spaces.get(id) else {
             return Some(Cannot::NotOpen);
         };
-        if !record.settings().may_have(kind) {
+        // What a device shows of itself to a Space is held back by the Space's own agent. A program
+        // that is root in the Space could go past that, so such a Space gets no device at all.
+        let root = record.runs_as_root() || self.running.get(id).is_some_and(|r| r.as_root);
+        if !record.settings().may_have(kind) || root {
             return Some(Cannot::NotAllowed);
         }
         if let Some((other, _)) = self

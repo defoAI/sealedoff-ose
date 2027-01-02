@@ -79,6 +79,11 @@ pub fn show(m: &mut SpaceManager, args: Args) -> Done {
     if session.can(sealedoff_protocol::ABILITY_SERVICES)? {
         session.send(&m.services_message(&id))?;
     }
+    // A Space with a start-up script is set up before its app opens, as it will be in use.
+    let printed = |bytes: &[u8]| eprint!("{}", String::from_utf8_lossy(bytes));
+    if let Some(ran) = crate::startup::run_in(m, &mut session, &id, 180, printed)? {
+        println!("start-up script: {} after {} s", ran.state, ran.seconds);
+    }
     // The compositor serves one host, so there is one connection. This side splits it into a reader
     // and a writer.
     let events = std::os::unix::net::UnixStream::from(m.connect_fd(&id, WINDOWS_PORT)?);

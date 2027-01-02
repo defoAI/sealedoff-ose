@@ -278,6 +278,8 @@ pub struct Space {
     /// How its services are doing, as it says itself. Empty while it does not run.
     pub services: Vec<sealedoff_protocol::ServiceInfo>,
     pub without_asking: bool,
+    /// Whether it has a start-up script: `on` if it runs at each start, `off` if it is turned off.
+    pub startup: Option<&'static str>,
     /// Whether it still waits for its template's first build, which turns its apps on.
     pub fresh: bool,
     /// Whether it forgets everything when it closes. Such a Space keeps no snapshots.
@@ -834,6 +836,10 @@ fn space_view(
         tools: m.tools_of(&r.id),
         services: m.services(&r.id).to_vec(),
         without_asking: r.without_asking,
+        startup: r
+            .startup
+            .as_ref()
+            .map(|s| if s.may_run() { "on" } else { "off" }),
         fresh: r.fresh,
         disposable: r.disposable,
         throwaway: r.throwaway,

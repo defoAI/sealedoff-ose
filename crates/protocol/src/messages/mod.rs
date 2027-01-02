@@ -44,6 +44,7 @@ mod files;
 mod kits;
 mod project;
 mod services;
+mod startup;
 mod text;
 mod validate;
 mod window;
@@ -54,6 +55,7 @@ pub use files::*;
 pub use kits::*;
 pub use project::*;
 pub use services::*;
+pub use startup::*;
 pub use text::*;
 pub use validate::*;
 pub use window::*;
@@ -333,6 +335,20 @@ pub enum GuestMsg {
     },
     /// Every file is on the disk. The answer to `WriteOut`.
     WrittenOut,
+    /// Answers `StartupRun`, `StartupCheck` and `StartupAsk`: how that run is doing, and a part of
+    /// what it printed. `from` is where this part begins in all that was kept, and `more` says that
+    /// more of it is there already. `exit` counts only when the state is `Ended`. `cut` says that it
+    /// printed more than is kept.
+    Startup {
+        what: StartupWhat,
+        state: StartupState,
+        exit: i32,
+        seconds: u32,
+        from: u32,
+        output: Vec<u8>,
+        more: bool,
+        cut: bool,
+    },
 }
 
 /// A message from the Mac to a guest. It goes to the agent, or to the compositor where the comment
@@ -759,5 +775,32 @@ pub enum HostMsg {
     /// answer.
     Clock {
         ms: u64,
+    },
+    /// The next part of a file of the Space's start-up folder. `first` begins the file, and the very
+    /// first file begins the folder anew. Nothing answers it: a folder that did not arrive whole is
+    /// found when it is to run.
+    StartupFile {
+        path: String,
+        mode: u32,
+        data: Vec<u8>,
+        first: bool,
+        last: bool,
+    },
+    /// Runs the folder's `run` as root, once for a start, and ends it after `within` seconds if it
+    /// is still going. The agent takes it only after `Services`, when the kernel can take no more
+    /// parts. Answered at once with `Startup`; `StartupAsk` follows it.
+    StartupRun {
+        within: u32,
+    },
+    /// Runs the folder's `check` as the Space's ordinary user, for `within` seconds at most. Answered
+    /// at once with `Startup`; `StartupAsk` follows it.
+    StartupCheck {
+        within: u32,
+    },
+    /// Asks how a run is doing, and for what it printed from the place `from` on. Answered with
+    /// `Startup`.
+    StartupAsk {
+        what: StartupWhat,
+        from: u32,
     },
 }

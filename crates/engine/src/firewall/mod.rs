@@ -132,7 +132,9 @@ fn own_rules(r: &SpaceRecord) -> Rules {
     });
     rules.allow = r.allowlist.clone();
     rules.block = r.blocked.clone();
-    rules.rules = r.rules.clone();
+    // Its own names come first: the first rule that fits decides, so nothing after them opens one.
+    rules.rules = crate::startup::own_names(r);
+    rules.rules.extend(r.rules.iter().cloned());
     rules
 }
 

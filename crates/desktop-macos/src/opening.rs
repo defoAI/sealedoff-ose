@@ -105,6 +105,7 @@ impl Desktop {
         started: &dyn Fn(),
     ) -> Result<Arc<SpaceView>, Error> {
         let (view, links) = self.open_one(id, start, started)?;
+        self.startup_wait(&view);
         // This waits for the agent's answer, so it comes after `open_one` has let the next Space
         // open.
         if links {
@@ -236,6 +237,7 @@ impl Desktop {
                 shown: Mutex::default(),
                 ever_shown: AtomicBool::new(false),
                 ending: AtomicBool::new(false),
+                setting_up: AtomicBool::new(false),
                 focus_grant: Mutex::default(),
                 said_no_at: Mutex::default(),
                 copy_key_at: Mutex::default(),
@@ -269,6 +271,9 @@ impl Desktop {
                 session.send(&services)?;
             }
         }
+        // Then its start-up script, if its owner let it run. That may take minutes, and other Spaces can
+        // open meanwhile; what opens an app in this one waits for it.
+        self.startup_begin(&view);
         // The engine's lock is free again here, since this waits for the main thread, which may
         // itself be waiting for that lock in a paste.
         let (read_only, memory) = read_only;

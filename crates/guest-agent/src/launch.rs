@@ -26,7 +26,7 @@ use std::process::Command;
 
 /// The variables every app is started with: the Space's Wayland display, its home, and settings
 /// that make toolkits use Wayland, because a Space has no X server.
-const APP_ENV: &[(&str, &str)] = &[
+pub(crate) const APP_ENV: &[(&str, &str)] = &[
     ("XDG_RUNTIME_DIR", "/run"),
     ("WAYLAND_DISPLAY", "wayland-0"),
     ("HOME", HOME),
@@ -113,6 +113,8 @@ fn spawn_with(argv: &[String], env: &[(&str, &str)]) -> Result<(), String> {
     let Some((prog, args)) = argv.split_first() else {
         return Err("no command".into());
     };
+    // What the Space's start-up script sets up is there before an app looks for it.
+    crate::startup::wait();
     let mut cmd = Command::new(prog);
     cmd.args(args)
         .envs(APP_ENV.iter().copied())

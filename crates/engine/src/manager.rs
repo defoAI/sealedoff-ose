@@ -103,6 +103,9 @@ pub(crate) struct Running {
     pub(crate) clean: Option<bool>,
     /// What it last said about its services. Empty until it has said something.
     pub(crate) services: Vec<sealedoff_protocol::ServiceInfo>,
+    /// Whether its start-up script was handed to it. What the script left running is root until the
+    /// Space stops, also when the script has been turned off since.
+    pub(crate) as_root: bool,
     /// Lists it in the monitor until it is dropped.
     pub(crate) _watch: monitor::WatchGuard,
 }

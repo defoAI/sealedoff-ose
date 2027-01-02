@@ -299,6 +299,8 @@ pub enum EngineError {
     /// The kit cannot be added to the Space.
     #[error(transparent)]
     Kit(#[from] crate::kits::KitError),
+    #[error(transparent)]
+    Startup(#[from] crate::startup::StartupError),
     /// A device was promised to a Space that can no longer have it.
     #[error("device: {0:?}")]
     CannotTake(crate::devices::Cannot),

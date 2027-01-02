@@ -25,7 +25,8 @@
 use crate::EngineError;
 use sealedoff_hypervisor::Channel;
 use sealedoff_protocol::{
-    encode, Decoder, GuestMsg, HostMsg, ProjectEnd, RateLimiter, RateLimits, ABILITY_PAUSE,
+    encode, Decoder, GuestMsg, HostMsg, ProjectEnd, RateLimiter, RateLimits, StartupState,
+    StartupWhat, ABILITY_PAUSE,
 };
 use sealedoff_spacefile::code::Code;
 use std::time::{Duration, Instant};
@@ -776,10 +777,130 @@ impl Session {
         }
     }
 
+    /// Hands the agent the Space's start-up folder, file by file. Nothing answers: a folder that did
+    /// not arrive whole is found when it is to run.
+    pub fn startup_send(
+        &mut self,
+        files: &[crate::startup::StartupFile],
+    ) -> Result<(), EngineError> {
+        for f in files {
+            let mut parts = f.data.chunks(sealedoff_protocol::MAX_FILE_CHUNK).peekable();
+            let mut first = true;
+            // A file with nothing in it is one part too.
+            loop {
+                let data = parts.next().unwrap_or_default().to_vec();
+                let last = parts.peek().is_none();
+                self.send(&HostMsg::StartupFile {
+                    path: f.path.clone(),
+                    mode: f.mode,
+                    data,
+                    first,
+                    last,
+                })?;
+                first = false;
+                if last {
+                    break;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Returns whether the script was asked for since the Space started. A Space that was resumed from
+    /// a pause has run it, and is not handed it again.
+    pub fn startup_was_run(&mut self) -> Result<bool, EngineError> {
+        let what = StartupWhat::Script;
+        self.send(&HostMsg::StartupAsk { what, from: 0 })?;
+        self.wait_for(ANSWER, |m| match m {
+            GuestMsg::Startup {
+                what: StartupWhat::Script,
+                state,
+                ..
+            } => Some(state != StartupState::NotRun),
+            _ => None,
+        })
+    }
+
+    /// Has the agent run the start-up folder's script as root, or its check as the ordinary user,
+    /// for `within` seconds at most, and waits until that has ended. `printed` is given what it
+    /// prints as it comes. Returns how it went.
+    pub fn startup_run(
+        &mut self,
+        what: StartupWhat,
+        within: u32,
+        mut printed: impl FnMut(&[u8]),
+    ) -> Result<StartupSaid, EngineError> {
+        let within = within.clamp(1, sealedoff_protocol::MAX_STARTUP_WITHIN);
+        self.send(&match what {
+            StartupWhat::Script => HostMsg::StartupRun { within },
+            StartupWhat::Check => HostMsg::StartupCheck { within },
+        })?;
+        // The agent ends the run by itself when its time is over. Should the agent say nothing of
+        // that, this wait ends a little later.
+        let until = Instant::now() + Duration::from_secs(within.into()) + ANSWER;
+        let (mut output, mut asked) = (Vec::new(), false);
+        loop {
+            let part = self.wait_for(ANSWER, |m| match m {
+                GuestMsg::Startup {
+                    what: of,
+                    state,
+                    exit,
+                    seconds,
+                    from,
+                    output,
+                    more,
+                    cut,
+                } if of == what => Some((state, exit, seconds, from, output, more, cut)),
+                _ => None,
+            })?;
+            let (state, exit, seconds, from, bytes, more, cut) = part;
+            // A part counts only where it goes on from what is here already.
+            if from as usize == output.len() {
+                printed(&bytes);
+                output.extend(bytes);
+            }
+            let going = state == StartupState::Running;
+            // The first answer of a run that was going before says nothing of this one.
+            if !going && !more && asked {
+                return Ok(StartupSaid {
+                    state,
+                    exit,
+                    seconds,
+                    output,
+                    cut,
+                });
+            }
+            if Instant::now() >= until {
+                return Err(EngineError::Protocol(
+                    "the Space did not say how its start-up script ended".into(),
+                ));
+            }
+            if !more {
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            asked = true;
+            let from = output.len() as u32;
+            self.send(&HostMsg::StartupAsk { what, from })?;
+        }
+    }
+
     /// Returns how many messages were dropped because they were over their rate limit.
     pub fn dropped(&self) -> u64 {
         self.limiter.dropped
     }
+}
+
+/// How a run of a Space's start-up script, or of its check, went, in the Space's own words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StartupSaid {
+    pub state: StartupState,
+    /// What it ended with; counts only when it ended by itself.
+    pub exit: i32,
+    pub seconds: u32,
+    /// What it printed, as far as it was kept.
+    pub output: Vec<u8>,
+    /// Whether it printed more than was kept.
+    pub cut: bool,
 }
 
 /// Appends a batch of a builder's list to `v`. Fails if the list would be longer than `max`.

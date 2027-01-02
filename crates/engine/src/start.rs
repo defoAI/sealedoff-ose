@@ -317,6 +317,7 @@ impl SpaceManager {
                 speaks,
                 clean: None,
                 services: Vec::new(),
+                as_root: false,
                 _watch: watch,
             },
         );

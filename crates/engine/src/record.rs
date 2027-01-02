@@ -189,6 +189,10 @@ pub struct SpaceRecord {
     /// Set when an assistant on the Mac made or named the Space; `None` for any other Space.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by_assistant: Option<assistants::ByAssistant>,
+    /// Its start-up script, which runs as root in it at each start if its owner let it; `None` for a
+    /// Space without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub startup: Option<crate::startup::Kept>,
 }
 
 impl SpaceRecord {
@@ -249,6 +253,7 @@ impl SpaceRecord {
             project: None,
             origin: None,
             by_assistant: None,
+            startup: None,
         }
     }
 
@@ -319,6 +324,11 @@ impl SpaceRecord {
         self.pihole_allowed.clear();
         self.links_to_throwaway = false;
         self.keep_running = false;
+        // Nothing in it is root on the word of a record that can't be trusted. Its own names stay
+        // its own, which lets out less.
+        if let Some(s) = self.startup.as_mut() {
+            s.allowed = None;
+        }
         self.vpn = None;
         // The language is sent to every website the Space visits, so only one that the user surely
         // chose may stay.
@@ -374,6 +384,20 @@ impl SpaceRecord {
         }
         r.keep_running &= now.keep_running;
         r.without_asking &= now.without_asking;
+        // A script runs only if the folder and the yes are the same before and after. Its names,
+        // which let out less, are those of both.
+        match (r.startup.as_mut(), &now.startup) {
+            (Some(was), Some(is)) => {
+                if was.sha256 != is.sha256 || !is.may_run() {
+                    was.allowed = None;
+                }
+                let more = is.names.iter().filter(|n| !was.names.contains(n));
+                let more: Vec<String> = more.cloned().collect();
+                was.names.extend(more);
+            }
+            (Some(was), None) => was.allowed = None,
+            _ => {}
+        }
         r
     }
 

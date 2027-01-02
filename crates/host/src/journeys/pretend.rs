@@ -24,7 +24,7 @@ use std::sync::Mutex;
 static PANEL: Mutex<Option<String>> = Mutex::new(None);
 
 /// Sets what the panels answer from now on: `stick` or `mac` for a file on a USB stick or on this
-/// Mac, `print` for the print panel, and `cancel`.
+/// Mac, `print` for the print panel, `startup` for a folder with a start-up script, and `cancel`.
 #[command]
 pub fn test_file_panel(answer: String) {
     *PANEL.lock().unwrap() = Some(answer);
@@ -46,6 +46,29 @@ pub fn pretend_file() -> Option<(
         Some("mac") => (Some(file), Place::Mac),
         _ => (None, Place::Mac),
     })
+}
+
+/// Returns the folder that the chooser for a start-up script chose, or `None` if no test runs. The
+/// folder itself is `None` if the chooser was cancelled. With the answer `startup` it is a folder made
+/// here, whose script takes two seconds, says who it is, and starts a program that stays.
+pub fn pretend_folder() -> Option<Option<std::path::PathBuf>> {
+    use std::os::unix::fs::PermissionsExt;
+    const RUN: &str =
+        "#!/bin/sh\nset -eu\necho \"set up by uid $(id -u)\"\n(setsid sleep 600 &)\nsleep 2\n";
+    if !enabled() {
+        return None;
+    }
+    if PANEL.lock().unwrap().as_deref() != Some("startup") {
+        return Some(None);
+    }
+    let at = crate::engine::state_dir().join("startup-journey");
+    let run = at.join("run");
+    std::fs::create_dir_all(&at)
+        .and_then(|()| std::fs::write(&run, RUN))
+        .and_then(|()| std::fs::write(at.join("names"), "files.startup.test\n"))
+        .and_then(|()| std::fs::set_permissions(&run, std::fs::Permissions::from_mode(0o755)))
+        .ok()?;
+    Some(Some(at))
 }
 
 /// Returns whether the print panel printed, or `None` if no test runs.

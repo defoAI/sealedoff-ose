@@ -389,6 +389,7 @@ const GUEST_MESSAGES: &[&str] = &[
     "ServiceEmptied",
     "Tools",
     "WrittenOut",
+    "Startup",
 ];
 
 /// The messages of the Mac, in the order of their numbers.
@@ -468,4 +469,8 @@ const HOST_MESSAGES: &[&str] = &[
     "ApplianceFirewalls",
     "WriteOut",
     "Clock",
+    "StartupFile",
+    "StartupRun",
+    "StartupCheck",
+    "StartupAsk",
 ];

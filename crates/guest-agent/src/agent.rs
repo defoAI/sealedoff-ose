@@ -33,7 +33,7 @@ use crate::{
     appliance, catalog, files, home, init, kits, launch, memory, opener, packages, project, sends,
 };
 use sealedoff_protocol::{
-    encode, Decoder, GuestMsg, HostMsg, ProjectEnd, MAX_BATCH, MAX_FILE_CHUNK,
+    encode, Decoder, GuestMsg, HostMsg, ProjectEnd, StartupWhat, MAX_BATCH, MAX_FILE_CHUNK,
 };
 use std::fs::File;
 use std::io::{Read, Write};
@@ -49,6 +49,7 @@ const ABILITIES: &[&str] = &[
     sealedoff_protocol::ABILITY_PROJECT,
     sealedoff_protocol::ABILITY_SERVICES,
     sealedoff_protocol::ABILITY_PAUSE,
+    sealedoff_protocol::ABILITY_STARTUP,
 ];
 /// What the agent calls itself in its hello.
 const VERSION: &str = concat!("sealedoff-agent ", env!("CARGO_PKG_VERSION"));
@@ -415,6 +416,33 @@ fn handle(msg: HostMsg, out: &mut Out, session: &mut Session) -> bool {
             send(out, &GuestMsg::ServiceEmptied { ok })
         }
 
+        // The start-up script. A Space that has no home, such as a builder, runs none.
+        HostMsg::StartupFile {
+            path,
+            mode,
+            data,
+            first,
+            last,
+        } => {
+            if crate::user::has_home() {
+                crate::startup::file(&path, mode, &data, first, last);
+            }
+            true
+        }
+        HostMsg::StartupRun { within } => {
+            if crate::user::has_home() {
+                crate::startup::run(within, crate::services::told());
+            }
+            send(out, &crate::startup::said(StartupWhat::Script, 0))
+        }
+        HostMsg::StartupCheck { within } => {
+            if crate::user::has_home() {
+                crate::startup::check(within);
+            }
+            send(out, &crate::startup::said(StartupWhat::Check, 0))
+        }
+        HostMsg::StartupAsk { what, from } => send(out, &crate::startup::said(what, from)),
+
         // A USB device that the Space's owner handed to it, arriving and leaving.
         HostMsg::Device { drive } => {
             let (found, readable) = crate::usb::arrived(drive);
@@ -624,6 +652,7 @@ fn shut_down() -> bool {
         let since = std::time::Instant::now();
         let asked = crate::services::ask_to_end();
         crate::user::end_apps();
+        crate::startup::end();
         crate::sys::sync();
         if !crate::services::wait_for_end(since, asked) {
             // Something was cut off. The Mac learns that from a Space that does not switch itself off in

@@ -281,6 +281,20 @@ pub(crate) fn explain(e: sealedoff_desktop_macos::Error) -> Refused {
             keyed(&format!("error.fw.{why}"), "", &what)
         }
         Some(EngineError::Recording) => keyed("error.recording", "", ""),
+        Some(EngineError::Startup(why)) => {
+            use sealedoff_engine::startup::StartupError as E;
+            match why {
+                E::NotThisSpace(name, _) => keyed("error.startup.notHere", "", name),
+                E::None(name) => keyed("error.startup.none", "", name),
+                E::NoRun => plain("error.startup.noRun"),
+                E::TooLarge => plain("error.startup.tooLarge"),
+                E::File(path) => keyed("error.startup.file", "", path),
+                E::Name(name) => keyed("error.startup.name", "", name),
+                E::Names => plain("error.startup.names"),
+                E::NameInUse(_, site) => keyed("error.startup.inUse", "", site),
+                E::Changed(name) => keyed("error.startup.changed", "", name),
+            }
+        }
         Some(EngineError::NoNetwork(name)) => keyed("error.noNetwork", "", name),
         Some(EngineError::NoSuchSpace(_)) => plain("error.gone"),
         Some(EngineError::NotShown(name)) => keyed("error.notShown", "", name),

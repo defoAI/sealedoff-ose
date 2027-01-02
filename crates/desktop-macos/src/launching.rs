@@ -179,6 +179,8 @@ impl Desktop {
             })?;
         }
         let v = self.space(id).ok_or("the Space closed")?;
+        // The Space may be open and still be set up by its start-up script.
+        self.startup_wait(&v);
         // An app that is open already only comes to the front.
         if self.focus_app(id, app) {
             return Ok(Launched::AlreadyOpen);
