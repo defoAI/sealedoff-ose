@@ -87,10 +87,10 @@ and updates through Tor (UP-21, UP-22, UP-24, UP-25).
 
 | ID | Requirement |
 | --- | --- |
-| UP-3 | An **Updates** page reached from the sidebar and the Mac's app menu (*Check for Updates…*): a heading that says in words whether everything is up to date, the last good check, a row for each Space that waits, what changed lately, how updates happen, and a report to copy. It says how SealedOff's own version stands |
-| UP-1 | SealedOff looks daily for a newer version of itself, and when its person checks for updates; never before the terms are agreed, and not by itself while updates are off or paused |
+| UP-3 | An **Updates** page reached from the sidebar and the Mac's app menu. A card for SealedOff itself always says how its version stands: checking, the newest, downloading and how much is here, ready, or that the check failed. A second card is for the apps in Spaces: a heading that says in words whether they are up to date, the last good check, how far updates under way are, and a row for each Space that waits. Then what changed lately, how updates happen, and a report to copy |
+| UP-1 | SealedOff looks daily for a newer version of itself, and when its person checks for updates (*Check for Updates…*), which updates no Space; never before the terms are agreed, and not by itself while updates are off or paused |
 | UP-2 | That is one request for one small file, the same from every Mac, with nothing in it about the person, the Mac or the version |
-| UP-4 | *Restart to update* names the Spaces that will close and those that are paused and might start fresh, in a question the Mac draws. It also asks when the version has new terms, or while updates are off or paused |
+| UP-4 | *Restart to update* names the Spaces that will close and those that are paused and might start fresh, in a question the Mac draws. It also asks when the version has new terms, or while updates are off or paused, and when something is being done to a Space. Updates of Spaces never hold it up and are no reason to ask: those their person asked for start again in the new version, the daily ones when they are next due |
 | UP-5 | A newer version is put in place by itself only as SealedOff is quit. It never closes a Space, and one with new terms waits for its person. So does every one while a Space is paused, because what is open in it might not come back |
 | UP-6 | Only a release note signed with the update key or its spare is believed. Nothing in it is used before that |
 | UP-7 | Only a download with the note's size and hash, signed by DefoAI and notarised, with an app of the note's version in it, is put in place, and only if nothing in it changed since it was checked. There is no way round it |

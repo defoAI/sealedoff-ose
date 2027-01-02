@@ -518,7 +518,7 @@ fn about(
 ///
 /// A working job counts as `offline` as soon as the Mac has no internet and the build needs it, and
 /// as `slow` when its step has made no progress for longer than is usual for that step.
-fn state_of(j: &Job) -> &'static str {
+pub(crate) fn state_of(j: &Job) -> &'static str {
     match j.state {
         State::Waiting => "waiting",
         State::Offline => "offline",

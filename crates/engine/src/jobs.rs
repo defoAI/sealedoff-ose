@@ -274,6 +274,8 @@ struct Line {
     left: BTreeSet<String>,
     /// Spaces to open once they are ready.
     open: BTreeSet<String>,
+    /// How many updates were asked for since the line last had none.
+    updates: usize,
 }
 
 impl Line {
@@ -281,6 +283,21 @@ impl Line {
     fn all(&self) -> impl Iterator<Item = &Job> {
         self.running.iter().chain(&self.waiting)
     }
+
+    /// Returns the updates in the line, the running one first.
+    fn all_updates(&self) -> impl Iterator<Item = &Job> {
+        self.all().filter(|j| j.task == Task::Update)
+    }
+}
+
+/// How far the updates in the line are.
+#[derive(Clone)]
+pub struct Updating {
+    /// The update that runs, or the first one that waits.
+    pub job: Job,
+    /// Which one that is, counted from 1, and how many there are, with those that have ended.
+    pub at: usize,
+    pub of: usize,
 }
 
 /// The line. Its lock is held for moments only, never while a build or the engine works.
@@ -353,6 +370,12 @@ impl Jobs {
             .retain(|f| !(f.template == template && f.task.same(&task)));
         if asked {
             l.left.remove(template);
+        }
+        if task == Task::Update {
+            if l.all_updates().next().is_none() {
+                l.updates = 0;
+            }
+            l.updates += 1;
         }
         l.next += 1;
         let id = l.next;
@@ -610,13 +633,15 @@ impl Jobs {
         l.finished.retain_mut(|f| !gone(&mut f.spaces, &f.task));
     }
 
-    /// Returns whether an update is waiting or running.
-    pub fn updating(&self) -> bool {
-        self.line
-            .lock()
-            .unwrap()
-            .all()
-            .any(|j| j.task == Task::Update)
+    /// Returns how far the updates in the line are, or `None` if it has none.
+    pub fn updating(&self) -> Option<Updating> {
+        let l = self.line.lock().unwrap();
+        let job = l.all_updates().next()?.clone();
+        Some(Updating {
+            job,
+            at: l.updates + 1 - l.all_updates().count(),
+            of: l.updates,
+        })
     }
 
     /// Returns whether any job is about `template`.
@@ -785,6 +810,35 @@ mod tests {
         }
         assert_eq!(*ran.lock().unwrap(), [one, two, daily]);
         assert_eq!(j.snapshot().finished.len(), 4);
+    }
+
+    /// The page says which update runs and how many there are, also when one is cancelled.
+    #[test]
+    fn updates_are_counted_from_the_first_to_the_last() {
+        let j = Jobs::new(yes);
+        let far = || j.updating().map(|u| (u.job.template, u.at, u.of));
+        assert_eq!(far(), None);
+        let other = j.ask("x", put_in("gimp"), true, vec![]).unwrap();
+        assert!(j.wait_turn(other));
+        assert_eq!(far(), None, "only updates count");
+        let ids: Vec<u64> = ["a", "b", "c"]
+            .iter()
+            .map(|t| j.ask(t, Task::Update, true, vec![]).unwrap())
+            .collect();
+        assert!(j.ask("a", Task::Update, true, vec![]).is_err());
+        assert_eq!(far(), Some(("a".into(), 1, 3)), "the first one waits");
+        j.end(other, End::Ready, false);
+        assert!(j.wait_turn(ids[0]));
+        assert_eq!(far(), Some(("a".into(), 1, 3)));
+        j.end(ids[0], End::Ready, false);
+        assert!(j.wait_turn(ids[1]));
+        assert_eq!(far(), Some(("b".into(), 2, 3)));
+        j.cancel(ids[2], false);
+        j.end(ids[1], End::Failed, false);
+        assert_eq!(far(), None);
+        // The next ones are counted anew.
+        j.ask("a", Task::Update, false, vec![]).unwrap();
+        assert_eq!(far(), Some(("a".into(), 1, 1)));
     }
 
     /// `do-next-never-interrupts`.
@@ -1001,6 +1055,26 @@ mod tests {
         assert!(n.waiting.is_empty());
         assert_eq!(n.finished.len(), 1);
         assert_eq!(n.finished[0].spaces, ["home"]);
+    }
+
+    /// *Restart to update* does not ask about updates of Spaces, because they start again: the one
+    /// that ran and those that waited.
+    #[test]
+    fn updates_cut_off_by_a_restart_start_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut m = manager(dir.path());
+        let j = Jobs::new(yes);
+        let runs = j.ask("everyday", Task::Update, true, vec![]).unwrap();
+        assert!(j.wait_turn(runs));
+        j.ask("browser", Task::Update, true, vec![]).unwrap();
+        m.keep_jobs(&j.kept()).unwrap();
+        drop(m);
+        let kept = manager(dir.path()).kept_jobs().jobs;
+        let of = |t: &str| KeptJob {
+            template: t.into(),
+            task: Task::Update,
+        };
+        assert_eq!(kept, [of("everyday"), of("browser")]);
     }
 
     /// `quit-keeps-what-was-asked`.

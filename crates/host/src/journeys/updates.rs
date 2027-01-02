@@ -40,10 +40,12 @@ pub fn test_updates_answer(answer: Option<String>) {
     });
 }
 
-/// Makes the page believe that this version of SealedOff is ready, or with `null` that none is.
+/// Makes the page believe that this version of SealedOff is ready, or with `null` that none is. With
+/// `how` it is `fetching` instead, or the look for one is `checking`, found this one `newest` or
+/// `failed`.
 #[command]
-pub fn test_newer(handle: Handle, version: Option<String>) {
-    crate::newer::pretend(&handle, version);
+pub fn test_newer(handle: Handle, version: Option<String>, how: Option<String>) {
+    crate::newer::pretend(&handle, version, how.as_deref());
 }
 
 /// Returns whether the yes button of the question that the Mac shows is on, or `null` if none is
