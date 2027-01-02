@@ -244,12 +244,18 @@ pub(crate) fn describe(card: &Card, marked: Option<&Key>) {
     for (kind, entries, bytes) in sheet::holds(card) {
         let what = match kind {
             PartKind::Programs => "Programs",
+            PartKind::Startup => "Start-up script",
             PartKind::Files => "Files",
         };
         println!(
             "{what}: {entries} {}, {}",
             if entries == 1 { "entry" } else { "entries" },
             size(bytes)
+        );
+    }
+    for n in card.startup.iter().flat_map(|s| &s.names) {
+        println!(
+            "Its own name: {n} means this Space in it, and is never looked up on the internet"
         );
     }
     for q in &card.questions {
@@ -294,6 +300,9 @@ pub(crate) fn not_yet(card: &Card) -> Vec<String> {
         .any(|q| q.kind != card::QuestionKind::Website && q.kind != card::QuestionKind::Secret)
     {
         out.push("Its answers are asked for and kept with the Space, but SealedOff does not hand them to anything inside it yet; a website answer does go into an address.");
+    }
+    if card.asks.internet == card::Internet::Listed && !card.apps.kits.is_empty() {
+        out.push("SealedOff adds the websites that its kits need to the list, and names them on its sheet.");
     }
     if card.about.as_deref() == Some(source::STARTER_ABOUT) {
         out.push("`about` is still the starting text: a person reads it first on the sheet.");

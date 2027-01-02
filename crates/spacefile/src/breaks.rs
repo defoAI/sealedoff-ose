@@ -20,10 +20,10 @@
 
 use crate::card::{
     Card, Maker, Open, Part, PartKind, ProgramOpen, Programs, Question, QuestionKind, Window,
-    FORMAT,
+    FORMAT, NEWEST,
 };
 use crate::code::Code;
-use crate::container::{Head, CARD, FILES, FIRST_LINE, MARK, PROGRAMS};
+use crate::container::{Head, CARD, FILES, FIRST_LINE, MARK, PROGRAMS, STARTUP};
 use crate::hex;
 use crate::mark::{HandOver, Mark, SecretKey};
 use crate::seal::{Cost, Keys, Sealer, PIECE, SALT};
@@ -97,14 +97,24 @@ impl Raw {
         b
     }
 
-    /// Returns the whole file without a lock.
+    /// Returns the whole file without a lock, in format 1.
     fn clear(&self) -> Vec<u8> {
-        [Head::clear().bytes, self.body()].concat()
+        self.clear_as(FORMAT)
     }
 
-    /// Returns the whole file, locked with `keys`.
+    /// Returns the whole file without a lock, with `format` in its head.
+    fn clear_as(&self, format: u16) -> Vec<u8> {
+        [Head::clear(format).bytes, self.body()].concat()
+    }
+
+    /// Returns the whole file, locked with `keys`, in format 1.
     fn locked(&self, keys: &Keys) -> Vec<u8> {
-        let head = Head::locked(Cost::Standard, SALT_BYTES, keys.check);
+        self.locked_as(FORMAT, keys)
+    }
+
+    /// Returns the whole file, locked with `keys`, with `format` in its head.
+    fn locked_as(&self, format: u16, keys: &Keys) -> Vec<u8> {
+        let head = Head::locked(format, Cost::Standard, SALT_BYTES, keys.check);
         let mut s = Sealer::new(head.bytes.clone(), keys, &head.bytes);
         s.write_all(&self.body()).expect("memory");
         s.finish().expect("memory")
@@ -177,6 +187,7 @@ fn base(card: &Card) -> Card {
         website: TEST_WEBSITE.into(),
     });
     c.programs = None;
+    c.startup = None;
     c.updates = None;
     c.parts.clear();
     c
@@ -214,7 +225,7 @@ fn with_programs(card: &Card) -> (Card, Vec<(u8, Vec<u8>)>) {
 fn marked(card: &Card, parts: Vec<(u8, Vec<u8>)>) -> Raw {
     let bytes = card.to_bytes();
     Raw {
-        mark: Some(key().mark(&bytes, FORMAT).to_bytes()),
+        mark: Some(key().mark(&bytes, card.format).to_bytes()),
         card: bytes,
         parts,
         tail: Vec::new(),
@@ -252,6 +263,7 @@ pub fn fixture() -> Card {
         },
         open: vec![],
         programs: None,
+        startup: None,
         asks: crate::card::Asks {
             internet: crate::card::Internet::None,
             ..Default::default()
@@ -362,6 +374,190 @@ pub fn all(card: &Card) -> Vec<Bad> {
     the_mark(&from, &mut out);
     locked_files(&from, &mut out);
     what_is_packed(&from, &mut out);
+    out
+}
+
+/// Packs a small start-up script with its names. Returns the part, its entries and its size unpacked.
+fn good_startup() -> (Vec<u8>, u64, u64) {
+    let run = b"#!/bin/sh\necho ready\n";
+    let names = b"files.sealedoff.test\n";
+    let s = stream(&[file(b"names", names), entry(2, 0o755, b"run", Some(run))]);
+    (deflated(&s), 2, (run.len() + names.len()) as u64)
+}
+
+/// Returns the card with a start-up script, and with files too if `files` says so. It is of format 2.
+fn with_startup(card: &Card, files: bool) -> (Card, Vec<(u8, Vec<u8>)>) {
+    let (mut c, mut parts) = match files {
+        true => with_files(card, 0),
+        false => (base(card), vec![]),
+    };
+    let (bytes, entries, unpacked) = good_startup();
+    c.parts
+        .insert(0, part(PartKind::Startup, &bytes, entries, unpacked));
+    c.startup = Some(crate::card::Startup {
+        names: vec!["files.sealedoff.test".into()],
+    });
+    c.needs = crate::card::FIRST_WITH_STARTUP.into();
+    c.format = c.format_needed();
+    parts.insert(0, (STARTUP, bytes));
+    (c, parts)
+}
+
+/// Makes the good Space files of format 2, which are those with a start-up script: see [`good`].
+pub fn good_2(card: &Card) -> Vec<(&'static str, Vec<u8>, bool)> {
+    let keys = Keys::derive(PASSWORD, &SALT_BYTES, Cost::Standard);
+    let (alone, script) = with_startup(card, false);
+    let (both, parts) = with_startup(card, true);
+    let nobodys = Card {
+        maker: None,
+        ..alone
+    };
+    vec![
+        (
+            "startup-unmarked",
+            unmarked(&nobodys, script).clear_as(NEWEST),
+            false,
+        ),
+        (
+            "startup-with-files",
+            marked(&both, parts.clone()).clear_as(NEWEST),
+            false,
+        ),
+        (
+            "startup-locked",
+            marked(&both, parts).locked_as(NEWEST, &keys),
+            true,
+        ),
+    ]
+}
+
+/// Makes every kind of bad Space file of format 2: see [`all`].
+pub fn all_2(card: &Card) -> Vec<Bad> {
+    let (good, parts) = with_startup(card, true);
+    let mut out = Vec::new();
+    let mut add = |name, bytes, code| out.push(read(name, bytes, code));
+    let whole = marked(&good, parts.clone()).clear_as(NEWEST);
+    let mut newer = whole.clone();
+    newer[FIRST_LINE.len() + 4] = NEWEST as u8 + 1;
+    add("startup-format-newer", newer, Code::NewerFormat);
+    // The head says one format and the card the other.
+    add(
+        "startup-head-of-format-1",
+        marked(&good, parts.clone()).clear(),
+        Code::NewerFormat,
+    );
+    {
+        let (mut c, p) = with_files(card, 0);
+        c.format = NEWEST;
+        let bytes = marked(&c, p).clear_as(NEWEST);
+        add("startup-format-2-for-nothing", bytes, Code::NewerFormat);
+    }
+    {
+        let mut r = marked(&good, parts.clone());
+        r.parts.swap(0, 1);
+        let bytes = r.clear_as(NEWEST);
+        add("startup-after-the-files", bytes, Code::PartsOutOfOrder);
+    }
+    let mut card_case = |name, change: &dyn Fn(&mut Card), code| {
+        let mut c = good.clone();
+        change(&mut c);
+        let kinds: Vec<PartKind> = c.parts.iter().map(|p| p.kind).collect();
+        let kept = parts.iter().zip(&good.parts);
+        let kept = kept.filter(|(_, p)| kinds.contains(&p.kind));
+        let kept = kept.map(|(b, _)| b.clone()).collect();
+        add(name, marked(&c, kept).clear_as(NEWEST), code);
+    };
+    let named = |c: &mut Card, names: &[&str]| {
+        c.startup.as_mut().expect("it has one").names =
+            names.iter().map(|n| n.to_string()).collect()
+    };
+    card_case(
+        "startup-the-card-says-nothing",
+        &|c| c.startup = None,
+        Code::Startup,
+    );
+    card_case(
+        "startup-not-there",
+        &|c| c.parts.retain(|p| p.kind != PartKind::Startup),
+        Code::Startup,
+    );
+    card_case(
+        "startup-name-not-a-website",
+        &|c| named(c, &["localhost"]),
+        Code::Startup,
+    );
+    card_case(
+        "startup-name-an-ending",
+        &|c| named(c, &["co.uk"]),
+        Code::Startup,
+    );
+    card_case(
+        "startup-name-twice",
+        &|c| named(c, &["a.sealedoff.test", "a.sealedoff.test"]),
+        Code::Startup,
+    );
+    card_case(
+        "startup-name-it-asks-to-reach",
+        &|c| {
+            c.asks.internet = crate::card::Internet::Listed;
+            c.asks.websites = vec!["sealedoff.test".into()];
+        },
+        Code::Startup,
+    );
+    card_case(
+        "startup-too-many-names",
+        &|c| {
+            let many: Vec<String> = (0..17).map(|i| format!("n{i}.sealedoff.test")).collect();
+            named(c, &many.iter().map(String::as_str).collect::<Vec<_>>())
+        },
+        Code::Startup,
+    );
+    card_case(
+        "startup-in-a-space-that-erases",
+        &|c| {
+            c.parts.retain(|p| p.kind != PartKind::Files);
+            c.asks.erase_each_time = true;
+        },
+        Code::AsksConflict,
+    );
+    card_case(
+        "startup-too-large",
+        &|c| c.parts[0].bytes = PartKind::Startup.max_bytes() + 1,
+        Code::TooBig,
+    );
+    card_case(
+        "startup-too-many-entries",
+        &|c| c.parts[0].entries = PartKind::Startup.max_entries() + 1,
+        Code::TooMany,
+    );
+    // What is wrong inside the part is found only where it is unpacked, in the Space.
+    for (name, entries, count, bytes, code) in [
+        (
+            "startup-packed-link",
+            vec![link(b"run", b"/bin/sh")],
+            1,
+            7,
+            Code::NotPlain,
+        ),
+        (
+            "startup-packed-climbs-out",
+            vec![file(b"../run", b"x")],
+            1,
+            1,
+            Code::PathClimbs,
+        ),
+    ] {
+        let packed = deflated(&stream(&entries));
+        let mut c = good.clone();
+        c.parts = vec![part(PartKind::Startup, &packed, count, bytes)];
+        out.push(Bad {
+            name,
+            bytes: marked(&c, vec![(STARTUP, packed)]).clear_as(NEWEST),
+            code,
+            stage: Stage::Unpack,
+            locked: false,
+        });
+    }
     out
 }
 
@@ -1186,7 +1382,7 @@ fn locked_files(from: &Stock, out: &mut Vec<Bad>) {
         // salt, and so another key, and it is bound to another head.
         let other_salt = *b"TEST salt: other";
         let other_keys = Keys::derive(PASSWORD, &other_salt, Cost::Standard);
-        let other_head = Head::locked(Cost::Standard, other_salt, other_keys.check);
+        let other_head = Head::locked(FORMAT, Cost::Standard, other_salt, other_keys.check);
         let mut s = Sealer::new(Vec::new(), &other_keys, &other_head.bytes);
         s.write_all(&big.body()).expect("memory");
         let theirs = s.finish().expect("memory");

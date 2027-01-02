@@ -738,6 +738,8 @@
     'file.sheet.vpn': 'Has no internet until you give it your VPN’s file',
     'file.sheet.erases': 'Erases its files each time it stops, and leaves no lines in the Audit log',
     'file.sheet.everyTime': 'Asks for Touch ID every time it opens',
+    'file.sheet.startup': 'Brings a start-up script. It sets this Space up each time it starts, with full control of it. SealedOff asks you before it runs.',
+    'file.sheet.startup.names': 'In this Space, these addresses open the Space itself and not a website on the internet: {sites}',
     'file.sheet.promise.any': 'It gets nothing from your Mac or your other Spaces unless you send it. What you type or put into it, it can send to any website.',
     'file.sheet.promise.listed': 'It gets nothing from your Mac or your other Spaces unless you send it. What you type or put into it, it can send to these websites: {sites}.',
     'file.sheet.promise.yours': 'It gets nothing from your Mac or your other Spaces unless you send it. What you type or put into it, it can send to the website you give.',

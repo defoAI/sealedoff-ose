@@ -1549,5 +1549,7 @@
  "error.startup.changed": "Das für {space} gesicherte Startskript ist beschädigt. Wähle den Ordner noch einmal.",
  "feed.startup.on": "Das Startskript von {from} läuft jetzt bei jedem Start.",
  "feed.startup.off": "Das Startskript von {from} läuft nicht mehr.",
- "feed.startup.gone": "Das Startskript von {from} wurde entfernt."
+ "feed.startup.gone": "Das Startskript von {from} wurde entfernt.",
+ "file.sheet.startup": "Bringt ein Startskript mit. Es richtet diesen Space bei jedem Start ein und hat dabei volle Kontrolle über ihn. SealedOff fragt dich, bevor es läuft.",
+ "file.sheet.startup.names": "In diesem Space öffnen diese Adressen den Space selbst und keine Website im Internet: {sites}"
 }

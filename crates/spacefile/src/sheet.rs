@@ -105,6 +105,22 @@ pub fn starts(card: &Card) -> Vec<Line> {
     out
 }
 
+/// Returns the lines about the start-up script that comes with the Space file: that it has full control
+/// of the Space, and which addresses it makes the Space's own. Empty if there is none.
+pub fn startup(card: &Card) -> Vec<Line> {
+    let Some(s) = &card.startup else {
+        return Vec::new();
+    };
+    let mut out = vec![line("file.sheet.startup")];
+    if !s.names.is_empty() {
+        out.push(Line {
+            key: "file.sheet.startup.names",
+            sites: s.names.clone(),
+        });
+    }
+    out
+}
+
 fn asks_website(card: &Card) -> bool {
     card.questions
         .iter()
@@ -171,6 +187,8 @@ pub fn english(key: &str) -> Option<&'static str> {
         "file.sheet.promise.any" => "It gets nothing from your Mac or your other Spaces unless you send it. What you type or put into it, it can send to any website.",
         "file.sheet.promise.listed" => "It gets nothing from your Mac or your other Spaces unless you send it. What you type or put into it, it can send to these websites: {sites}.",
         "file.sheet.promise.none" => "It gets nothing from your Mac or your other Spaces unless you send it. What you type or put into it stays in it: it has no internet.",
+        "file.sheet.startup" => "Brings a start-up script. It sets this Space up each time it starts, with full control of it. SealedOff asks you before it runs.",
+        "file.sheet.startup.names" => "In this Space, these addresses open the Space itself and not a website on the internet: {sites}",
         "file.who.claims" => CLAIMS,
         "file.who.nobody" => NOBODY,
         "file.sheet.checks" => CHECKS,
@@ -196,6 +214,7 @@ pub fn text(card: &Card, marked: bool) -> Vec<String> {
     out.push(String::new());
     out.extend(starts(card).iter().map(say));
     out.push(say(&promise(card)));
+    out.extend(startup(card).iter().map(say));
     out.push(String::new());
     out.push(CHECKS.to_string());
     out
@@ -343,6 +362,8 @@ mod tests {
             "file.sheet.vpn",
             "file.sheet.erases",
             "file.sheet.everyTime",
+            "file.sheet.startup",
+            "file.sheet.startup.names",
             "file.sheet.promise.any",
             "file.sheet.promise.listed",
             "file.sheet.promise.none",

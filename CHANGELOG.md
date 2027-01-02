@@ -4,6 +4,7 @@ What is in each release, as the app tells it. The newest first.
 
 | Version | Date | Notes |
 | --- | --- | --- |
+| 0.13.0 | 2027-01-02 | [A Space that sets itself up, in one file](release/notes/0.13.0/en-GB.md) |
 | 0.12.0 | 2027-01-01 | [Pause a Space, a home folder like any other, and start-up scripts](release/notes/0.12.0/en-GB.md) |
 | 0.11.0 | 2027-01-01 | [Pause a Space, and find it as you left it](release/notes/0.11.0/en-GB.md) |
 | 0.10.2 | 2027-01-01 | [You can answer SealedOff’s questions again](release/notes/0.10.2/en-GB.md) |

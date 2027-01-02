@@ -1549,5 +1549,7 @@
  "error.startup.changed": "O script de inicialização guardado para {space} está danificado. Escolha a pasta novamente.",
  "feed.startup.on": "O script de inicialização de {from} agora é executado a cada início.",
  "feed.startup.off": "O script de inicialização de {from} não é mais executado.",
- "feed.startup.gone": "O script de inicialização de {from} foi removido."
+ "feed.startup.gone": "O script de inicialização de {from} foi removido.",
+ "file.sheet.startup": "Traz um script de inicialização. Ele prepara este Espaço sempre que ele inicia, com controle total dele. O SealedOff pergunta a você antes de executá-lo.",
+ "file.sheet.startup.names": "Neste Espaço, estes endereços abrem o próprio Espaço e não um site na internet: {sites}"
 }

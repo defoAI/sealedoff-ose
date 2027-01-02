@@ -33,7 +33,7 @@ use sealedoff_protocol::guest::HOME;
 use sealedoff_protocol::{
     startup_mode_ok, startup_path_ok, GuestMsg, StartupState, StartupWhat, MAX_FILE_CHUNK,
     MAX_STARTUP_BYTES, MAX_STARTUP_FILES, MAX_STARTUP_OUTPUT, MAX_STARTUP_WITHIN, STARTUP_CHECK,
-    STARTUP_RUN,
+    STARTUP_PACKED, STARTUP_RUN,
 };
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -182,6 +182,43 @@ fn keep(
         s.open = None;
     }
     Ok(())
+}
+
+/// Unpacks the folder that came as one packed file, as a Space file brought it. The Mac never opened
+/// it: here, in the Space it is for, is the first place where it is. One that breaks a rule of the
+/// format breaks the folder, and the script is not run.
+pub fn packed(entries: u64, bytes: u64) {
+    let mut s = locked(&STARTUP);
+    if s.script.state != StartupState::NotRun || s.broken.is_some() {
+        return;
+    }
+    if let Err(why) = unpack(Path::new(DIR), entries, bytes) {
+        s.broken = Some(format!("the start-up script can't be unpacked: {why}"));
+    }
+}
+
+/// Unpacks the file [`STARTUP_PACKED`] of the folder `dir` into that folder, and takes it away.
+fn unpack(dir: &Path, entries: u64, bytes: u64) -> Result<(), String> {
+    use sealedoff_spacefile::archive::{self, Unpack};
+    use sealedoff_spacefile::card::{Part, PartKind};
+    let at = dir.join(STARTUP_PACKED);
+    let from = File::open(&at).map_err(|e| e.to_string())?;
+    // It is open, and its place is free for a file of that name inside it.
+    fs::remove_file(&at).map_err(|e| e.to_string())?;
+    let part = Part {
+        kind: PartKind::Startup,
+        size: from.metadata().map_err(|e| e.to_string())?.len(),
+        sha256: String::new(),
+        entries,
+        bytes,
+    };
+    let into = Unpack {
+        owner: None,
+        over: false,
+    };
+    archive::unpack_into(from, &part, dir, into)
+        .map(|_| ())
+        .map_err(|r| r.code.as_str().to_string())
 }
 
 /// Starts the script as root, and ends it after `within` seconds if it is still going. Only the
@@ -423,5 +460,38 @@ mod tests {
                 "{path} {mode:o}"
             );
         }
+    }
+
+    /// A packed folder is unpacked where it lies, with what can be run; one with a link in it, which a
+    /// start-up folder can't have, is refused by its code.
+    #[test]
+    fn a_packed_folder_is_unpacked_in_its_place() {
+        use sealedoff_spacefile::archive::{self, Times};
+        use sealedoff_spacefile::card::PartKind;
+        let from = tempfile::tempdir().unwrap();
+        fs::write(from.path().join("run"), "#!/bin/sh\n").unwrap();
+        fs::set_permissions(from.path().join("run"), fs::Permissions::from_mode(0o755)).unwrap();
+        fs::write(from.path().join("packed"), "x").unwrap();
+        let put = |kind| {
+            let to = tempfile::tempdir().unwrap();
+            let out = File::create(to.path().join(STARTUP_PACKED)).unwrap();
+            let (_, p) =
+                archive::pack_dir(from.path(), out, kind, Times::Reproducible, &[]).unwrap();
+            (to, p.entries, p.bytes)
+        };
+        let (to, entries, bytes) = put(PartKind::Startup);
+        unpack(to.path(), entries, bytes).unwrap();
+        let mode = |n: &str| {
+            fs::metadata(to.path().join(n))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777
+        };
+        assert_eq!((mode("run"), mode("packed")), (0o555, 0o444));
+        std::os::unix::fs::symlink("/bin/sh", from.path().join("link")).unwrap();
+        let (to, entries, bytes) = put(PartKind::Files);
+        let refused = unpack(to.path(), entries, bytes).unwrap_err();
+        assert!(refused.starts_with("SF-4"), "{refused}");
     }
 }

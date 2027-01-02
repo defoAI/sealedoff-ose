@@ -11,8 +11,8 @@ println!("{} {}", space.card.name, space.card.version);
 ```
 
 - **The format** is written down in `docs/space-file-format.md`, in enough detail to read or write one without this
-  crate. `tests/corpus/v1` and `tests/kat` are what a reader and a writer can be held to.
-- **Format 1 does not change.** What a Space file means today it means in every later release; anything an older
+  crate. `tests/corpus` and `tests/kat` are what a reader and a writer can be held to.
+- **Format 1 does not change, and format 2 is format 1 with a start-up script.** What a Space file means today it means in every later release; anything an older
   reader would misread takes a new format number. The strings in it that carry the product's name (the first line,
   the labels of the seal and the mark, how keys and links begin) are part of the format and stay as they are.
 - **The crate's own interface may change** until it is published by itself: its version is not the format's.

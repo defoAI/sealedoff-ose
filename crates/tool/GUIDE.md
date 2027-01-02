@@ -38,6 +38,7 @@ sealedoff show My.sealedoff --list             # what is really in the packed fi
 my-space/
   space.toml     the card: every field is explained beside it by `sealedoff new`
   files/         what goes into the Space's home folder, exactly as it is here
+  startup/       a script that sets the Space up each time it starts, if it has one
 ```
 
 `files/` keeps folders, file contents, whether a file can be run, and links. It does not keep
@@ -46,6 +47,32 @@ any computer. (Another release may compress them differently: the file is as goo
 another.) Anything else in the folder is not packed. A link is packed as a link, never as what it
 points at: `check` names each one that points out of `files/`, and `show --list` prints where each
 points. `sealedoff schema` lists every field with its kind, values and limits.
+
+## A Space that sets itself up
+
+A Space that needs servers, names or certificates brings a **start-up script**: a file `startup/run`, which SealedOff runs as
+the Space's administrator each time it starts, before its apps open. The system is new at every start, so `run` does all of it
+each time.
+
+```
+my-space/
+  startup/
+    run          the script, or a program for Alpine on Arm; it must be executable (chmod +x)
+    names        the websites' names it makes the Space's own, one to a line, if there are any
+    check        says whether it all works; only a developer's tool runs it
+    ...          whatever they need beside them
+```
+
+- **The person is asked.** The sheet says that the Space brings a script with full control of it. After *Add this Space*
+  SealedOff asks once whether it may run. After a no the Space is there without it, and its card offers it again.
+- **What it has:** root in that Space and nothing else. No internet beyond what the card asks for, no USB devices, and no new
+  parts of the kernel. `HOME` is a folder in memory; `SEALEDOFF_HOME` and `SEALEDOFF_USER` name the person's own.
+- **Names.** A line `files.example.org` in `names` makes that name the Space's own: SealedOff never looks it up for the
+  Space. The script writes it into `/etc/hosts` and answers for it, and `[[open]]` may open `https://files.example.org/`.
+- **Time.** Apps wait for it, for three minutes at most. Then it is ended with all it started. What it leaves running before
+  that goes on until the Space stops.
+- **Packages** go into `apps.packages`, so that they are built in and not fetched at each start.
+- **Limits:** 256 files and folders, 16 MiB, no links. Such a file needs SealedOff 0.13.0 or newer.
 
 ## Three Space files
 

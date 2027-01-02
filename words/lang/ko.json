@@ -1508,5 +1508,7 @@
  "error.startup.changed": "{space} 스페이스에 보관된 시동 스크립트가 손상되었습니다. 폴더를 다시 선택하십시오.",
  "feed.startup.on": "이제 {from}의 시동 스크립트가 시작할 때마다 실행됩니다.",
  "feed.startup.off": "{from}의 시동 스크립트가 더 이상 실행되지 않습니다.",
- "feed.startup.gone": "{from}의 시동 스크립트를 제거했습니다."
+ "feed.startup.gone": "{from}의 시동 스크립트를 제거했습니다.",
+ "file.sheet.startup": "시동 스크립트가 포함되어 있습니다. 시작할 때마다 이 스페이스를 완전히 제어하며 준비합니다. 실행되기 전에 SealedOff가 먼저 묻습니다.",
+ "file.sheet.startup.names": "이 스페이스에서는 다음 주소가 인터넷의 웹 사이트가 아니라 스페이스 자체를 엽니다: {sites}"
 }

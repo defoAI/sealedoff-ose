@@ -323,6 +323,10 @@ impl Validate for HostMsg {
             HostMsg::StartupRun { within } | HostMsg::StartupCheck { within } => {
                 check((1..=MAX_STARTUP_WITHIN).contains(within), "start-up time")
             }
+            HostMsg::StartupPacked { entries, bytes } => check(
+                *entries <= MAX_STARTUP_FILES as u64 && *bytes <= MAX_STARTUP_BYTES,
+                "start-up folder",
+            ),
             HostMsg::StartupAsk { from, .. } => {
                 check(*from as usize <= MAX_STARTUP_OUTPUT, "start-up place")
             }

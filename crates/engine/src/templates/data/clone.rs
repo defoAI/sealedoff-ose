@@ -790,8 +790,8 @@ mod tests {
         m.remove_startup(&a).unwrap();
         for c in [&without, &with] {
             assert_eq!(
-                m.startup_folder(&c.id).unwrap(),
-                Some(folder.clone()),
+                m.startup_folder(&c.id).unwrap().unwrap().files,
+                folder,
                 "{}",
                 c.name
             );

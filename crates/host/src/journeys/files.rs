@@ -217,9 +217,14 @@ pub fn pretend_space_file() -> Option<std::path::PathBuf> {
 /// Makes a Space file with two files in it, as a maker's tool does, and offers it to the app as if
 /// the user had opened it in Finder.
 ///
+/// With `script` it brings a start-up script too, which takes two seconds and says who it is.
 /// The app then shows what is in it. Nothing is added yet.
 #[command]
-pub fn test_space_file(app: Shared<'_>, handle: Handle) -> Result<(), String> {
+pub fn test_space_file(
+    app: Shared<'_>,
+    handle: Handle,
+    script: Option<bool>,
+) -> Result<(), String> {
     use sealedoff_spacefile::source;
     let said = |e: std::io::Error| e.to_string();
     let dir = space_file_dir();
@@ -237,6 +242,18 @@ pub fn test_space_file(app: Shared<'_>, handle: Handle) -> Result<(), String> {
     )
     .map_err(said)?;
     std::fs::write(folder.join(source::FILES).join("hello.txt"), "hello\n").map_err(said)?;
+    if script == Some(true) {
+        use std::os::unix::fs::PermissionsExt;
+        const RUN: &str =
+            "#!/bin/sh\nset -eu\necho \"set up by uid $(id -u)\"\n(setsid sleep 600 &)\nsleep 2\n";
+        let startup = folder.join(source::STARTUP);
+        let run = startup.join(source::STARTUP_RUN);
+        std::fs::create_dir_all(&startup).map_err(said)?;
+        std::fs::write(&run, RUN).map_err(said)?;
+        std::fs::set_permissions(&run, std::fs::Permissions::from_mode(0o755)).map_err(said)?;
+        let names = startup.join(source::STARTUP_NAMES);
+        std::fs::write(names, "files.startup.test\n").map_err(said)?;
+    }
     // The folder is packed into one file, and the page is told of it.
     let packed =
         source::read_folder(&folder).map_err(|f| format!("the card broke {} rules", f.len()))?;

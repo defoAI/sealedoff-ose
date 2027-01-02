@@ -22,7 +22,8 @@ SealedOff keeps Spaces apart. This page says where that ends, and what you can d
   apps only.
 - **A start-up script is root in its Space.** It runs each time the Space starts, and nobody at SealedOff has looked at it. It
   can read and change everything in that Space, logins and what you send to websites too, and send it wherever the Space can
-  reach. Turning it off does not undo what it left in the Space's files. Give one only to a Space that holds nothing else,
+  reach. Turning it off does not undo what it left in the Space's files. One that comes with a Space file is as good
+  as whoever made the file. Give one only to a Space that holds nothing else,
   and hold that Space to the websites it needs.
 - **Any program in a Space can use its PostgreSQL,** with any password.
 - **An open Space is open.** Its password protects it while it is closed. Whoever sits at your Mac while it is open sees what

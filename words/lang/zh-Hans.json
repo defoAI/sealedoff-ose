@@ -1508,5 +1508,7 @@
  "error.startup.changed": "为“{space}”保存的启动脚本已损坏。请重新选择它的文件夹。",
  "feed.startup.on": "“{from}”的启动脚本现在会在每次启动时运行。",
  "feed.startup.off": "“{from}”的启动脚本不再运行。",
- "feed.startup.gone": "“{from}”的启动脚本已移除。"
+ "feed.startup.gone": "“{from}”的启动脚本已移除。",
+ "file.sheet.startup": "附带一个启动脚本。它在这个空间每次启动时进行设置，并完全控制它。运行之前，SealedOff 会先询问你。",
+ "file.sheet.startup.names": "在这个空间里，这些地址打开的是空间本身，而不是互联网上的网站：{sites}"
 }

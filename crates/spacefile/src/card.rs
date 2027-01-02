@@ -27,12 +27,17 @@ use std::collections::BTreeMap;
 
 /// The format this code reads and writes.
 pub const FORMAT: u16 = 1;
+/// The newest version of the format that this code reads. It is the format of a Space file with a
+/// start-up script, and of no other: see [`Card::format_needed`].
+pub const NEWEST: u16 = 2;
 /// The version of what a maker's program may rely on inside a Space.
 pub const CONTRACT: u16 = 1;
 /// The Alpine release from which this SealedOff builds every template.
 pub const BASE: &str = "alpine-3.24";
 /// The oldest SealedOff that can add a Space file of this format.
 pub const FIRST_SEALEDOFF: &str = "0.4.0";
+/// The oldest SealedOff that can add a Space file with a start-up script.
+pub const FIRST_WITH_STARTUP: &str = "0.13.0";
 
 /// The largest card, in bytes.
 pub const MAX_CARD: usize = 64 << 10;
@@ -51,6 +56,8 @@ pub const MAX_CHOICE: usize = 40;
 pub const MAX_CHOICES: usize = 12;
 /// The most questions a Space file asks.
 pub const MAX_QUESTIONS: usize = 12;
+/// The most names a Space file's start-up script makes the Space's own.
+pub const MAX_STARTUP_NAMES: usize = 16;
 /// The most websites a Space file lists.
 pub const MAX_WEBSITES: usize = 32;
 /// The most Alpine packages a Space file adds.
@@ -417,12 +424,24 @@ pub struct Language {
     pub questions: BTreeMap<String, QuestionWords>,
 }
 
+/// What the card says of the start-up script that comes with it. The script itself is in the
+/// start-up part, which is unpacked only inside the Space.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Startup {
+    /// The websites' names that the script makes mean the Space itself.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub names: Vec<String>,
+}
+
 /// The kind of a part that may follow the card and the mark.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum PartKind {
     /// The maker's own programs, which are read-only in the Space.
     Programs,
+    /// A script that sets the Space up as its administrator each time it starts, and what it needs.
+    Startup,
     /// Files for the Space's home.
     Files,
 }
@@ -432,6 +451,7 @@ impl PartKind {
     pub fn part(self) -> Where {
         match self {
             PartKind::Programs => Where::Programs,
+            PartKind::Startup => Where::Startup,
             PartKind::Files => Where::Files,
         }
     }
@@ -440,6 +460,7 @@ impl PartKind {
     pub fn max_bytes(self) -> u64 {
         match self {
             PartKind::Programs => 512 << 20,
+            PartKind::Startup => 16 << 20,
             PartKind::Files => 8 << 30,
         }
     }
@@ -448,6 +469,7 @@ impl PartKind {
     pub fn max_entries(self) -> u64 {
         match self {
             PartKind::Programs => 20_000,
+            PartKind::Startup => 256,
             // A Space's home has room for this many files.
             PartKind::Files => 524_288,
         }
@@ -477,7 +499,7 @@ pub struct Part {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Card {
-    /// The version of the format, [`FORMAT`].
+    /// The version of the format: see [`Card::format_needed`].
     pub format: u16,
     /// The version of the contract, [`CONTRACT`].
     pub contract: u16,
@@ -512,6 +534,9 @@ pub struct Card {
     /// Which of the maker's programs are used for what, if there are any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub programs: Option<Programs>,
+    /// What there is to say of its start-up script, if it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub startup: Option<Startup>,
     /// What the Space file asks for.
     pub asks: Asks,
     /// The questions for the user.
@@ -837,8 +862,8 @@ impl Card {
         // A newer format may have fields that this code does not know, so the format is checked
         // first.
         match value.get("format").and_then(|f| f.as_u64()) {
-            Some(f) if f == FORMAT as u64 => {}
-            Some(f) if f > FORMAT as u64 => return (None, vec![card(Code::NewerFormat, "format")]),
+            Some(f) if (FORMAT as u64..=NEWEST as u64).contains(&f) => {}
+            Some(f) if f > NEWEST as u64 => return (None, vec![card(Code::NewerFormat, "format")]),
             _ => return (None, vec![card(Code::CardField, "format")]),
         }
         let parsed = match Self::from_value(value) {
@@ -904,15 +929,25 @@ impl Card {
         self.questions_asked(marked, &mut broken);
         self.what_opens(&mut broken);
         self.programs_brought(marked, &mut broken);
+        self.startup_brought(&mut broken);
         self.project_and_updates(marked, &mut broken);
         self.other_languages(&mut broken);
         self.parts_promised(&mut broken);
         broken.0
     }
 
+    /// Returns the format that a file with this card has: the lowest that has everything in it. So a
+    /// file that needs nothing new is one that every SealedOff reads.
+    pub fn format_needed(&self) -> u16 {
+        match self.startup.is_some() || self.part(PartKind::Startup).is_some() {
+            true => NEWEST,
+            false => FORMAT,
+        }
+    }
+
     /// Checks the format, the id, the versions, the texts and the look.
     fn own_fields(&self, broken: &mut Broken) {
-        if self.format != FORMAT {
+        if self.format != self.format_needed() {
             broken.rule(Code::NewerFormat, "format");
         }
         if self.contract != CONTRACT {
@@ -1089,7 +1124,13 @@ impl Card {
                             .iter()
                             .any(|l| w == l || w.ends_with(&format!(".{l}")))
                     };
+                    // A name of the Space's own is answered in the Space, whatever it reaches.
+                    let own = |w: &str| {
+                        let names = self.startup.iter().flat_map(|s| &s.names);
+                        names.into_iter().any(|n| w == n)
+                    };
                     match (a.internet, parsed.website) {
+                        (_, Some(w)) if own(w) => {}
                         (Internet::None, _) => {
                             broken.rule(Code::AsksConflict, format!("open[{i}].address"))
                         }
@@ -1099,6 +1140,41 @@ impl Card {
                         _ => {}
                     }
                 }
+            }
+        }
+    }
+
+    /// Checks the start-up script: the card speaks of one exactly when one comes with it, and its names
+    /// are websites' names that the Space is not to reach on the internet.
+    ///
+    /// It needs no mark. Anybody can make a mark, and nobody checks whose it is, so it would say
+    /// nothing; what stands between a stranger's script and the Space is the user's own yes.
+    fn startup_brought(&self, broken: &mut Broken) {
+        let Some(s) = &self.startup else {
+            if self.part(PartKind::Startup).is_some() {
+                broken.rule(Code::Startup, "startup");
+            }
+            return;
+        };
+        if self.part(PartKind::Startup).is_none() {
+            broken.rule(Code::Startup, "parts");
+        }
+        // A Space that erases its files each time leaves nothing behind, and a script is kept.
+        if self.asks.erase_each_time {
+            broken.rule(Code::AsksConflict, "asks.erase_each_time");
+        }
+        if s.names.len() > MAX_STARTUP_NAMES {
+            broken.rule(Code::Startup, "startup.names");
+        }
+        let under = |top: &str, name: &str| {
+            name.strip_suffix(top)
+                .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
+        };
+        for (i, n) in s.names.iter().enumerate() {
+            let asked = self.asks.websites.iter();
+            let clash = asked.into_iter().any(|w| under(w, n) || under(n, w));
+            if !words::website(n) || clash || s.names[..i].contains(n) {
+                broken.rule(Code::Startup, format!("startup.names[{i}]"));
             }
         }
     }
@@ -1303,6 +1379,7 @@ pub(crate) mod tests {
             },
             open: vec![],
             programs: None,
+            startup: None,
             asks: Asks {
                 internet: Internet::Listed,
                 websites: vec!["api.acme.example".into()],
@@ -1342,6 +1419,30 @@ pub(crate) mod tests {
         let c = card();
         assert_eq!(Card::read(&c.to_bytes(), false).unwrap(), c);
         assert!(c.check(false).is_empty());
+    }
+
+    /// A card with a start-up script is of format 2 and says so; one without stays format 1, so that
+    /// every SealedOff there is reads it. The names go to the Mac, and the script does not.
+    #[test]
+    fn only_a_start_up_script_makes_a_card_format_2() {
+        let mut c = card();
+        assert_eq!(c.format_needed(), FORMAT);
+        c.startup = Some(Startup {
+            names: vec!["files.acme.example".into()],
+        });
+        c.parts.push(Part {
+            kind: PartKind::Startup,
+            size: 1,
+            sha256: "0".repeat(64),
+            entries: 1,
+            bytes: 1,
+        });
+        assert_eq!(codes(&c, false), [(Code::NewerFormat, "format".into())]);
+        c.format = c.format_needed();
+        assert_eq!((c.format, codes(&c, false)), (NEWEST, vec![]));
+        let text = String::from_utf8(c.to_bytes()).unwrap();
+        assert!(text.contains(r#""startup":{"names":["files.acme.example"]},"asks""#));
+        assert_eq!(Card::read(text.as_bytes(), false).unwrap(), c);
     }
 
     /// A card with every field, in the bytes it is written in. A mark signs these bytes, and every
@@ -1848,6 +1949,13 @@ pub(crate) mod tests {
             codes(&c, false),
             [(Code::AsksConflict, "open[0].address".into())]
         );
+        // A name that the start-up script makes the Space's own opens without any internet.
+        c.startup = Some(Startup {
+            names: vec!["other.example".into()],
+        });
+        let about_open = |c: &Card| codes(c, false).iter().any(|(_, at)| at.starts_with("open"));
+        assert!(!about_open(&c));
+        c.startup = None;
         c.open = vec![open("https://{name}/")];
         assert_eq!(codes(&c, false), [(Code::Entry, "open[0].address".into())]);
         c.open = vec![open("https://{missing}/")];

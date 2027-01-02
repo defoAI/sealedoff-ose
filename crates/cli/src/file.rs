@@ -569,7 +569,7 @@ impl Call<'_> {
         );
         std::fs::create_dir_all(dir)?;
         let mut expected = serde_json::Map::new();
-        for bad in breaks::all(&breaks::fixture()) {
+        for bad in all_bad() {
             std::fs::write(dir.join(format!("{}.sealedoff", bad.name)), &bad.bytes)?;
             expected.insert(bad.name.into(), serde_json::json!({ "code": bad.code.as_str(), "at": if bad.stage == Stage::Read { "read" } else { "unpack" }, "locked": bad.locked }));
         }
@@ -597,7 +597,7 @@ impl Call<'_> {
         // must be gone afterwards.
         let in_a_space = self.args.iter().any(|a| a == "--in-a-space");
         let (mut read_refused, mut later, mut inside, mut wrong) = (0, 0, 0, Vec::new());
-        for bad in breaks::all(&breaks::fixture()) {
+        for bad in all_bad() {
             let (wanted, got) = self.offer(&scratch, &bad, in_a_space)?;
             // Each outcome is either one that is right, and counted, or goes on the list of what is
             // wrong.
@@ -605,6 +605,9 @@ impl Call<'_> {
                 (Stage::Read, Err(r)) if r.code == bad.code => read_refused += 1,
                 (Stage::Unpack, Err(r)) if r.code == wanted => inside += 1,
                 (Stage::Unpack, Ok(())) if !in_a_space => later += 1,
+                // A start-up script stays packed on the Mac. What is wrong inside it is found when
+                // the Space unpacks it to run it, and then nothing runs.
+                (Stage::Unpack, Ok(())) if bad.name.starts_with("startup-") => later += 1,
                 (_, got) => wrong.push(format!(
                     "{}: wanted {}, got {}",
                     bad.name,
@@ -618,7 +621,7 @@ impl Call<'_> {
         // The good files are read whole and planned, which makes nothing. The one with programs is
         // only read, because this SealedOff does not take programs yet.
         let mut good = 0;
-        for (name, bytes, locked) in breaks::good(&breaks::fixture()) {
+        for (name, bytes, locked) in all_good() {
             let path = scratch.join(format!("{name}.sealedoff"));
             std::fs::write(&path, &bytes)?;
             match spacefile::read(&path, locked.then_some(breaks::PASSWORD)) {
@@ -699,6 +702,22 @@ impl Call<'_> {
     }
 }
 
+/// Returns every kind of bad Space file, of both formats.
+fn all_bad() -> Vec<breaks::Bad> {
+    let card = breaks::fixture();
+    let mut all = breaks::all(&card);
+    all.extend(breaks::all_2(&card));
+    all
+}
+
+/// Returns the good Space files of both formats: name, bytes, and whether each is locked.
+fn all_good() -> Vec<(&'static str, Vec<u8>, bool)> {
+    let card = breaks::fixture();
+    let mut all = breaks::good(&card);
+    all.extend(breaks::good_2(&card));
+    all
+}
+
 /// Prints a plan as text: what the Add sheet would show, and what `file add` can be given.
 fn say_plan(read: &FileRead, plan: &Plan) {
     println!("{} {} ({})", plan.name, plan.version, plan.id);
@@ -717,6 +736,10 @@ fn say_plan(read: &FileRead, plan: &Plan) {
             .unwrap_or(plan.promise.key)
             .replace("{sites}", &plan.promise.sites.join(", "))
     );
+    for l in &plan.startup {
+        let text = words(l.key).unwrap_or(l.key);
+        println!("  {}", text.replace("{sites}", &l.sites.join(", ")));
+    }
     println!(
         "  apps: {}{}{}",
         plan.template,

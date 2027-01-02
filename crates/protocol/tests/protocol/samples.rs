@@ -549,6 +549,10 @@ pub fn host_samples() -> Vec<HostMsg> {
             what: StartupWhat::Check,
             from: 12,
         },
+        HostMsg::StartupPacked {
+            entries: 4,
+            bytes: 900,
+        },
     ]
 }
 

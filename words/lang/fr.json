@@ -1549,5 +1549,7 @@
  "error.startup.changed": "Le script de démarrage conservé pour {space} est endommagé. Choisissez de nouveau son dossier.",
  "feed.startup.on": "Le script de démarrage de {from} s’exécute maintenant à chaque démarrage.",
  "feed.startup.off": "Le script de démarrage de {from} ne s’exécute plus.",
- "feed.startup.gone": "Le script de démarrage de {from} a été supprimé."
+ "feed.startup.gone": "Le script de démarrage de {from} a été supprimé.",
+ "file.sheet.startup": "Apporte un script de démarrage. Il prépare cet Espace à chaque démarrage, avec un contrôle total sur lui. SealedOff vous demande avant qu’il ne s’exécute.",
+ "file.sheet.startup.names": "Dans cet Espace, ces adresses ouvrent l’Espace lui-même et non un site web sur Internet : {sites}"
 }

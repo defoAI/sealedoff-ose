@@ -167,6 +167,20 @@ pub(crate) fn check(a: &Args) -> Result<(), Fail> {
                 return Err(refused(missing));
             }
         }
+        // The same for the start-up script, whose file `run` it is.
+        let runs = listed.iter().any(|e| {
+            e.part == PartKind::Startup
+                && e.what == 'f'
+                && e.path == source::STARTUP_RUN
+                && e.mode & 0o111 != 0
+        });
+        if o.card.startup.is_some() && !runs {
+            return Err(refused(vec![Found {
+                refusal: Refusal::new(Code::Startup, Where::Startup, source::STARTUP_RUN),
+                line: None,
+                hint: None,
+            }]));
+        }
         let marked = o.mark.as_ref().map(|m| &m.key);
         let notes = not_yet(&o.card);
         let mut v = card_json(&o.card, marked);

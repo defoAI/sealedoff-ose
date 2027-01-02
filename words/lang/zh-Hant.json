@@ -1508,5 +1508,7 @@
  "error.startup.changed": "為「{space}」保存的啟動指令碼已損壞。請重新選擇它的檔案夾。",
  "feed.startup.on": "「{from}」的啟動指令碼現在會在每次啟動時執行。",
  "feed.startup.off": "「{from}」的啟動指令碼不再執行。",
- "feed.startup.gone": "「{from}」的啟動指令碼已移除。"
+ "feed.startup.gone": "「{from}」的啟動指令碼已移除。",
+ "file.sheet.startup": "附帶一個啟動指令碼。它在這個空間每次啟動時進行設定，並完全控制它。執行之前，SealedOff 會先詢問你。",
+ "file.sheet.startup.names": "在這個空間裡，這些位址打開的是空間本身，而不是網際網路上的網站：{sites}"
 }

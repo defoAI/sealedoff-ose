@@ -1549,5 +1549,7 @@
  "error.startup.changed": "Lo script di avvio conservato per {space} è danneggiato. Scegli di nuovo la cartella.",
  "feed.startup.on": "Lo script di avvio di {from} ora viene eseguito a ogni avvio.",
  "feed.startup.off": "Lo script di avvio di {from} non viene più eseguito.",
- "feed.startup.gone": "Lo script di avvio di {from} è stato rimosso."
+ "feed.startup.gone": "Lo script di avvio di {from} è stato rimosso.",
+ "file.sheet.startup": "Porta uno script di avvio. Prepara questo Spazio a ogni avvio, con il pieno controllo. SealedOff te lo chiede prima che venga eseguito.",
+ "file.sheet.startup.names": "In questo Spazio, questi indirizzi aprono lo Spazio stesso e non un sito web su internet: {sites}"
 }

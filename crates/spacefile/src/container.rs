@@ -27,7 +27,7 @@
 //! - The engine and the maker's tool open every Space file here. `source.rs` writes a maker's.
 //! - The card is read by `card.rs`, the mark by `mark.rs`, and `seal.rs` seals and opens the body.
 
-use crate::card::{Card, PartKind, FORMAT, MAX_CARD};
+use crate::card::{Card, PartKind, MAX_CARD, NEWEST};
 use crate::code::{Code, Refusal, Where};
 use crate::hex;
 use crate::mark::{Mark, MAX_MARK};
@@ -46,17 +46,22 @@ pub(crate) const CARD: u8 = 1;
 pub(crate) const MARK: u8 = 2;
 pub(crate) const PROGRAMS: u8 = 3;
 pub(crate) const FILES: u8 = 4;
+/// 5 is kept for a licence. The start-up script comes before the files, whatever its number is.
+pub(crate) const STARTUP: u8 = 6;
 /// How much of the first line a file must have to count as a Space file that was cut off: the
 /// product's name. Many files begin with fewer of these bytes.
 const CUT_AFTER: usize = b"SealedOff".len();
-/// Kinds that are reserved for later formats (5 is a licence). They count as parts that need a
-/// newer SealedOff, and not as damage.
-const KEPT: std::ops::RangeInclusive<u8> = 5..=31;
+/// Returns whether this kind is reserved for later formats (5 is a licence). Such a part needs a newer
+/// SealedOff, and is no damage.
+fn kept(kind: u8) -> bool {
+    (5..=31).contains(&kind) && kind != STARTUP
+}
 
 /// Returns the byte that stands for this kind of part.
 fn kind_byte(k: PartKind) -> u8 {
     match k {
         PartKind::Programs => PROGRAMS,
+        PartKind::Startup => STARTUP,
         PartKind::Files => FILES,
     }
 }
@@ -82,29 +87,29 @@ pub(crate) struct Locked {
 
 impl Head {
     /// Makes the head of a file without a password.
-    pub(crate) fn clear() -> Head {
+    pub(crate) fn clear(format: u16) -> Head {
         let mut bytes = FIRST_LINE.to_vec();
         bytes.extend_from_slice(MAGIC);
-        bytes.extend_from_slice(&FORMAT.to_le_bytes());
+        bytes.extend_from_slice(&format.to_le_bytes());
         bytes.push(0);
         Head {
-            format: FORMAT,
+            format,
             locked: None,
             bytes,
         }
     }
 
     /// Makes the head of a file with a password.
-    pub(crate) fn locked(cost: Cost, salt: [u8; SALT], check: [u8; CHECK]) -> Head {
+    pub(crate) fn locked(format: u16, cost: Cost, salt: [u8; SALT], check: [u8; CHECK]) -> Head {
         let mut bytes = FIRST_LINE.to_vec();
         bytes.extend_from_slice(MAGIC);
-        bytes.extend_from_slice(&FORMAT.to_le_bytes());
+        bytes.extend_from_slice(&format.to_le_bytes());
         bytes.push(1);
         bytes.push(cost.byte());
         bytes.extend_from_slice(&salt);
         bytes.extend_from_slice(&check);
         Head {
-            format: FORMAT,
+            format,
             locked: Some(Locked { cost, salt, check }),
             bytes,
         }
@@ -150,7 +155,7 @@ impl Head {
         if format == 0 {
             return Err(no(Code::NotASpaceFile));
         }
-        if format > FORMAT {
+        if format > NEWEST {
             return Err(no(Code::NewerFormat));
         }
         let locked = match bytes[at + 2] {
@@ -220,14 +225,14 @@ pub fn write<W: Write>(
     // The head, and the way in which the body is written.
     let mut body = match password {
         None => {
-            out.write_all(&Head::clear().bytes)?;
+            out.write_all(&Head::clear(card.format).bytes)?;
             Body::Clear(out)
         }
         Some((password, cost)) => {
             let mut salt = [0u8; SALT];
             getrandom::fill(&mut salt).map_err(|e| io::Error::other(e.to_string()))?;
             let keys = Keys::derive(password, &salt, cost);
-            let head = Head::locked(cost, salt, keys.check);
+            let head = Head::locked(card.format, cost, salt, keys.check);
             out.write_all(&head.bytes)?;
             Body::Sealed(Box::new(Sealer::new(out, &keys, &head.bytes)))
         }
@@ -372,7 +377,7 @@ fn header(from: &mut impl Read, part: Where) -> Result<Option<(u8, u64)>, Refusa
 /// Returns the refusal for a part that does not belong at its place: either it is from a later
 /// format, or the file was put together wrongly.
 fn stray(kind: u8, part: Where) -> Refusal {
-    let code = if KEPT.contains(&kind) {
+    let code = if kept(kind) {
         Code::PartUnknown
     } else {
         Code::PartsOutOfOrder
@@ -476,6 +481,9 @@ impl Session {
                 }
                 // The card's rules depend on whether there is a mark, so both are checked now.
                 let card = Card::read(&card_bytes, mark.is_some() || self.signing)?;
+                if card.format != self.head.format {
+                    return Err(Refusal::new(Code::NewerFormat, Where::Card, "format"));
+                }
                 if let (Some(m), false) = (&mark, self.signing) {
                     m.check(&card_bytes, self.head.format, &card.id)?;
                 }
@@ -658,7 +666,7 @@ pub(crate) mod tests {
             entries: packed.entries,
             bytes: packed.bytes,
         }];
-        let mark = marked.then(|| SecretKey::from_seed(&[1; 32]).mark(&c.to_bytes(), FORMAT));
+        let mark = marked.then(|| SecretKey::from_seed(&[1; 32]).mark(&c.to_bytes(), c.format));
         let out = write(
             Vec::new(),
             &c,
@@ -885,7 +893,7 @@ pub(crate) mod tests {
         let unmarked = write(Vec::new(), &needs, None, |_| unreachable!(), None).unwrap();
         assert_eq!(code(&unmarked, None), Code::NeedsMark);
         // A mark that was made for another card.
-        let other = SecretKey::from_seed(&[1; 32]).mark(b"another card", FORMAT);
+        let other = SecretKey::from_seed(&[1; 32]).mark(b"another card", 1);
         let wrong = write(Vec::new(), &needs, Some(&other), |_| unreachable!(), None).unwrap();
         assert_eq!(code(&wrong, None), Code::MarkBroken);
     }

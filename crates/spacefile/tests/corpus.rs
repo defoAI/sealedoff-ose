@@ -44,9 +44,9 @@ struct Expected {
     sha256: String,
 }
 
-/// Returns the folder of the kept set.
-fn dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/corpus/v1")
+/// Returns the folder of the kept set of this format.
+fn dir(format: u16) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("tests/corpus/v{format}"))
 }
 
 /// Unpacks every packed part of a Space file. Returns the code of the first refusal, if there is
@@ -94,10 +94,16 @@ fn gives(bytes: &[u8], locked: bool) -> (String, &'static str) {
 
 #[test]
 fn the_kept_set_is_what_the_generator_makes_and_gives_what_it_gave() {
-    let write = std::env::var_os("SEALEDOFF_CORPUS_WRITE").is_some();
     let card = breaks::fixture();
+    made_as_kept(1, breaks::good(&card), breaks::all(&card));
+    made_as_kept(2, breaks::good_2(&card), breaks::all_2(&card));
+}
+
+fn made_as_kept(format: u16, good: Vec<(&str, Vec<u8>, bool)>, all_bad: Vec<breaks::Bad>) {
+    let dir = || dir(format);
+    let write = std::env::var_os("SEALEDOFF_CORPUS_WRITE").is_some();
     let mut made: Vec<(String, Vec<u8>, Expected)> = Vec::new();
-    for (name, bytes, locked) in breaks::good(&card) {
+    for (name, bytes, locked) in good {
         let e = Expected {
             gives: "ok".into(),
             at: "read".into(),
@@ -107,7 +113,7 @@ fn the_kept_set_is_what_the_generator_makes_and_gives_what_it_gave() {
         };
         made.push((format!("good/{name}.sealedoff"), bytes, e));
     }
-    for bad in breaks::all(&card) {
+    for bad in all_bad {
         let e = Expected {
             gives: bad.code.as_str().into(),
             at: match bad.stage {
@@ -171,6 +177,13 @@ fn the_kept_set_is_what_the_generator_makes_and_gives_what_it_gave() {
 /// Reads the files on disk as a later SealedOff would, without the generator.
 #[test]
 fn every_kept_file_still_gives_what_it_gave() {
+    for (format, least) in [(1, 100), (2, 15)] {
+        kept_gives(format, least);
+    }
+}
+
+fn kept_gives(format: u16, least: usize) {
+    let dir = || dir(format);
     let bytes = std::fs::read(dir().join("expected.json")).expect("the kept set's expected.json");
     let kept: BTreeMap<String, Expected> = serde_json::from_slice(&bytes).unwrap();
     let mut read = 0;
@@ -188,5 +201,5 @@ fn every_kept_file_still_gives_what_it_gave() {
         );
         read += 1;
     }
-    assert!(read >= 100, "{read} kept files read");
+    assert!(read >= least, "{read} kept files of format {format} read");
 }

@@ -346,6 +346,8 @@ The numbers missing here belong to parts not built yet. The bytes are in [space-
 | SF-35 | `file proof` shows that every bad Space file is refused by its code and leaves nothing, on the fake backend and inside real Spaces |
 | SF-37 | A Space file added or saved is in the feed and the Audit log, without a file's name, a maker's words or an answer |
 | SF-38 | A Space file's words are plain, bounded text, never drawn as SealedOff's own |
+| SF-39 | A Space file can bring a start-up script (VM-5). The Add sheet says so in a place of its own, with the names it makes the Space's own. It arrives off and packed, is opened by nothing on the Mac, and is unpacked only in its Space after a yes. The engine asks once the Space is added; after a no the Space's card has the way back to the question. Saving a Space takes its script along, and it is off again for whoever adds the file |
+| SF-40 | A Space from a Space file that reaches only a list reaches what its kits need too, and the sheet names those websites with the others |
 
 ## Assistants
 

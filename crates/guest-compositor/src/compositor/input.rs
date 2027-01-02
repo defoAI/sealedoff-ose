@@ -427,6 +427,7 @@ impl App {
             | HostMsg::StartupRun { .. }
             | HostMsg::StartupCheck { .. }
             | HostMsg::StartupAsk { .. }
+            | HostMsg::StartupPacked { .. }
             | HostMsg::ExitCheck
             | HostMsg::Hold { .. }
             | HostMsg::WriteOut

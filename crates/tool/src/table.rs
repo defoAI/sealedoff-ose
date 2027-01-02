@@ -82,8 +82,8 @@ the rule, and what to do; then it exits 1. A folder's rules are all listed in on
         switches: &["--out", "--replace", "--key-file", "--strong"],
         does: "write the Space file (marked, with a key)",
         more: "\
-Checks the folder as `check` does, then writes one Space file: the card, and files/ and
-programs/ when they hold anything. The same folder packs to the same bytes with the same
+Checks the folder as `check` does, then writes one Space file: the card, and files/,
+startup/ and programs/ when they hold anything. The same folder packs to the same bytes with the same
 release of this tool, on any computer.
 
   -o <file>         where to write it (else <last part of the id>-<version>.sealedoff, here)

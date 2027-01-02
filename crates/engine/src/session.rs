@@ -779,11 +779,8 @@ impl Session {
 
     /// Hands the agent the Space's start-up folder, file by file. Nothing answers: a folder that did
     /// not arrive whole is found when it is to run.
-    pub fn startup_send(
-        &mut self,
-        files: &[crate::startup::StartupFile],
-    ) -> Result<(), EngineError> {
-        for f in files {
+    pub fn startup_send(&mut self, folder: &crate::startup::Handed) -> Result<(), EngineError> {
+        for f in &folder.files {
             let mut parts = f.data.chunks(sealedoff_protocol::MAX_FILE_CHUNK).peekable();
             let mut first = true;
             // A file with nothing in it is one part too.
@@ -802,6 +799,18 @@ impl Session {
                     break;
                 }
             }
+        }
+        if let Some(p) = folder.packed {
+            if !self.can(sealedoff_protocol::ABILITY_STARTUP_PACKED)? {
+                return Err(EngineError::Protocol(
+                    "its system is older than start-up scripts from a Space file: update its template"
+                        .into(),
+                ));
+            }
+            self.send(&HostMsg::StartupPacked {
+                entries: p.entries,
+                bytes: p.bytes,
+            })?;
         }
         Ok(())
     }

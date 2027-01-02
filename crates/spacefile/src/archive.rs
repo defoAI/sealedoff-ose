@@ -739,7 +739,7 @@ impl Unpacking {
             Err(e) => return Err(Self::not_made(kind, n)(e)),
         }
         let mode = match kind {
-            PartKind::Programs => 0o555,
+            PartKind::Programs | PartKind::Startup => 0o555,
             PartKind::Files => mode,
         };
         self.folders.push((path.to_vec(), mode, time));
@@ -765,8 +765,8 @@ impl Unpacking {
         }
         Self::own(self.owner, dir, &name).map_err(fail)?;
         let mode = match kind {
-            PartKind::Programs if mode & 0o111 != 0 => 0o555,
-            PartKind::Programs => 0o444,
+            PartKind::Programs | PartKind::Startup if mode & 0o111 != 0 => 0o555,
+            PartKind::Programs | PartKind::Startup => 0o444,
             PartKind::Files => mode,
         };
         at::set_mode(&f, mode).map_err(fail)?;

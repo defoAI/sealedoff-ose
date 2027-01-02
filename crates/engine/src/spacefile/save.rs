@@ -145,13 +145,21 @@ pub fn pack(channel: Box<dyn sealedoff_hypervisor::Channel>) -> Result<Spool, Re
     packed
 }
 
+/// A Space's start-up script on its way into a Space file, packed.
+pub struct Script {
+    names: Vec<String>,
+    data: Vec<u8>,
+    part: Part,
+}
+
 /// Writes `card` as a Space file at `out`, where no file may be yet. It is written under a
 /// temporary name beside `out` and then renamed, so nobody ever opens half a file. With `files`,
-/// the Space's packed files go into it. With a password or files this is slow: it must never be
+/// the Space's packed files go into it, and with `script` its start-up script. With a password or files this is slow: it must never be
 /// called while the engine's lock is held.
 pub fn write(
     card: &Card,
     files: Option<Spool>,
+    script: Option<Script>,
     out: &Path,
     password: Option<&str>,
     strong: bool,
@@ -168,6 +176,14 @@ pub fn write(
             return Err(Refusal::new(Code::NotSaved, Where::Files, ""));
         }
         card.parts = vec![s.part.clone()];
+    }
+    if let Some(s) = &script {
+        card.parts.insert(0, s.part.clone());
+        card.startup = Some(card::Startup {
+            names: s.names.clone(),
+        });
+        card.needs = card::FIRST_WITH_STARTUP.into();
+        card.format = card.format_needed();
     }
     if !card.check(false).is_empty() {
         return Err(no());
@@ -188,8 +204,13 @@ pub fn write(
             Hashing::new(f),
             &card,
             None,
-            |_| {
+            |kind| {
                 use std::io::{Seek, SeekFrom};
+                if kind == PartKind::Startup {
+                    let data = script.as_ref().map(|s| s.data.clone());
+                    let data = data.ok_or_else(|| std::io::Error::other("no script"))?;
+                    return Ok(Box::new(std::io::Cursor::new(data)));
+                }
                 let mut s = files
                     .take()
                     .ok_or_else(|| std::io::Error::other("no parts"))?;
@@ -243,7 +264,8 @@ pub fn save(
     } else {
         None
     };
-    let mut saved = write(&card, files, out, password, strong)?;
+    let script = m.file_script_of(id)?;
+    let mut saved = write(&card, files, script, out, password, strong)?;
     saved.left_out = saved.left_out.saturating_add(websites_left_out);
     // The file is saved, even if the line for the Audit log can't be written.
     if let Err(e) = m.file_saved(id) {
@@ -253,6 +275,31 @@ pub fn save(
         ));
     }
     Ok(saved)
+}
+
+/// Packs `files` by way of the folder `dir`, which the caller makes sure is not there and removes.
+/// Returns the packed bytes, and the entries and bytes they unpack to.
+fn pack_script(
+    dir: &Path,
+    files: &[crate::startup::StartupFile],
+) -> std::io::Result<(Vec<u8>, u64, u64)> {
+    use sealedoff_spacefile::archive::{pack_dir, Times};
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+    std::fs::DirBuilder::new().mode(0o700).create(dir)?;
+    for f in files {
+        let to = dir.join(&f.path);
+        std::fs::create_dir_all(to.parent().unwrap_or(dir))?;
+        let mut out = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&to)?;
+        std::io::Write::write_all(&mut out, &f.data)?;
+        out.set_permissions(std::fs::Permissions::from_mode(f.mode))?;
+    }
+    let (data, p) = pack_dir(dir, Vec::new(), PartKind::Startup, Times::Reproducible, &[])
+        .map_err(|r| std::io::Error::other(r.code.as_str()))?;
+    Ok((data, p.entries, p.bytes))
 }
 
 impl SpaceManager {
@@ -344,6 +391,7 @@ impl SpaceManager {
             },
             open: Vec::new(),
             programs: None,
+            startup: None,
             // What it may do.
             asks: asks_of(r, websites),
             questions: Vec::new(),
@@ -363,6 +411,43 @@ impl SpaceManager {
             return Err(not());
         }
         Ok((card, left_out))
+    }
+
+    /// Returns the start-up script of Space `id` as a Space file carries it, or `None` if it has none.
+    /// Whoever adds the file is asked before it runs, whatever was answered here.
+    pub fn file_script_of(&self, id: &str) -> Result<Option<Script>, Refusal> {
+        let no = || Refusal::new(Code::NotSaved, Where::Startup, "");
+        let Some(kept) = self.spaces.get(id).and_then(|r| r.startup.as_ref()) else {
+            return Ok(None);
+        };
+        let files = self.startup_kept(id).map_err(|_| no())?;
+        let (data, entries, bytes) = match kept.packed {
+            // It came in a Space file, and goes on as it came.
+            Some(p) => {
+                let data = files.into_iter().next().ok_or_else(no)?.data;
+                (data, p.entries, p.bytes)
+            }
+            // It was chosen as a folder on this Mac, and is packed as the maker's tool packs one.
+            None => {
+                let dir = self.dir().join(format!("startup-packing-{id}"));
+                let _ = std::fs::remove_dir_all(&dir);
+                let packed = pack_script(&dir, &files);
+                let _ = std::fs::remove_dir_all(&dir);
+                packed.map_err(|_| no())?
+            }
+        };
+        let part = Part {
+            kind: PartKind::Startup,
+            size: data.len() as u64,
+            sha256: sealedoff_spacefile::sha256_hex(&data),
+            entries,
+            bytes,
+        };
+        Ok(Some(Script {
+            names: kept.names.clone(),
+            data,
+            part,
+        }))
     }
 
     /// Writes in the Audit log that a Space file was saved from Space `id`.
