@@ -16,28 +16,18 @@
 
 # SealedOff
 
-SealedOff splits one Mac into **Spaces**. Your bank goes in one, your work in another, an AI agent in a third. Each Space is
+SealedOff splits one Mac into **Spaces**. Work goes in one, family in another, your passwords in a third. Each Space is
 a separate computer inside your Mac, with its own apps, its own encrypted disk and its own rules for the internet. A wrong
 click or a bad download in one Space should stay in that Space.
 
 You use it like any Mac app. A Space's apps open in windows on your Mac, each with a frame in its Space's colour.
 
 > [!NOTE]
-> **Get the app at [sealedoff.app](https://sealedoff.app/download/), not here.** The files under *Releases* on this page
-> are the engine and its sources, not the app. This page is on GitHub because the engine, the part that holds your keys and
-> your Spaces, is open source. The app around it is not. To run Spaces without the app,
+> **Get the app at [sealedoff.app](https://sealedoff.app/download/).** The files under *Releases* on this page
+> are the engine and its sources, not the app. To run Spaces without the app,
 > [build the engine from this source](#run-it-from-this-repository).
 
 <p align="center"><img src="docs/pictures/spaces.webp" width="860" alt="SealedOff's main window with sample Spaces as cards: Vault, Private bank, Crypto, Family office, Properties and Personal. Two are running, the others are sealed."></p>
-
-## What you can do with it
-
-- **Bank in a Space that reaches only your bank.** You list its websites, and the Space is held to them.
-- **Keep passwords in the Vault,** a Space that is never online.
-- **Give an AI agent a Space of its own.** Claude Code gets your project, and not your Mac or your other Spaces.
-- **Open what you don't trust in a throwaway Space.** SealedOff keeps nothing of it once its last window is closed.
-- **Choose how a Space goes online:** your normal internet, Tor, your VPN, or not at all.
-- **Decide what crosses.** Text and files move between Spaces only as you allow.
 
 ## Get started
 
@@ -54,7 +44,7 @@ work, you need a [licence](https://sealedoff.app/licence/) before you start, eve
 
 The recovery key gets you back in if you forget the master password. Keep it away from your Mac: we have no copy of either.
 
-Then: [a Space for your bank](https://sealedoff.app/help/getting-started/) · [Questions and answers](https://sealedoff.app/faq/)
+Then: [your first steps, one by one](https://sealedoff.app/help/getting-started/) · [Questions and answers](https://sealedoff.app/faq/)
 
 No software makes a computer safe from everything, and this one doesn't either:
 [what to know before you rely on it](docs/security-limits.md).
